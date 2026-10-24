@@ -25,10 +25,10 @@ export async function POST(request: NextRequest) {
     }
 
     const tavilyKey = process.env.TAVILY_API_KEY;
-    const openRouterKey = process.env.OPENROUTER_API_KEY;
-    if (!tavilyKey || !openRouterKey) {
+    const groqKey = process.env.GROQ_API_KEY;
+    if (!tavilyKey || !groqKey) {
       return NextResponse.json({
-        error: "Live search is not configured yet. Add TAVILY_API_KEY and OPENROUTER_API_KEY in Vercel Environment Variables. Supabase caching is optional until configured.",
+        error: "Live search is not configured yet. Add TAVILY_API_KEY and GROQ_API_KEY in Vercel Environment Variables. Supabase caching is optional until configured.",
       }, { status: 503 });
     }
 
@@ -48,11 +48,11 @@ export async function POST(request: NextRequest) {
     if (!sources.length) return NextResponse.json({ error: "No reliable web sources were returned for that question. Try rephrasing it." }, { status: 502 });
 
     const context = sources.map((s, i) => "[" + (i + 1) + "] " + s.title + "\nURL: " + s.url + "\n" + (s.snippet || "")).join("\n\n");
-    const aiResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    const aiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
-      headers: { "Authorization": "Bearer " + openRouterKey, "Content-Type": "application/json", "HTTP-Referer": process.env.APP_URL || "https://xedrion-ai.vercel.app", "X-Title": "XEDRION AI" },
+      headers: { "Authorization": "Bearer " + groqKey, "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: process.env.AI_MODEL || "openai/gpt-4o-mini",
+        model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
         temperature: 0.2,
         messages: [
           { role: "system", content: "You are XEDRION AI, a worldwide AI search assistant. Answer the user's question clearly and accurately using only the supplied web-source material. Cite factual claims with bracketed source numbers such as [1] and [2]. If sources do not establish an answer, say what remains uncertain. Do not invent facts or citations. Be globally relevant; use Nigerian context only when relevant to the query." },
@@ -61,10 +61,10 @@ export async function POST(request: NextRequest) {
       }),
       signal: AbortSignal.timeout(30000),
     });
-    if (!aiResponse.ok) return NextResponse.json({ error: "The AI answer provider could not complete the request. Check the model setting or provider balance." }, { status: 502 });
+    if (!aiResponse.ok) return NextResponse.json({ error: "Groq could not complete the AI answer. Check GROQ_MODEL, API key validity, and Groq account limits." }, { status: 502 });
     const aiData = await aiResponse.json();
     const answer = aiData.choices?.[0]?.message?.content;
-    if (typeof answer !== "string" || !answer.trim()) return NextResponse.json({ error: "The AI provider returned an empty answer. Please try again." }, { status: 502 });
+    if (typeof answer !== "string" || !answer.trim()) return NextResponse.json({ error: "Groq returned an empty answer. Please try again." }, { status: 502 });
 
     await saveCachedAnswer(query, answer, sources, 24);
     return NextResponse.json({ answer, sources, cached: false });
