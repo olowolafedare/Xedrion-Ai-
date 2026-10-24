@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 
 type Source = { title: string; url: string; snippet?: string };
@@ -44,7 +45,7 @@ export default function Home() {
   return (
     <main className="shell">
       <header className="topbar">
-        <a className="brand" href="/" aria-label="Xedrion AI home"><span className="brand-mark">X</span><span>XEDRION <b>AI</b></span></a>
+        <Link className="brand" href="/" aria-label="Xedrion AI home"><span className="brand-mark">X</span><span>XEDRION <b>AI</b></span></Link>
         <span className="global-label"><span className="status-dot" /> Worldwide search</span>
       </header>
 

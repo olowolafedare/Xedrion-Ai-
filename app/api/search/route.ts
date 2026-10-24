@@ -42,12 +42,14 @@ export async function POST(request: NextRequest) {
       }, { status: 503 });
     }
 
-    const sources: Source[] = (Array.isArray(indexedRows) ? indexedRows : [])
-      .filter((row: any) => typeof row.url === "string" && /^https?:\/\//i.test(row.url))
-      .map((row: any) => ({
-        title: String(row.title || row.url),
-        url: row.url,
-        snippet: String(row.snippet || row.description || "").slice(0, 700),
+    type IndexedRow = { url?: unknown; title?: unknown; snippet?: unknown; description?: unknown };
+    const rows = (Array.isArray(indexedRows) ? indexedRows : []) as IndexedRow[];
+    const sources: Source[] = rows
+      .filter((row) => typeof row.url === "string" && /^https?:\/\//i.test(row.url))
+      .map((row) => ({
+        title: typeof row.title === "string" && row.title ? row.title : row.url as string,
+        url: row.url as string,
+        snippet: (typeof row.snippet === "string" ? row.snippet : typeof row.description === "string" ? row.description : "").slice(0, 700),
       }));
 
     if (!sources.length) {

@@ -79,7 +79,7 @@ async function robotsAllows(url: URL): Promise<boolean> {
     if (!response.ok) return false;
     const text = (await response.text()).slice(0, 100_000);
     let applies = false;
-    let disallow: string[] = [];
+    const disallow: string[] = [];
     for (const rawLine of text.split(/\r?\n/)) {
       const line = rawLine.split("#")[0].trim();
       const separator = line.indexOf(":");
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
     if (!seeds.length) return NextResponse.json({ error: "Send seeds as an array of public http/https URLs." }, { status: 400 });
 
     const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const queue = seeds.map((url) => url.toString());
+    const queue: string[] = seeds.map((url: URL) => url.toString());
     const visited = new Set<string>();
     const indexed: Array<{ url: string; title: string }> = [];
     const skipped: Array<{ url: string; reason: string }> = [];
