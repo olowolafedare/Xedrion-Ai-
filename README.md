@@ -1,12 +1,12 @@
 # Xedrion AI
 
-Xedrion AI is a worldwide AI search and answer engine. It combines web search, source-backed answers, follow-up research, WhatsApp sharing, and an optional Supabase answer cache.
+Xedrion AI is a worldwide AI search and answer engine. It combines web search, Groq-powered answers, source citations, follow-up research, WhatsApp sharing, and an optional Supabase answer cache.
 
 ## Stack
 
 - Next.js App Router
-- Tavily for web search
-- OpenRouter for AI-generated answers
+- Tavily for live web search and source retrieval
+- Groq for fast AI answer generation
 - Supabase for optional persistent answer caching
 - Vercel for hosting
 
@@ -15,12 +15,11 @@ Xedrion AI is a worldwide AI search and answer engine. It combines web search, s
 Add these in **Vercel → xedrion-ai → Settings → Environment Variables** for the Production environment:
 
 - `TAVILY_API_KEY` — Tavily search API key
-- `OPENROUTER_API_KEY` — OpenRouter API key
+- `GROQ_API_KEY` — Groq API key from the Groq Console
 
 Optional:
 
-- `AI_MODEL` — OpenRouter model ID; defaults to `openai/gpt-4o-mini`
-- `APP_URL` — canonical application URL; defaults to `https://xedrion-ai.vercel.app`
+- `GROQ_MODEL` — Groq model ID; defaults to `openai/gpt-oss-120b`
 - `NEXT_PUBLIC_SUPABASE_URL` — Supabase project URL
 - `SUPABASE_SERVICE_ROLE_KEY` — Supabase service-role key. Keep this secret; never expose it in client-side code.
 
@@ -45,4 +44,4 @@ The cache stores normalized queries, answers, sources, timestamps, expiry, and h
 
 ## Current build status
 
-The UI and search API code are present. A Vercel deployment has reported READY, but live search still needs provider keys. Supabase caching needs the migration and Supabase environment variables. A READY deployment does not by itself verify these integrations end-to-end.
+The UI and search API code are present. Live search requires Tavily and Groq API keys. Supabase caching requires the migration and Supabase environment variables. A Vercel deployment marked READY does not by itself verify these integrations end-to-end.
