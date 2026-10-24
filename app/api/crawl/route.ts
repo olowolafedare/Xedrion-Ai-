@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
     if (!seeds.length) return NextResponse.json({ error: "Send seeds as an array of public http/https URLs." }, { status: 400 });
 
     const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const queue = seeds.map((url) => url.toString());
+    const queue: string[] = seeds.map((url: URL) => url.toString());
     const visited = new Set<string>();
     const indexed: Array<{ url: string; title: string }> = [];
     const skipped: Array<{ url: string; reason: string }> = [];
