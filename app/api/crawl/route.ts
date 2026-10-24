@@ -79,7 +79,7 @@ async function robotsAllows(url: URL): Promise<boolean> {
     if (!response.ok) return false;
     const text = (await response.text()).slice(0, 100_000);
     let applies = false;
-    let disallow: string[] = [];
+    const disallow: string[] = [];
     for (const rawLine of text.split(/\r?\n/)) {
       const line = rawLine.split("#")[0].trim();
       const separator = line.indexOf(":");
