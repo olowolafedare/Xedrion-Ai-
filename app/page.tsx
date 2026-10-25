@@ -41,6 +41,7 @@ export default function Home() {
   const [fileFormat, setFileFormat] = useState<FileFormat>("pdf");
   const [fileTitle, setFileTitle] = useState("Xedrion document");
   const resultsEndRef = useRef<HTMLDivElement>(null);
+  const mediaAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -140,6 +141,15 @@ export default function Home() {
 
   async function submitComposer() {
     let prompt = query.trim();
+    if (!attachment && /^(stop|cancel|never mind|nevermind|abort|don't continue)[.!\s]*$/i.test(prompt) && toolLoading) {
+      mediaAbortRef.current?.abort();
+      mediaAbortRef.current = null;
+      setToolLoading(false);
+      setToolError("");
+      setQuery("");
+      setToolMode("search");
+      return;
+    }
     if (!prompt && !attachment) return;
     if (attachment) {
       const file = attachment;
@@ -167,22 +177,23 @@ export default function Home() {
       setAttachment(null);
     }
     if (!prompt.trim()) return;
-    const imageIntent = /\b(generate|create|draw|make|design)\b/i.test(prompt) &&
-      /\b(image|picture|photo|illustration|artwork)\b/i.test(prompt);
+    const stopOrPraise = /^(stop|cancel|thanks|thank you|love it|i like it|looks good|perfect|great|nice|that's good)[.!\s]*$/i.test(prompt);
+    const imageIntent = !stopOrPraise && /\b(generate|create|draw|make|design|produce|render|show me|give me)\b/i.test(prompt) &&
+      /\b(image|picture|photo|illustration|artwork|poster|product shot|product image|commercial|advert|ad creative|logo|banner|thumbnail|cover art)\b/i.test(prompt);
     if (imageIntent) {
       setToolMode("image");
-      void runMediaTool("image");
-    } else if (toolMode === "search") {
+      void runMediaTool("image", prompt);
+    } else if (toolMode === "search" || toolMode === "image") {
       void search(undefined, prompt);
     } else {
-      void runMediaTool();
+      void runMediaTool(toolMode, prompt);
     }
     setQuery("");
   }
 
-  async function runMediaTool(modeOverride?: ToolMode) {
+  async function runMediaTool(modeOverride?: ToolMode, promptOverride?: string) {
     const mode = modeOverride ?? toolMode;
-    const prompt = query.trim();
+    const prompt = (promptOverride ?? query).trim();
     if (!prompt || toolLoading) return;
     if (mode === "image" || mode === "video") {
       setMessages((items) => [...items, { role: "user", content: prompt }]);
@@ -194,14 +205,17 @@ export default function Home() {
     setGeneratedVideo("");
     try {
       if (mode === "image" || mode === "video") {
+        const controller = new AbortController();
+        mediaAbortRef.current = controller;
         const response = await fetch(mode === "image" ? "/api/media/image" : "/api/media/video", {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }),
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }), signal: controller.signal,
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "The media could not be generated.");
         if (mode === "image") {
           setGeneratedImage(data.image);
-          setMessages((items) => [...items, { role: "assistant", content: "Here is the image I generated for your prompt.", imageUrl: data.image }]);
+          setToolMode("search");
+          setMessages((items) => [...items, { role: "assistant", content: "Created one image based on your request.", imageUrl: data.image }]);
           if (accountId) {
             const supabase = getSupabaseBrowserClient();
             let chatId = activeChatId;
@@ -239,8 +253,13 @@ export default function Home() {
         document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
       }
     } catch (e) {
-      setToolError(e instanceof Error ? e.message : "Something went wrong.");
-    } finally { setToolLoading(false); }
+      if (!(e instanceof DOMException && e.name === "AbortError")) {
+        setToolError(e instanceof Error ? e.message : "Something went wrong.");
+      }
+    } finally {
+      mediaAbortRef.current = null;
+      setToolLoading(false);
+    }
   }
 
   function chooseView(view: string) {
@@ -320,7 +339,7 @@ export default function Home() {
               <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(message.content); }} title="Copy answer">Copy</button></div>
             </div></div>}
           </div>)}
-          {(loading || toolLoading) && <div className="response-wrap pending-response"><div className="assistant-response"><div className="answer-text"><span className="spinner" /> {toolLoading ? (toolMode === "image" ? "Creating your image…" : toolMode === "video" ? "Creating your video…" : "Preparing your file…") : "Searching and thinking…"}</div></div></div>}
+          {(loading || toolLoading) && <div className="response-wrap pending-response"><div className="assistant-response"><div className="answer-text"><span className="spinner" /> {toolLoading ? (toolMode === "image" ? "Creating one image from your request…" : toolMode === "video" ? "Creating your video…" : "Preparing your file…") : "Searching and thinking…"} {toolLoading && <button className="retry-button" type="button" onClick={() => { mediaAbortRef.current?.abort(); mediaAbortRef.current = null; setToolLoading(false); setToolMode("search"); setToolError(""); }}>Stop</button>}</div></div></div>}
           <div ref={resultsEndRef} />
 
         </section>
