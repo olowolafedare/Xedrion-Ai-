@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getCachedAnswer, incrementCacheHit, saveCachedAnswer } from "@/lib/answer-cache";
+import { getXedrionModelConfig, modelRequestHeaders } from "@/lib/model-provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -369,10 +370,10 @@ export async function POST(request: NextRequest) {
     // if search is temporarily unavailable; the prompt explicitly forbids pretending
     // that a web search succeeded or presenting unsupported claims as current.
 
-    const groqKey = process.env.GROQ_API_KEY;
-    if (!groqKey) {
+    const modelConfig = getXedrionModelConfig();
+    if (!modelConfig) {
       return NextResponse.json({
-        error: "Search sources were found, but AI answers are not configured. Add GROQ_API_KEY in Vercel.",
+        error: "Search sources were found, but no inference model is configured. Set XEDRION_MODEL_BASE_URL for your own hosted model.",
         sources,
       }, { status: 503 });
     }
@@ -381,11 +382,11 @@ export async function POST(request: NextRequest) {
       "[" + (index + 1) + "] " + source.title.slice(0, 180) + (source.datePublished ? "\nPublished: " + source.datePublished : "") + "\nURL: " + source.url + "\n" + (source.snippet || "").slice(0, 700)
     ).join("\n\n");
 
-    const aiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const aiResponse = await fetch(modelConfig.endpoint, {
       method: "POST",
-      headers: { Authorization: "Bearer " + groqKey, "Content-Type": "application/json" },
+      headers: modelRequestHeaders(modelConfig.apiKey),
       body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+        model: modelConfig.model,
         temperature: 0.2,
         max_completion_tokens: 1800,
         messages: [
@@ -407,16 +408,16 @@ export async function POST(request: NextRequest) {
 
     if (!aiResponse.ok) {
       const groqErrorText = (await aiResponse.text()).slice(0, 1200);
-      console.error("Groq answer request failed", JSON.stringify({ status: aiResponse.status, retryAfter: aiResponse.headers.get("retry-after"), remainingRequests: aiResponse.headers.get("x-ratelimit-remaining-requests"), remainingTokens: aiResponse.headers.get("x-ratelimit-remaining-tokens"), resetRequests: aiResponse.headers.get("x-ratelimit-reset-requests"), resetTokens: aiResponse.headers.get("x-ratelimit-reset-tokens"), body: groqErrorText }));
+      console.error("Xedrion model request failed", JSON.stringify({ provider: modelConfig.provider, status: aiResponse.status, retryAfter: aiResponse.headers.get("retry-after"), body: groqErrorText }));
       if (aiResponse.status === 429) {
-        return NextResponse.json({ error: "Groq temporarily rate-limited this answer. Your question was searched, but the AI could not finish it. Please wait for the limit to reset and try again.", retryAfter: aiResponse.headers.get("retry-after"), rateLimitReset: aiResponse.headers.get("x-ratelimit-reset-requests") || aiResponse.headers.get("x-ratelimit-reset-tokens") }, { status: 429 });
+        return NextResponse.json({ error: "The configured AI model is temporarily rate-limited. Please try again shortly.", retryAfter: aiResponse.headers.get("retry-after") }, { status: 429 });
       }
-      return NextResponse.json({ error: "Groq could not generate the answer. Check the Groq API key, model availability, and usage limits.", sources }, { status: 502 });
+      return NextResponse.json({ error: "The configured AI model could not generate the answer. Check the model host URL, access key, model availability, and host capacity.", sources }, { status: 502 });
     }
     const aiData = await aiResponse.json();
     const answer = aiData.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) {
-      return NextResponse.json({ error: "Groq returned an empty answer. Please try again.", sources }, { status: 502 });
+      return NextResponse.json({ error: "The configured AI model returned an empty answer. Please try again.", sources }, { status: 502 });
     }
 
     const finalAnswer = cleanAnswerText(answer.replace(/\s+/g, " "));
