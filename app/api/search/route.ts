@@ -129,6 +129,52 @@ async function searchLangSearch(query: string, freshness: SearchFreshness, count
   }
 }
 
+function decodeHtml(value: string): string {
+  return value
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#x27;|&#39;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)));
+}
+
+async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
+  try {
+    const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
+    const response = await fetch(url, {
+      headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 (compatible; XedrionAI/1.0)" },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) return [];
+    const html = await response.text();
+    const results: Source[] = [];
+    const blocks = html.split(/<div[^>]+class="[^"]*result[^"]*"[^>]*>/i).slice(1);
+    for (const block of blocks) {
+      const link = block.match(/<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/i)
+        || block.match(/<a[^>]+href="([^"]+)"[^>]+class="[^"]*result__a[^"]*"[^>]*>([\\s\\S]*?)<\\/a>/i);
+      if (!link) continue;
+      let resultUrl = decodeHtml(link[1]);
+      try {
+        const parsed = new URL(resultUrl, "https://duckduckgo.com");
+        const redirect = parsed.searchParams.get("uddg");
+        if (redirect) resultUrl = redirect;
+      } catch {}
+      if (!/^https?:\\/\\//i.test(resultUrl) || /duckduckgo\\.com/i.test(resultUrl)) continue;
+      const title = decodeHtml(link[2].replace(/<[^>]+>/g, "").replace(/\\s+/g, " ")).trim();
+      const snippetMatch = block.match(/<[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+      const snippet = snippetMatch ? decodeHtml(snippetMatch[1].replace(/<[^>]+>/g, "").replace(/\\s+/g, " ")).trim() : "";
+      if (title && !results.some((item) => item.url === resultUrl)) results.push({ title, url: resultUrl, snippet: snippet.slice(0, 1500) });
+      if (results.length >= 10) break;
+    }
+    return results;
+  } catch (error) {
+    console.error("DuckDuckGo web search error:", error);
+    return [];
+  }
+}
+
 async function searchDuckDuckGoInstantAnswer(query: string): Promise<Source[]> {
   try {
     const url = "https://api.duckduckgo.com/?q=" + encodeURIComponent(query) + "&format=json&no_html=1&skip_disambig=1";
@@ -224,8 +270,18 @@ export async function POST(request: NextRequest) {
     }
 
     if (!sources.length) {
-      sources = await searchDuckDuckGoInstantAnswer(query);
-      if (sources.length) searchProvider = "duckduckgo_instant_answer";
+      // The Instant Answer endpoint is not a real web search and often returns no sports data.
+      // Use DuckDuckGo's HTML results page as a no-key web-search fallback.
+      const fallbackQueries = latestResultQuestion
+        ? [query, query + " latest completed match result score " + yearUtc]
+        : [query, query + " latest developments"];
+      const fallbackGroups = await Promise.all(fallbackQueries.map((q) => searchDuckDuckGoWeb(q)));
+      sources = mergeSources(...fallbackGroups).slice(0, 20);
+      if (sources.length) searchProvider = "duckduckgo_web_search";
+      if (!sources.length) {
+        sources = await searchDuckDuckGoInstantAnswer(query);
+        if (sources.length) searchProvider = "duckduckgo_instant_answer";
+      }
     }
 
     if (canUseSupabase && !freshness) {
