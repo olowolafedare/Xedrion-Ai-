@@ -7,7 +7,7 @@ import * as XLSX from "xlsx";
 
 type Source = { title: string; url: string; snippet?: string };
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
-type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Source[]; imageUrl?: string };
+type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Source[]; imageUrl?: string; downloadUrl?: string; downloadName?: string };
 type ChatItem = { id: string; title: string; updated_at?: string };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
@@ -159,22 +159,48 @@ export default function Home() {
           const workbook = ext === "csv"
             ? XLSX.read(await file.text(), { type: "string" })
             : XLSX.read(await file.arrayBuffer(), { type: "array" });
-          const sheets = workbook.SheetNames.slice(0, 5);
-          const extracted = sheets.map((name) => {
+          const sheets = workbook.SheetNames.slice(0, 5).map((name) => {
             const sheet = workbook.Sheets[name];
-            const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
-            const columns = Object.keys(rows[0] || {});
-            const numericStats = columns.map((column) => {
-              const values = rows.map((row) => row[column]).filter((value) => value !== "" && value !== null && value !== undefined).map((value) => typeof value === "number" ? value : (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value.replace(/,/g, "")) ) ? Number(value.replace(/,/g, "")) : NaN)).filter(Number.isFinite);
-              if (values.length < 1) return "";
-              const sum = values.reduce((total, value) => total + value, 0);
-              const sorted = [...values].sort((a, b) => a - b);
-              const median = sorted.length % 2 ? sorted[Math.floor(sorted.length / 2)] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
-              return column + ": count=" + values.length + ", sum=" + Number(sum.toFixed(4)) + ", average=" + Number((sum / values.length).toFixed(4)) + ", min=" + Math.min(...values) + ", median=" + Number(median.toFixed(4)) + ", max=" + Math.max(...values);
-            }).filter(Boolean);
-            return "Sheet: " + name + "\nRows: " + rows.length + "\nColumns: " + columns.join(", ") + "\nComputed numeric statistics:\n" + (numericStats.join("\n") || "No numeric columns detected") + "\nData preview:\n" + XLSX.utils.sheet_to_csv(sheet);
-          }).join("\n\n").slice(0, 16000);
-          prompt = [prompt || "Analyse this dataset. Explain key findings, trends, missing data, and limitations using the computed statistics and data preview.", "Attached spreadsheet: " + file.name, extracted].filter(Boolean).join("\n\n");
+            const grid = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: "", raw: true });
+            const trimmed = grid.slice(0, 1201).map((row) => row.slice(0, 40));
+            const headers = (trimmed[0] || []).map((value, index) => String(value || "Column " + (index + 1)));
+            const rows = trimmed.slice(1).map((row) => Object.fromEntries(headers.map((header, index) => [header, row[index] ?? ""])));
+            return { name, headers, rows, totalRows: Math.max(0, grid.length - 1), truncated: grid.length > 1201 };
+          });
+          setAttachment(null);
+          setMessages((items) => [...items, { role: "user", content: (prompt || "Analyse this spreadsheet, perform the requested calculations and logical checks, and prepare a downloadable report.") + "\n\nUploaded spreadsheet: " + file.name }]);
+          setLoading(true);
+          setError("");
+          setResult(null);
+          setActiveView("Search");
+          try {
+            const response = await fetch("/api/files/analyze", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ fileName: file.name, prompt: prompt || "Analyse the report. Identify key findings, errors, missing values, unusual values, trends, and any useful calculations or logical tests supported by the columns.", sheets }),
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.error || "The spreadsheet could not be analysed.");
+            const analysis = String(payload.analysis || "").trim();
+            if (!analysis) throw new Error("The analysis returned no results. Please try again.");
+            const output = XLSX.utils.book_new();
+            const analysisRows = [["Xedrion AI — Spreadsheet Analysis"], ["File", file.name], ["Generated", new Date().toISOString()], [], ...analysis.split(/\r?\n/).map((line: string) => [line])];
+            XLSX.utils.book_append_sheet(output, XLSX.utils.aoa_to_sheet(analysisRows), "Analysis");
+            for (const name of workbook.SheetNames.slice(0, 5)) {
+              const original = workbook.Sheets[name];
+              XLSX.utils.book_append_sheet(output, original, name.slice(0, 31));
+            }
+            const bytes = XLSX.write(output, { bookType: "xlsx", type: "array" });
+            const downloadUrl = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+            const downloadName = file.name.replace(/\.(xlsx|xls|csv)$/i, "") + "-analysis.xlsx";
+            const preview = analysis.length > 9000 ? analysis.slice(0, 9000) + "\n\n[Preview shortened. Download the Excel report for the complete analysis.]" : analysis;
+            setMessages((items) => [...items, { role: "assistant", content: preview, downloadUrl, downloadName }]);
+          } catch (analysisError) {
+            setError(analysisError instanceof Error ? analysisError.message : "Spreadsheet analysis failed.");
+          } finally {
+            setLoading(false);
+          }
+          return;
         } else if (["txt", "md", "json"].includes(ext)) {
           prompt = [prompt, "Attached file: " + file.name, (await file.text()).slice(0, 18000)].filter(Boolean).join("\n\n");
         } else if (ext === "pdf") {
@@ -359,7 +385,7 @@ export default function Home() {
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
           {messages.map((message, index) => <div className="response-wrap" key={index}>
             {message.role === "user" ? <div className="user-question"><p>{message.content}</p></div> :
-            <div className="assistant-response"><div className="response-body"><div className="answer-text">{message.content}</div>{message.imageUrl && <div className="generated-media"><img src={message.imageUrl} alt="Image generated by Xedrion AI" /><a className="tool-button" href={message.imageUrl} download="xedrion-image.png">Download image</a></div>}
+            <div className="assistant-response"><div className="response-body"><div className="answer-text">{message.content}</div>{message.imageUrl && <div className="generated-media"><img src={message.imageUrl} alt="Image generated by Xedrion AI" /><a className="tool-button" href={message.imageUrl} download="xedrion-image.png">Download image</a></div>}{message.downloadUrl && <div className="generated-media"><a className="tool-button" href={message.downloadUrl} download={message.downloadName || "xedrion-analysis.xlsx"}>Download analysed Excel report</a></div>}
               <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(message.content); }} title="Copy answer">Copy</button></div>
             </div></div>}
           </div>)}
