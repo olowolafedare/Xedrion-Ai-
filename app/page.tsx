@@ -82,7 +82,23 @@ export default function Home() {
     }
   }
 
-  async function runMediaTool() {
+  function submitComposer() {
+    const prompt = query.trim();
+    if (!prompt) return;
+    const imageIntent = /\\b(generate|create|draw|make|design)\\b/i.test(prompt) &&
+      /\\b(image|picture|photo|illustration|artwork)\\b/i.test(prompt);
+    if (imageIntent) {
+      setToolMode("image");
+      void runMediaTool("image");
+    } else if (toolMode === "search") {
+      void search(undefined, prompt);
+    } else {
+      void runMediaTool();
+    }
+  }
+
+  async function runMediaTool(modeOverride?: ToolMode) {
+    const mode = modeOverride ?? toolMode;
     const prompt = query.trim();
     if (!prompt || toolLoading) return;
     setToolLoading(true);
@@ -90,13 +106,13 @@ export default function Home() {
     setGeneratedImage("");
     setGeneratedVideo("");
     try {
-      if (toolMode === "image" || toolMode === "video") {
-        const response = await fetch(toolMode === "image" ? "/api/media/image" : "/api/media/video", {
+      if (mode === "image" || mode === "video") {
+        const response = await fetch(mode === "image" ? "/api/media/image" : "/api/media/video", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }),
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "The media could not be generated.");
-        if (toolMode === "image") setGeneratedImage(data.image);
+        if (mode === "image") setGeneratedImage(data.image);
         else if (data.videoUrl) setGeneratedVideo(data.videoUrl);
         else throw new Error(data.message || "The video job was accepted, but completed-video retrieval is not configured yet.");
       } else if (toolMode === "file") {
@@ -162,9 +178,9 @@ export default function Home() {
           <p>Ask anything. Explore ideas, discover information, and find answers.</p>
         </section>}
 
-        <form className="composer" onSubmit={(e) => { if (toolMode === "search") void search(e); else { e.preventDefault(); void runMediaTool(); } }}>
+        <form className="composer" onSubmit={(e) => { e.preventDefault(); submitComposer(); }}>
           <label className="sr-only" htmlFor="query">Message Xedrion</label>
-          <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void search(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
+          <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComposer(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
           <div className="composer-bottom">
             <div className="composer-tools"><button type="button" className="tool-button" onClick={() => setToolMode(toolMode === "image" ? "search" : "image")}>▧ Image</button><button type="button" className="tool-button" onClick={() => setToolMode(toolMode === "video" ? "search" : "video")}>▶ Video</button><button type="button" className="tool-button" onClick={() => setToolMode(toolMode === "file" ? "search" : "file")}>▤ Files</button><button type="button" className="tool-button" onClick={() => { setActiveView("Plug-in"); setMenuOpen(true); }}>＋ Plug-in</button><span className="search-mode"><span className="online-dot" /> {toolMode === "search" ? "Web search" : toolMode === "image" ? "Image studio" : toolMode === "video" ? "Video studio" : "File creator"}</span></div>
             {toolMode === "file" && <div className="file-options"><input aria-label="File title" value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} placeholder="File title" /><select aria-label="File format" value={fileFormat} onChange={(e) => setFileFormat(e.target.value as FileFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option><option value="docx">Word (.docx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="csv">CSV</option><option value="txt">TXT</option><option value="md">Markdown</option><option value="json">JSON</option></select></div>}<button className="send-button" type={toolMode === "search" ? "submit" : "button"} onClick={toolMode === "search" ? undefined : runMediaTool} disabled={!query.trim() || loading || toolLoading} aria-label={toolMode === "search" ? "Send message" : "Generate"}>{loading || toolLoading ? <span className="spinner" /> : <span>↑</span>}</button>
