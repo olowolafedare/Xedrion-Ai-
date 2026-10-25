@@ -155,11 +155,27 @@ export default function Home() {
       const file = attachment;
       const ext = file.name.split(".").pop()?.toLowerCase() || "";
       try {
-        if (["xlsx", "xls"].includes(ext)) {
-          const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
-          const extracted = workbook.SheetNames.slice(0, 5).map((name) => "Sheet: " + name + "\n" + XLSX.utils.sheet_to_csv(workbook.Sheets[name])).join("\n\n").slice(0, 18000);
-          prompt = [prompt, "Attached spreadsheet: " + file.name, extracted].filter(Boolean).join("\n\n");
-        } else if (["txt", "csv", "md", "json"].includes(ext)) {
+        if (["xlsx", "xls", "csv"].includes(ext)) {
+          const workbook = ext === "csv"
+            ? XLSX.read(await file.text(), { type: "string" })
+            : XLSX.read(await file.arrayBuffer(), { type: "array" });
+          const sheets = workbook.SheetNames.slice(0, 5);
+          const extracted = sheets.map((name) => {
+            const sheet = workbook.Sheets[name];
+            const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: "" });
+            const columns = Object.keys(rows[0] || {});
+            const numericStats = columns.map((column) => {
+              const values = rows.map((row) => row[column]).filter((value) => value !== "" && value !== null && value !== undefined).map((value) => typeof value === "number" ? value : (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value.replace(/,/g, "")) ) ? Number(value.replace(/,/g, "")) : NaN)).filter(Number.isFinite);
+              if (values.length < 1) return "";
+              const sum = values.reduce((total, value) => total + value, 0);
+              const sorted = [...values].sort((a, b) => a - b);
+              const median = sorted.length % 2 ? sorted[Math.floor(sorted.length / 2)] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+              return column + ": count=" + values.length + ", sum=" + Number(sum.toFixed(4)) + ", average=" + Number((sum / values.length).toFixed(4)) + ", min=" + Math.min(...values) + ", median=" + Number(median.toFixed(4)) + ", max=" + Math.max(...values);
+            }).filter(Boolean);
+            return "Sheet: " + name + "\nRows: " + rows.length + "\nColumns: " + columns.join(", ") + "\nComputed numeric statistics:\n" + (numericStats.join("\n") || "No numeric columns detected") + "\nData preview:\n" + XLSX.utils.sheet_to_csv(sheet);
+          }).join("\n\n").slice(0, 16000);
+          prompt = [prompt || "Analyse this dataset. Explain key findings, trends, missing data, and limitations using the computed statistics and data preview.", "Attached spreadsheet: " + file.name, extracted].filter(Boolean).join("\n\n");
+        } else if (["txt", "md", "json"].includes(ext)) {
           prompt = [prompt, "Attached file: " + file.name, (await file.text()).slice(0, 18000)].filter(Boolean).join("\n\n");
         } else if (ext === "pdf") {
           prompt = [prompt, "The user attached a PDF named " + file.name + ". Ask them to paste the relevant text if the PDF content is needed, because direct PDF text extraction is not configured yet."].filter(Boolean).join("\n\n");
