@@ -397,7 +397,8 @@ export async function POST(request: NextRequest) {
     ];
 
     let aiResponse: Response | null = null;
-    let aiData: any = null;
+    type ChatCompletionResponse = { choices?: Array<{ message?: { content?: string } }> };
+    let aiData: ChatCompletionResponse | null = null;
     let activeProvider = "";
     const providerFailures: Array<{ provider: string; status?: number; error?: string }> = [];
 
