@@ -195,7 +195,8 @@ async function searchOfficialManCityResults(query: string): Promise<Source[]> {
       .replace(/<[^>]+>/g, " ")
       .replace(/\\s+/g, " ")).trim();
     const lowerText = text.toLowerCase();
-    const monthIndex = lowerText.indexOf("october 2026");
+    const currentMonth = new Date().toLocaleString("en-US", { month: "long", year: "numeric" }).toLowerCase();
+    const monthIndex = lowerText.indexOf(currentMonth);
     const cityIndex = lowerText.indexOf("manchester city");
     const startIndex = monthIndex >= 0 ? monthIndex : Math.max(0, cityIndex - 1500);
     const excerpt = text.slice(startIndex, startIndex + 8000);
