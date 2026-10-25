@@ -179,7 +179,7 @@ export default function Home() {
     if (!prompt.trim()) return;
     const stopOrPraise = /^(stop|cancel|thanks|thank you|love it|i like it|looks good|perfect|great|nice|that's good)[.!\s]*$/i.test(prompt);
     const imageIntent = !stopOrPraise && /\b(generate|create|draw|make|design|produce|render|show me|give me)\b/i.test(prompt) &&
-      /\b(image|picture|photo|illustration|artwork|poster|product shot|product image|commercial|advert|ad creative|logo|banner|thumbnail|cover art)\b/i.test(prompt);
+      /\b(image|picture|photo|illustration|artwork|poster|product shot|product image|commerce|commercial|advert|ad creative|logo|banner|thumbnail|cover art)\b/i.test(prompt);
     if (imageIntent) {
       setToolMode("image");
       void runMediaTool("image", prompt);
@@ -251,6 +251,8 @@ export default function Home() {
         link.href = url;
         link.download = (fileTitle || "xedrion-document").toLowerCase().replace(/[^a-z0-9]+/g, "-") + "." + fileFormat;
         document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+        const brief = prompt.replace(/\s+/g, " ").trim();
+        setMessages((items) => [...items, { role: "assistant", content: "File created: " + (fileTitle || "Xedrion document") + "." + fileFormat + "\nSummary: " + (brief.length > 240 ? brief.slice(0, 237) + "…" : brief) }]);
       }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) {
