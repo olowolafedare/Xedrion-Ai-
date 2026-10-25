@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Source = { title: string; url: string; snippet?: string };
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
@@ -24,6 +25,9 @@ export default function Home() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [activeView, setActiveView] = useState("Search");
   const [history, setHistory] = useState<string[]>([]);
+  const [accountEmail, setAccountEmail] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
   const [toolMode, setToolMode] = useState<ToolMode>("search");
   const [toolLoading, setToolLoading] = useState(false);
   const [toolError, setToolError] = useState("");
@@ -31,6 +35,19 @@ export default function Home() {
   const [generatedVideo, setGeneratedVideo] = useState("");
   const [fileFormat, setFileFormat] = useState<FileFormat>("pdf");
   const [fileTitle, setFileTitle] = useState("Xedrion document");
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    supabase.auth.getSession().then(({data}) => setAccountEmail(data.session?.user.email || ""));
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setAccountEmail(session?.user.email || ""));
+    return () => subscription.unsubscribe();
+  }, []);
+
+  async function googleSignIn() {
+    setAuthBusy(true); setAuthError("");
+    const {error} = await getSupabaseBrowserClient().auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin + "/auth/callback"}});
+    if (error) { setAuthError(error.message); setAuthBusy(false); }
+  }
 
   function newChat() {
     setQuery("");
@@ -156,7 +173,7 @@ export default function Home() {
           <Link className="brand-name" href="/" onClick={newChat}>Xedrion</Link>
           <span className="brand-ai">AI</span>
         </div>
-        <div className="topbar-right"><span className="online-dot" /> Worldwide</div>
+        <div className="topbar-right"><span className="online-dot" /> Worldwide {accountEmail ? <span className="account-email">{accountEmail}</span> : <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>{authBusy ? "Connecting…" : "Sign in"}</button>}</div>
       </header>
 
       {menuOpen && <button className="menu-backdrop" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
@@ -174,13 +191,13 @@ export default function Home() {
         <div className="menu-divider" />
         <div className="menu-section-label">RECENT CHATS</div>
         {history.length ? history.map((item, i) => <button className="history-item" key={item + i} onClick={() => { setQuery(item); setMenuOpen(false); }}>{item}</button>) : <p className="empty-history">Your recent searches will appear here.</p>}
-        <div className="menu-bottom"><div className="user-avatar">U</div><div><strong>User</strong><small>Xedrion account</small></div></div>
+        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "U"}</div><div><strong>{accountEmail || "Guest"}</strong><small>{accountEmail ? "Xedruo account" : "Sign in to sync history"}</small></div>{accountEmail && <button className="icon-button" onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); }}>↪</button>}</div>
       </aside>
 
       <input ref={cameraInput} className="hidden-file-input" type="file" accept="image/*" capture="environment" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
-      <section className="main-content">
+      <section className="main-content">\n        {authError && <div className="notice error"><p>{authError}</p></div>}
         {!result && !error && !loading && <section className="welcome">
           <div className="welcome-symbol">X</div>
           <h1>What can I help you with?</h1>
