@@ -280,12 +280,14 @@ export async function POST(request: NextRequest) {
     if (latestResultQuestion) {
       // A single general search can return an old preview article. Run two independent
       // freshness-filtered searches and merge their distinct sources before answering.
-      const [primary, expanded] = await Promise.all([
+      const [primary, expanded, officialManCity] = await Promise.all([
         searchLangSearch(query, freshness || "oneMonth", 10),
         searchLangSearch(query + " latest completed match result score event date " + yearUtc + " as of " + todayUtc, freshness || "oneMonth", 10),
+        searchOfficialManCityResults(query),
       ]);
-      sources = mergeSources(primary, expanded).slice(0, 20);
-      if (sources.length) searchProvider = "langsearch_multi_query";
+      sources = mergeSources(officialManCity, primary, expanded).slice(0, 20);
+      if (officialManCity.length) searchProvider = "official_mancity_results";
+      else if (sources.length) searchProvider = "langsearch_multi_query";
     } else {
       // Gather up to 20 distinct article headers/snippets using two related searches.
       // Each result includes up to 4,000 characters so the AI can compare article evidence,
