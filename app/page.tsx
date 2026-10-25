@@ -216,10 +216,10 @@ export default function Home() {
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
           {(submittedPrompt || result) && <div className="response-wrap">
             <div className="user-question"><span className="user-avatar small">U</span><p>{submittedPrompt}</p></div>
-            <div className="assistant-response"><div className="assistant-avatar">X</div><div className="response-body"><div className="response-label">Xedrion</div><div className="answer-text">{result.answer}</div>
+            <div className="assistant-response"><div className="assistant-avatar">X</div><div className="response-body"><div className="response-label">Xedrion</div>{result ? <><div className="answer-text">{result.answer}</div>
               {result.sources.length > 0 && <div className="sources"><div className="sources-heading">Sources</div>{result.sources.map((source, i) => <a className="source-card" key={source.url} href={source.url} target="_blank" rel="noreferrer"><span className="source-number">{i + 1}</span><span className="source-info"><strong>{source.title}</strong><small>{source.url}</small>{source.snippet && <p>{source.snippet}</p>}</span><span>↗</span></a>)}</div>}
               {result.message && <p className="subtle-note">{result.message}</p>}
-              <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(result.answer); }} title="Copy answer">Copy</button><button onClick={newChat}>New chat</button></div>
+              <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(result.answer); }} title="Copy answer">Copy</button><button onClick={newChat}>New chat</button></div></> : <div className="answer-text">{loading || toolLoading ? "Thinking…" : "Preparing your response…"}</div>}
             </div></div>
           </div>}
         </section>
