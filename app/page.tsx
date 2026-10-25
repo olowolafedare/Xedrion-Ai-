@@ -85,8 +85,8 @@ export default function Home() {
   function submitComposer() {
     const prompt = query.trim();
     if (!prompt) return;
-    const imageIntent = /\\b(generate|create|draw|make|design)\\b/i.test(prompt) &&
-      /\\b(image|picture|photo|illustration|artwork)\\b/i.test(prompt);
+    const imageIntent = /\b(generate|create|draw|make|design)\b/i.test(prompt) &&
+      /\b(image|picture|photo|illustration|artwork)\b/i.test(prompt);
     if (imageIntent) {
       setToolMode("image");
       void runMediaTool("image");
