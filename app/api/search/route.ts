@@ -179,6 +179,31 @@ async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
   }
 }
 
+async function searchOfficialManCityResults(query: string): Promise<Source[]> {
+  if (!/\\b(man(?:chester)?\\s*city|mancity)\\b/i.test(query) || !isLatestResultQuestion(query)) return [];
+  try {
+    const response = await fetch("https://www.mancity.com/results", {
+      headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 (compatible; XedrionAI/1.0)" },
+      signal: AbortSignal.timeout(12000),
+      cache: "no-store",
+    });
+    if (!response.ok) return [];
+    const html = await response.text();
+    const text = decodeHtml(html
+      .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, " ")
+      .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\\s+/g, " ")).trim();
+    const cityIndex = text.toLowerCase().lastIndexOf("manchester city");
+    const excerpt = (cityIndex >= 0 ? text.slice(Math.max(0, cityIndex - 3500), cityIndex + 6500) : text.slice(0, 8000)).slice(0, 8000);
+    if (!/\\b(?:results|score|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep)\\b/i.test(excerpt) || !/\\bmanchester city\\b/i.test(excerpt)) return [];
+    return [{ title: "Manchester City official results", url: "https://www.mancity.com/results", snippet: excerpt }];
+  } catch (error) {
+    console.error("Official Manchester City results request error:", error);
+    return [];
+  }
+}
+
 async function searchDuckDuckGoInstantAnswer(query: string): Promise<Source[]> {
   try {
     const url = "https://api.duckduckgo.com/?q=" + encodeURIComponent(query) + "&format=json&no_html=1&skip_disambig=1";
