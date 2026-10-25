@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_PAGES_PER_RUN = 8;
+const MAX_PAGES_PER_RUN = 3;
 const MAX_HTML_CHARS = 1_500_000;
 const USER_AGENT = "XedrionBot/0.1 (+https://xedruo.com; public-web-indexer)";
 
@@ -158,10 +158,12 @@ export async function POST(request: NextRequest) {
     const skipped: Array<{ url: string; reason: string }> = [];
 
     while (visited.size < MAX_PAGES_PER_RUN) {
+      const currentTime = new Date().toISOString();
+      const staleProcessingBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const { data: job, error: jobError } = await db.from("crawl_queue")
         .select("id,url,attempts")
-        .in("status", ["queued", "failed"])
-        .lte("next_crawl_at", new Date().toISOString())
+        .or("status.eq.queued,status.eq.failed,and(status.eq.done,next_crawl_at.lte." + currentTime + "),and(status.eq.processing,updated_at.lt." + staleProcessingBefore + ")")
+        .lte("next_crawl_at", currentTime)
         .order("priority", { ascending: true })
         .order("id", { ascending: true })
         .limit(1)
