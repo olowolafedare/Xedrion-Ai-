@@ -387,7 +387,7 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({
         model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
         temperature: 0.2,
-        max_completion_tokens: 120,
+        max_completion_tokens: 700,
         messages: [
           {
             role: "system",
