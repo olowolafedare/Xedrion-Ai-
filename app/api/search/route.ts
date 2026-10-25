@@ -52,16 +52,55 @@ export async function POST(request: NextRequest) {
         snippet: (typeof row.snippet === "string" ? row.snippet : typeof row.description === "string" ? row.description : "").slice(0, 700),
       }));
 
+    const groqKey = process.env.GROQ_API_KEY;
+
+    // If the owned index has no matches, still return a useful AI answer.
+    // Be transparent that this fallback is model knowledge, not live-web-verified search.
     if (!sources.length) {
+      if (!groqKey) {
+        return NextResponse.json({
+          error: "Xedrion's index is still building and GROQ_API_KEY is not configured for the answer fallback.",
+        }, { status: 503 });
+      }
+
+      const fallbackResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + groqKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+          temperature: 0.2,
+          messages: [
+            {
+              role: "system",
+              content: "You are XEDRION AI, a worldwide assistant. Answer the user's question as accurately and concisely as possible from your model knowledge. Do not claim you searched the web or cite sources that were not provided. For current or fast-changing facts, clearly state uncertainty and recommend checking an official source. Do not mention internal indexes or APIs.",
+            },
+            { role: "user", content: query },
+          ],
+        }),
+        signal: AbortSignal.timeout(30000),
+      });
+
+      if (!fallbackResponse.ok) {
+        console.error("Groq fallback request failed with status", fallbackResponse.status);
+        return NextResponse.json({
+          error: "Xedrion's live index has no matching pages yet, and the AI fallback failed. Check GROQ_API_KEY and Groq usage limits.",
+        }, { status: 502 });
+      }
+
+      const fallbackData = await fallbackResponse.json();
+      const fallbackAnswer = fallbackData.choices?.[0]?.message?.content;
+      if (typeof fallbackAnswer !== "string" || !fallbackAnswer.trim()) {
+        return NextResponse.json({ error: "The AI fallback returned an empty answer. Please try again." }, { status: 502 });
+      }
+
       return NextResponse.json({
-        answer: "Xedrion AI's own search index does not have matching pages for this question yet. We are building the index by crawling publicly accessible websites. Try again after more pages have been indexed.",
+        answer: fallbackAnswer.trim(),
         sources: [],
         cached: false,
-        message: "No third-party search API was used. The next step is to crawl public seed websites into Xedrion's index.",
+        message: "AI answer from model knowledge — live web sources were not available for this question yet.",
+        answerMode: "ai_fallback",
       });
     }
-
-    const groqKey = process.env.GROQ_API_KEY;
     if (!groqKey) {
       return NextResponse.json({
         error: "Search results were found in Xedrion's own index, but AI answers are not configured. Add GROQ_API_KEY in Vercel.",
