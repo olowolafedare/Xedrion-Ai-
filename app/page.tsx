@@ -26,6 +26,7 @@ export default function Home() {
   const [activeView, setActiveView] = useState("Search");
   const [history, setHistory] = useState<string[]>([]);
   const [accountEmail, setAccountEmail] = useState("");
+  const [accountId, setAccountId] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [toolMode, setToolMode] = useState<ToolMode>("search");
@@ -38,8 +39,8 @@ export default function Home() {
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
-    supabase.auth.getSession().then(({data}) => setAccountEmail(data.session?.user.email || ""));
-    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => setAccountEmail(session?.user.email || ""));
+    supabase.auth.getSession().then(({data}) => { setAccountEmail(data.session?.user.email || ""); setAccountId(data.session?.user.id || ""); });
+    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => { setAccountEmail(session?.user.email || ""); setAccountId(session?.user.id || ""); });
     return () => subscription.unsubscribe();
   }, []);
 
@@ -191,7 +192,7 @@ export default function Home() {
         <div className="menu-divider" />
         <div className="menu-section-label">RECENT CHATS</div>
         {history.length ? history.map((item, i) => <button className="history-item" key={item + i} onClick={() => { setQuery(item); setMenuOpen(false); }}>{item}</button>) : <p className="empty-history">Your recent searches will appear here.</p>}
-        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "U"}</div><div><strong>{accountEmail || "Guest"}</strong><small>{accountEmail ? "Xedruo account" : "Sign in to sync history"}</small></div>{accountEmail && <button className="icon-button" onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); }}>↪</button>}</div>
+        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "U"}</div><div><strong>{accountEmail || "Guest"}</strong><small>{accountEmail ? "Xedruo ID: " + accountId : "Sign in to sync history"}</small></div>{accountEmail && <button className="icon-button" onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); }}>↪</button>}</div>
       </aside>
 
       <input ref={cameraInput} className="hidden-file-input" type="file" accept="image/*" capture="environment" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
