@@ -152,7 +152,13 @@ export default function Home() {
         } else if (["txt", "csv", "md", "json"].includes(ext)) {
           prompt = [prompt, "Attached file: " + file.name, (await file.text()).slice(0, 18000)].filter(Boolean).join("\n\n");
         } else if (ext === "pdf") {
-          prompt = [prompt, "The user attached a PDF named " + file.name + ". Ask them to paste the relevant text if the PDF content is needed, because direct PDF text extraction is not configured yet."].filter(Boolean).join("\n\n");
+          if (file.size > 12 * 1024 * 1024) throw new Error("Please keep PDF files under 12 MB.");
+          const form = new FormData();
+          form.append("file", file);
+          const response = await fetch("/api/files/extract-pdf", { method: "POST", body: form });
+          const payload = await response.json() as { text?: string; error?: string; pages?: number };
+          if (!response.ok || !payload.text) throw new Error(payload.error || "Could not extract text from this PDF.");
+          prompt = [prompt, "Attached PDF: " + file.name + " (" + (payload.pages || "unknown") + " pages)", payload.text].filter(Boolean).join("\n\n");
         } else if (file.type.startsWith("image/")) {
           prompt = [prompt, "Attached image: " + file.name].filter(Boolean).join("\n\n");
         } else if (file.type.startsWith("video/")) {
