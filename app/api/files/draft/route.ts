@@ -15,7 +15,6 @@ export async function POST(request: NextRequest) {
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) return NextResponse.json({ error: "Document drafting is not configured because the AI provider key is missing." }, { status: 503 });
 
-    const isSpreadsheet = format === "csv" || format === "xlsx";
     const systemPrompt = [
       "You are Xedrion AI's professional document-writing and data-analysis engine.",
       "Create the actual document content requested by the user, not instructions about how to create it.",
