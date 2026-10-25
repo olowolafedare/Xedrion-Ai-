@@ -189,14 +189,26 @@ export async function POST(request: NextRequest) {
 
       try {
         if (!(await robotsAllows(url))) {
-          skipped.push({ url: normalized, reason: "robots.txt disallows crawling or could not be checked" });
+          const reason = "robots.txt disallows crawling or could not be checked";
+          skipped.push({ url: normalized, reason });
+          await db.from("crawl_queue").update({
+            status: "done", attempts: job.attempts || 0, last_error: reason,
+            next_crawl_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+            updated_at: new Date().toISOString(),
+          }).eq("id", job.id);
           continue;
         }
         const fetched = await fetchPublicHtml(url);
         if (fetched.url.origin !== url.origin && isBlockedHost(fetched.url.hostname)) throw new Error("Unsafe redirect destination.");
         const page = extractPage(fetched.html, fetched.url.toString());
         if (page.content.length < 80) {
-          skipped.push({ url: normalized, reason: "insufficient readable text" });
+          const reason = "insufficient readable text";
+          skipped.push({ url: normalized, reason });
+          await db.from("crawl_queue").update({
+            status: "done", attempts: job.attempts || 0, last_error: reason,
+            next_crawl_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+            updated_at: new Date().toISOString(),
+          }).eq("id", job.id);
           continue;
         }
         const hash = createHash("sha256").update(page.title + "\n" + page.description + "\n" + page.content).digest("hex");
