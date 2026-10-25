@@ -77,7 +77,8 @@ async function searchLangSearch(query: string, freshness: SearchFreshness): Prom
         const url = item.url as string;
         const title = typeof item.name === "string" && item.name ? item.name : url;
         const snippet = typeof item.text === "string" ? item.text : typeof item.snippet === "string" ? item.snippet : "";
-        return { title, url, snippet: snippet.slice(0, 2500) };
+        const datePublished = typeof item.datePublished === "string" ? item.datePublished : undefined;
+        return { title, url, snippet: snippet.slice(0, 2500), ...(datePublished ? { datePublished } : {}) };
       });
   } catch (error) {
     console.error("LangSearch request error:", error);
@@ -200,7 +201,7 @@ export async function POST(request: NextRequest) {
     }
 
     const context = sources.map((source, index) =>
-      "[" + (index + 1) + "] " + source.title + "\nURL: " + source.url + "\n" + (source.snippet || "")
+      "[" + (index + 1) + "] " + source.title + (source.datePublished ? "\nPublished: " + source.datePublished : "") + "\nURL: " + source.url + "\n" + (source.snippet || "")
     ).join("\n\n");
 
     const aiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
