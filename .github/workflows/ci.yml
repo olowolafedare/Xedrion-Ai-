@@ -34,3 +34,29 @@ jobs:
         run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+
+  deploy:
+    name: Deploy production to Vercel
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out validated commit
+        uses: actions/checkout@v4
+      - name: Configure Vercel deployment
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: team_uFKKtU1PX1tutHEtZQzCgmjY
+          VERCEL_PROJECT_ID: prj_9E84642HGYXReY3XfP0i2Ml4g8uh
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::notice::Automatic deployment is waiting for the VERCEL_TOKEN GitHub Actions secret."
+            exit 0
+          fi
+          npm install --global vercel@65.1.0
+          mkdir -p .vercel
+          printf '{"orgId":"%s","projectId":"%s"}' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
+          vercel pull --yes --environment=production
+          vercel build --prod
+          vercel deploy --prebuilt --prod --skip-domain
