@@ -37,11 +37,11 @@ export async function GET(request: NextRequest) {
   });
 
   try {
-    // Only reviewed/approved feedback is eligible. Raw feedback never changes the live prompt automatically.
+    // Feedback is analyzed offline as soon as it is submitted. Reports only recommend changes; they never change the live prompt or model automatically.
     const { data, error } = await db
       .from("xedrion_ai_feedback")
       .select("id,query_text,answer_text,rating,feedback_note,task_type,model_name")
-      .eq("review_status", "approved")
+      .in("review_status", ["pending", "approved"])
       .is("evaluated_at", null)
       .order("created_at", { ascending: true })
       .limit(30);
