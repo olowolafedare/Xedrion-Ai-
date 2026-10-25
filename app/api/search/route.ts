@@ -256,7 +256,7 @@ export async function POST(request: NextRequest) {
     const input = body as Record<string, unknown>;
     const query = typeof input.query === "string" ? input.query.trim() : "";
     const conversation: ConversationTurn[] = Array.isArray(input.conversation)
-      ? input.conversation.filter(isConversationTurn).slice(-16).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) }))
+      ? input.conversation.filter(isConversationTurn).slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }))
       : [];
     if (!query) return NextResponse.json({ error: "Enter a question to search." }, { status: 400 });
     if (query.length > 1200) return NextResponse.json({ error: "Please keep your question under 1,200 characters." }, { status: 400 });
@@ -377,8 +377,8 @@ export async function POST(request: NextRequest) {
       }, { status: 503 });
     }
 
-    const context = sources.map((source, index) =>
-      "[" + (index + 1) + "] " + source.title + (source.datePublished ? "\nPublished: " + source.datePublished : "") + "\nURL: " + source.url + "\n" + (source.snippet || "")
+    const context = sources.slice(0, 8).map((source, index) =>
+      "[" + (index + 1) + "] " + source.title.slice(0, 180) + (source.datePublished ? "\nPublished: " + source.datePublished : "") + "\nURL: " + source.url + "\n" + (source.snippet || "").slice(0, 700)
     ).join("\n\n");
 
     const aiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
@@ -387,6 +387,7 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({
         model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
         temperature: 0.2,
+        max_completion_tokens: 120,
         messages: [
           {
             role: "system",
@@ -405,8 +406,12 @@ export async function POST(request: NextRequest) {
     });
 
     if (!aiResponse.ok) {
-      console.error("Groq answer request failed with status", aiResponse.status);
-      return NextResponse.json({ error: "Groq could not generate the answer. Check GROQ_API_KEY and your Groq usage limits.", sources }, { status: 502 });
+      const groqErrorText = (await aiResponse.text()).slice(0, 1200);
+      console.error("Groq answer request failed", JSON.stringify({ status: aiResponse.status, retryAfter: aiResponse.headers.get("retry-after"), remainingRequests: aiResponse.headers.get("x-ratelimit-remaining-requests"), remainingTokens: aiResponse.headers.get("x-ratelimit-remaining-tokens"), resetRequests: aiResponse.headers.get("x-ratelimit-reset-requests"), resetTokens: aiResponse.headers.get("x-ratelimit-reset-tokens"), body: groqErrorText }));
+      if (aiResponse.status === 429) {
+        return NextResponse.json({ error: "Groq temporarily rate-limited this answer. Your question was searched, but the AI could not finish it. Please wait for the limit to reset and try again.", retryAfter: aiResponse.headers.get("retry-after"), rateLimitReset: aiResponse.headers.get("x-ratelimit-reset-requests") || aiResponse.headers.get("x-ratelimit-reset-tokens") }, { status: 429 });
+      }
+      return NextResponse.json({ error: "Groq could not generate the answer. Check the Groq API key, model availability, and usage limits.", sources }, { status: 502 });
     }
     const aiData = await aiResponse.json();
     const answer = aiData.choices?.[0]?.message?.content;
