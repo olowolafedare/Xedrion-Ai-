@@ -30,7 +30,7 @@ type SearchFreshness = "oneDay" | "oneWeek" | "oneMonth" | null;
 function getSearchFreshness(query: string): SearchFreshness {
   const q = query.toLowerCase();
   // Explicit historical questions should not be forced into a recent date window.
-  if (/\b(19\\d{2}|20[01]\\d|202[0-5])\b/.test(q)) return null;
+  if (/\b(19[0-9]{2}|20[01][0-9]|202[0-5])\b/.test(q)) return null;
   if (/\b(today|this morning|tonight|live score|right now|as of now)\b/.test(q)) return "oneDay";
   if (/\b(yesterday|latest|most recent|recent|this week|current|currently|breaking|latest news|last match|last game|last result|last results|latest result|latest results|last score|standings|league table)\b/.test(q)) {
     return /\b(last match|last game|last result|last results)\b/.test(q) ? "oneMonth" : "oneWeek";
