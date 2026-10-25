@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const MAX_PAGES_PER_RUN = 3;
 const MAX_HTML_CHARS = 1_500_000;
