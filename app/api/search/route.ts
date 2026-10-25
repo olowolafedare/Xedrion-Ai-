@@ -42,6 +42,97 @@ export async function POST(request: NextRequest) {
     if (!query) return NextResponse.json({ error: "Enter a question to search." }, { status: 400 });
     if (query.length > 1200) return NextResponse.json({ error: "Please keep your question under 1,200 characters." }, { status: 400 });
 
+    // Use Freesea for fresh worldwide web search; fall back to Xedrion's owned index if unavailable.
+    const freeseaKey = process.env.FREESEA_API_KEY;
+    if (freeseaKey) {
+      try {
+        const liveSearchResponse = await fetch("https://freesea.dev/v1/search", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + freeseaKey,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ query: query.slice(0, 400), max_results: 8 }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (liveSearchResponse.ok) {
+          const searchData = await liveSearchResponse.json() as Record<string, unknown>;
+          const rawResults = Array.isArray(searchData.results)
+            ? searchData.results as Record<string, unknown>[]
+            : Array.isArray(searchData.web)
+              ? searchData.web as Record<string, unknown>[]
+              : Array.isArray(searchData.organic_results)
+                ? searchData.organic_results as Record<string, unknown>[]
+                : [];
+          const sources: Source[] = rawResults.map((item) => {
+            const url = typeof item.url === "string" ? item.url : typeof item.link === "string" ? item.link : "";
+            const baseTitle = typeof item.title === "string" ? item.title : url;
+            const title = item.type === "sponsored" ? "[Sponsored] " + baseTitle : baseTitle;
+            const snippet = typeof item.snippet === "string"
+              ? item.snippet
+              : typeof item.description === "string"
+                ? item.description
+                : typeof item.content === "string"
+                  ? item.content
+                  : "";
+            return { title, url, snippet: snippet.slice(0, 700) };
+          }).filter((item) => /^https?:\/\//i.test(item.url)).slice(0, 8);
+
+          if (sources.length) {
+            const groqKey = process.env.GROQ_API_KEY;
+            if (!groqKey) {
+              return NextResponse.json({
+                answer: "I found fresh web results. Open the source links below to review the information.",
+                sources,
+                cached: false,
+                answerMode: "live_search_results",
+              });
+            }
+            const context = sources.map((source, index) =>
+              "[" + (index + 1) + "] " + source.title + "\nURL: " + source.url + "\n" + (source.snippet || "")
+            ).join("\n\n");
+            const answerResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+              method: "POST",
+              headers: { "Authorization": "Bearer " + groqKey, "Content-Type": "application/json" },
+              body: JSON.stringify({
+                model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+                temperature: 0.2,
+                messages: [
+                  {
+                    role: "system",
+                    content: "You are XEDRION AI, a worldwide search assistant. Answer using the supplied fresh web results. Cite factual claims with bracketed source numbers like [1] and [2]. Never invent citations or facts not supported by the results. If sources conflict or do not establish an answer, say so. Use concise plain text and useful bullets when appropriate.",
+                  },
+                  ...conversation,
+                  { role: "user", content: "Latest question: " + query + "\n\nFresh web results:\n" + context + "\n\nAnswer clearly with inline numeric citations." },
+                ],
+              }),
+              signal: AbortSignal.timeout(25000),
+            });
+            if (answerResponse.ok) {
+              const answerData = await answerResponse.json() as { choices?: Array<{ message?: { content?: string } }> };
+              const liveAnswer = answerData.choices?.[0]?.message?.content;
+              if (typeof liveAnswer === "string" && liveAnswer.trim()) {
+                return NextResponse.json({ answer: cleanAnswerText(liveAnswer.trim()), sources, cached: false, answerMode: "live_web" });
+              }
+            } else {
+              console.error("Groq live-search answer failed with status", answerResponse.status);
+            }
+            return NextResponse.json({
+              answer: "I found fresh web results, but couldn't generate a synthesized answer just now. Review the source links below.",
+              sources,
+              cached: false,
+              answerMode: "live_search_results",
+            });
+          }
+        } else {
+          console.error("Freesea live search failed with status", liveSearchResponse.status);
+        }
+      } catch (liveSearchError) {
+        console.error("Freesea live search request failed:", liveSearchError);
+      }
+      // If Freesea is unavailable or returns no usable results, use Xedrion's owned index below.
+    }
+
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     if (!supabaseUrl || !serviceKey) {
