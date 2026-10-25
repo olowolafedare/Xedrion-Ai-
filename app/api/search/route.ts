@@ -38,20 +38,37 @@ function getSearchFreshness(query: string): SearchFreshness {
   return null;
 }
 
+function isLatestResultQuestion(query: string): boolean {
+  return /\b(last|latest|most recent|recent)\b/i.test(query) &&
+    /\b(match|game|result|score|fixture|played|win|won|lost|draw)\b/i.test(query);
+}
+
+function mergeSources(...groups: Source[][]): Source[] {
+  const seen = new Set<string>();
+  const merged: Source[] = [];
+  for (const source of groups.flat()) {
+    const key = source.url.replace(/\/$/, "").toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(source);
+  }
+  return merged;
+}
+
 function isConversationTurn(value: unknown): value is ConversationTurn {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return (item.role === "user" || item.role === "assistant") && typeof item.content === "string";
 }
 
-async function searchLangSearch(query: string, freshness: SearchFreshness): Promise<Source[]> {
+async function searchLangSearch(query: string, freshness: SearchFreshness, count = 8): Promise<Source[]> {
   const key = process.env.LANGSEARCH_API_KEY;
   if (!key) return [];
   try {
     const response = await fetch("https://api.langsearch.com/v1/web-search", {
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ query, count: 8, ...(freshness ? { freshness } : {}), contents: { text: { max_characters: 2500 } } }),
+      body: JSON.stringify({ query, count, ...(freshness ? { freshness } : {}), contents: { text: { max_characters: 2500 } } }),
       signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) {
@@ -153,14 +170,32 @@ export async function POST(request: NextRequest) {
 
     // Prefer the supported free web-search API. DuckDuckGo is a limited no-key fallback,
     // not a full web-search API; Xedrion's own permitted index is also queried when configured.
-    let sources = await searchLangSearch(query, freshness);
-    let searchProvider = sources.length ? "langsearch" : "";
+    const latestResultQuestion = isLatestResultQuestion(query);
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const yearUtc = todayUtc.slice(0, 4);
+    let sources: Source[] = [];
+    let searchProvider = "";
+
+    if (latestResultQuestion) {
+      // A single general search can return an old preview article. Run two independent
+      // freshness-filtered searches and merge their distinct sources before answering.
+      const [primary, expanded] = await Promise.all([
+        searchLangSearch(query, freshness || "oneMonth", 10),
+        searchLangSearch(query + " latest completed match result score event date " + yearUtc + " as of " + todayUtc, freshness || "oneMonth", 10),
+      ]);
+      sources = mergeSources(primary, expanded).slice(0, 16);
+      if (sources.length) searchProvider = "langsearch_multi_query";
+    } else {
+      sources = await searchLangSearch(query, freshness);
+      if (sources.length) searchProvider = "langsearch";
+    }
+
     if (!sources.length) {
       sources = await searchDuckDuckGoInstantAnswer(query);
       if (sources.length) searchProvider = "duckduckgo_instant_answer";
     }
 
-    if (canUseSupabase) {
+    if (canUseSupabase && !freshness) {
       try {
         const db = createClient(supabaseUrl!, serviceKey!, { auth: { persistSession: false, autoRefreshToken: false } });
         const { data, error } = await db.rpc("search_web_pages", { search_query: query, result_limit: 8 });
@@ -219,8 +254,8 @@ export async function POST(request: NextRequest) {
           {
             role: "user",
             content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query +
-              "\n\nSearch provider: " + searchProvider + "\n\nSource material:\n" + context +
-              "\n\nCurrent date (UTC): " + new Date().toISOString().slice(0, 10) + "\nFreshness filter: " + (freshness || "none") + "\n\nWrite a clear, concise answer with inline numeric citations. For a request asking for the last/latest result, identify the newest completed event supported by the sources and include its event date if available. If dates or evidence are insufficient to determine which event is newest, state that limitation.",
+              "\n\nSearch provider: " + searchProvider + "\nLatest-result question: " + String(latestResultQuestion) + "\n\nSource material:\n" + context +
+              "\n\nCurrent date (UTC): " + todayUtc + "\nFreshness filter: " + (freshness || "none") + "\n\nWrite a clear, concise answer with inline numeric citations. For a request asking for the last/latest result, identify the newest completed event supported by the sources and include its event date if available. Treat a fixture marked scheduled as not played, but do not claim an event is upcoming if source material establishes it is completed. Prefer direct match reports or results pages over preview articles. If dates or evidence are insufficient to determine which event is newest, state that limitation.",
           },
         ],
       }),
