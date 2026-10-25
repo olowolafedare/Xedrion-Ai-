@@ -60,9 +60,17 @@ export default function Home() {
     setActiveView("Search");
   }
 
-  async function googleSignIn() {
+  async function googleSignIn(switchAccount = false) {
     setAuthBusy(true); setAuthError("");
-    const {error} = await getSupabaseBrowserClient().auth.signInWithOAuth({provider:"google",options:{redirectTo:"https://xedrion-ai.vercel.app/auth/callback"}});
+    const supabase = getSupabaseBrowserClient();
+    if (switchAccount) await supabase.auth.signOut({ scope: "local" });
+    const {error} = await supabase.auth.signInWithOAuth({
+      provider:"google",
+      options:{
+        redirectTo:"https://xedrion-ai.vercel.app/auth/callback",
+        queryParams: switchAccount ? { prompt: "select_account" } : undefined
+      }
+    });
     if (error) { setAuthError(error.message); setAuthBusy(false); }
   }
 
@@ -101,7 +109,7 @@ export default function Home() {
     try {
       let data: SearchResult;
       if (quickGreeting.test(q)) {
-        data = { answer: /good morning/i.test(q) ? "Good morning! ☀️ How can I help you today?" : "Hello! 👋 I'm Xedrion. What would you like to explore?", sources: [] };
+        data = { answer: /good morning/i.test(q) ? "Good morning! ☀️ How can I help you today?" : "Hello! 👋 What would you like to explore?", sources: [] };
       } else {
         const response = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, conversation: priorMessages.map((m) => ({ role: m.role, content: m.content })) }) });
         const payload = await response.json() as SearchResult & { error?: string };
@@ -186,7 +194,7 @@ export default function Home() {
           <Link className="brand-name" href="/" onClick={newChat}>Xedrion</Link>
           <span className="brand-ai">AI</span>
         </div>
-        <div className="topbar-right"><span className="online-dot" /> Worldwide {accountEmail ? <span className="account-email">{accountEmail}</span> : <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>{authBusy ? "Connecting…" : "Sign in"}</button>}</div>
+        <div className="topbar-right"><span className="online-dot" /> Worldwide {!accountEmail && <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>{authBusy ? "Connecting…" : "Sign in"}</button>}</div>
       </header>
 
       {menuOpen && <button className="menu-backdrop" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
@@ -197,6 +205,7 @@ export default function Home() {
         <div className="menu-section-label">WORKSPACE</div>
         <button className="menu-item" onClick={() => chooseView("User")}><span className="menu-icon">♙</span> User <span className="menu-chevron">›</span></button>
         <button className="menu-item" onClick={() => chooseView("ID")}><span className="menu-icon">▤</span> ID <span className="menu-chevron">›</span></button>
+        {activeView === "ID" && <div className="account-id-panel"><span className="menu-section-label">YOUR USER ID</span><code>{accountId || "Sign in to view your account ID"}</code>{accountId && <button className="history-item" onClick={() => void navigator.clipboard?.writeText(accountId)}>Copy ID</button>}</div>}
         <button className="menu-item" onClick={() => chooseView("Referral")}><span className="menu-icon">↗</span> Referral <span className="menu-chevron">›</span></button>
         <button className="menu-item" onClick={() => chooseView("Project")}><span className="menu-icon">▦</span> Project <span className="menu-chevron">›</span></button>
         <button className="menu-item" onClick={() => chooseView("Plug-in")}><span className="menu-icon">⌘</span> Plug-in <span className="menu-chevron">›</span></button>
@@ -204,7 +213,7 @@ export default function Home() {
         <div className="menu-divider" />
         <div className="menu-section-label">RECENT CHATS</div>
         {chats.length ? chats.map((chat) => <button className="history-item" key={chat.id} onClick={() => void openChat(chat)}>{chat.title}</button>) : <p className="empty-history">{accountEmail ? "Your saved chats will appear here." : "Sign in to save and reopen chats."}</p>}
-        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "U"}</div><div><strong>{accountEmail || "Guest"}</strong><small>{accountEmail ? "Xedruo ID: " + accountId : "Sign in to sync history"}</small></div>{accountEmail && <button className="icon-button" onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); }}>↪</button>}</div>
+        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "•"}</div><div className="account-summary"><strong>{accountEmail ? "Signed in" : "Guest"}</strong><small>{accountEmail ? "User ID: " + accountId : "Sign in to sync history"}</small>{accountEmail && <div className="account-actions"><button onClick={() => void googleSignIn(true)} disabled={authBusy}>Switch account</button><button onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); setAccountEmail(""); setAccountId(""); setMessages([]); setActiveChatId(null); }}>Sign out</button></div>}</div></div>
       </aside>
 
       <input ref={cameraInput} className="hidden-file-input" type="file" accept="image/*" capture="environment" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
@@ -218,7 +227,7 @@ export default function Home() {
         </section>}
 
         <form className="composer" onSubmit={(e) => { e.preventDefault(); submitComposer(); }}>
-          <label className="sr-only" htmlFor="query">Message Xedrion</label>
+          <label className="sr-only" htmlFor="query">Message</label>
           <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComposer(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
           <div className="composer-bottom">
             <div className="composer-tools attachment-tools">
@@ -245,14 +254,14 @@ export default function Home() {
           {loading && <div className="loading-line"><span className="spinner" /> Searching the Xedrion index…</div>}
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
           {messages.map((message, index) => <div className="response-wrap" key={index}>
-            {message.role === "user" ? <div className="user-question"><span className="user-avatar small">U</span><p>{message.content}</p></div> :
-            <div className="assistant-response"><div className="assistant-avatar">X</div><div className="response-body"><div className="response-label">Xedrion</div><div className="answer-text">{message.content}</div>
+            {message.role === "user" ? <div className="user-question"><p>{message.content}</p></div> :
+            <div className="assistant-response"><div className="response-body"><div className="answer-text">{message.content}</div>
               {(message.sources || []).length > 0 && <div className="sources"><div className="sources-heading">Sources</div>{(message.sources || []).map((source, i) => <a className="source-card" key={source.url} href={source.url} target="_blank" rel="noreferrer"><span className="source-number">{i + 1}</span><span className="source-info"><strong>{source.title}</strong><small>{source.url}</small>{source.snippet && <p>{source.snippet}</p>}</span><span>↗</span></a>)}</div>}
               <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(message.content); }} title="Copy answer">Copy</button></div>
             </div></div>}
           </div>)}
-          {loading && <div className="assistant-response"><div className="assistant-avatar">X</div><div className="answer-text">Thinking…</div></div>}
-          {messages.length > 0 && !loading && <div className="response-actions"><button onClick={newChat}>New chat</button></div>}
+          {loading && <div className="assistant-response"><div className="answer-text">Thinking…</div></div>}
+
         </section>
       </section>
       <footer className="footer">Xedrion can make mistakes. Check important information.</footer>
