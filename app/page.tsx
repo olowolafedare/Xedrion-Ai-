@@ -4,7 +4,9 @@ import Link from "next/link";
 import { FormEvent, useState } from "react";
 
 type Source = { title: string; url: string; snippet?: string };
-type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };\ntype ToolMode = "search" | "image" | "video" | "file";\ntype FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
+type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
+type ToolMode = "search" | "image" | "video" | "file";
+type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
 
 const suggestions = [
   "What is happening in artificial intelligence?",
@@ -21,7 +23,14 @@ export default function Home() {
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeView, setActiveView] = useState("Search");
-  const [history, setHistory] = useState<string[]>([]);\n  const [toolMode, setToolMode] = useState<ToolMode>("search");\n  const [toolLoading, setToolLoading] = useState(false);\n  const [toolError, setToolError] = useState("");\n  const [generatedImage, setGeneratedImage] = useState("");\n  const [generatedVideo, setGeneratedVideo] = useState("");\n  const [fileFormat, setFileFormat] = useState<FileFormat>("pdf");\n  const [fileTitle, setFileTitle] = useState("Xedrion document");
+  const [history, setHistory] = useState<string[]>([]);
+  const [toolMode, setToolMode] = useState<ToolMode>("search");
+  const [toolLoading, setToolLoading] = useState(false);
+  const [toolError, setToolError] = useState("");
+  const [generatedImage, setGeneratedImage] = useState("");
+  const [generatedVideo, setGeneratedVideo] = useState("");
+  const [fileFormat, setFileFormat] = useState<FileFormat>("pdf");
+  const [fileTitle, setFileTitle] = useState("Xedrion document");
 
   function newChat() {
     setQuery("");
@@ -29,6 +38,10 @@ export default function Home() {
     setError("");
     setLoading(false);
     setActiveView("Search");
+    setToolError("");
+    setGeneratedImage("");
+    setGeneratedVideo("");
+    setToolMode("search");
     setMenuOpen(false);
   }
 
@@ -149,7 +162,7 @@ export default function Home() {
           <p>Ask anything. Explore ideas, discover information, and find answers.</p>
         </section>}
 
-        <form className="composer" onSubmit={(e) => search(e)}>
+        <form className="composer" onSubmit={(e) => { if (toolMode === "search") void search(e); else { e.preventDefault(); void runMediaTool(); } }}>
           <label className="sr-only" htmlFor="query">Message Xedrion</label>
           <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void search(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
           <div className="composer-bottom">
