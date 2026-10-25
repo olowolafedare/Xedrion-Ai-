@@ -15,3 +15,5 @@
 .composer{order:2;position:sticky;bottom:10px;z-index:12;margin-top:auto;margin-bottom:12px;box-shadow:0 10px 32px #0005}
 .response-wrap{padding-top:18px;padding-bottom:16px}
 @media(max-width:600px){.main-content{min-height:calc(100dvh - 104px)}.welcome{padding:24px 0}.composer{bottom:8px;margin-bottom:8px}.results{padding-top:12px}}
+
+.signin-top{margin-left:8px;border:1px solid #555;background:#2f2f2f;color:#f5f5f5;border-radius:18px;padding:6px 12px;font-size:11px;cursor:pointer}.signin-top:hover{background:#414141}.account-email{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:8px;color:#ddd;font-size:11px}@media(max-width:600px){.account-email{max-width:95px}.topbar-right{font-size:10px;gap:4px}}
