@@ -180,7 +180,7 @@ async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
 }
 
 async function searchOfficialManCityResults(query: string): Promise<Source[]> {
-  if (!/\\b(man(?:chester)?\\s*city|mancity)\\b/i.test(query) || !isLatestResultQuestion(query)) return [];
+  if (!/\b(man(?:chester)?\s*city|mancity)\b/i.test(query) || !isLatestResultQuestion(query)) return [];
   try {
     const response = await fetch("https://www.mancity.com/results", {
       headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 (compatible; XedrionAI/1.0)" },
@@ -190,17 +190,17 @@ async function searchOfficialManCityResults(query: string): Promise<Source[]> {
     if (!response.ok) return [];
     const html = await response.text();
     const text = decodeHtml(html
-      .replace(/<script\\b[^>]*>[\\s\\S]*?<\\/script>/gi, " ")
-      .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, " ")
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
       .replace(/<[^>]+>/g, " ")
-      .replace(/\\s+/g, " ")).trim();
+      .replace(/\s+/g, " ")).trim();
     const lowerText = text.toLowerCase();
     const currentMonth = new Date().toLocaleString("en-US", { month: "long", year: "numeric" }).toLowerCase();
     const monthIndex = lowerText.indexOf(currentMonth);
     const cityIndex = lowerText.indexOf("manchester city");
     const startIndex = monthIndex >= 0 ? monthIndex : Math.max(0, cityIndex - 1500);
     const excerpt = text.slice(startIndex, startIndex + 8000);
-    if (!/\\b(?:results|score|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep)\\b/i.test(excerpt) || !/\\bmanchester city\\b/i.test(excerpt)) return [];
+    if (!/\b(?:results|score|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep)\b/i.test(excerpt) || !/\bmanchester city\b/i.test(excerpt)) return [];
     return [{ title: "Manchester City official results", url: "https://www.mancity.com/results", snippet: excerpt }];
   } catch (error) {
     console.error("Official Manchester City results request error:", error);
