@@ -6,12 +6,20 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Source = { title: string; url: string; snippet?: string };
+type ConversationTurn = { role: "user" | "assistant"; content: string };
+function isConversationTurn(value: unknown): value is { role: "user" | "assistant"; content: string } {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return (item.role === "user" || item.role === "assistant") && typeof item.content === "string";
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const query = typeof body.query === "string" ? body.query.trim() : "";
-    const conversation = Array.isArray(body.conversation) ? body.conversation.filter((m: any) => (m?.role === "user" || m?.role === "assistant") && typeof m?.content === "string").slice(-16).map((m: any) => ({ role: m.role as "user" | "assistant", content: m.content.slice(0, 6000) })) : [];
+    const body: unknown = await request.json();
+    if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    const input = body as Record<string, unknown>;
+    const query = typeof input.query === "string" ? input.query.trim() : "";
+    const conversation: ConversationTurn[] = Array.isArray(input.conversation) ? input.conversation.filter(isConversationTurn).slice(-16).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) })) : [];
     if (!query) return NextResponse.json({ error: "Enter a question to search." }, { status: 400 });
     if (query.length > 1200) return NextResponse.json({ error: "Please keep your question under 1,200 characters." }, { status: 400 });
 
