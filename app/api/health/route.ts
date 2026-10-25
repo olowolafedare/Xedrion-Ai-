@@ -9,15 +9,24 @@ export async function GET() {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const selfHostedModelConfigured = Boolean(process.env.XEDRION_MODEL_BASE_URL);
   const groqConfigured = Boolean(process.env.GROQ_API_KEY);
-  const aiConfigured = selfHostedModelConfigured || groqConfigured;
-  const modelProvider = selfHostedModelConfigured ? "self_hosted" : groqConfigured ? "groq_fallback" : "not_configured";
+  const huggingFaceBackupConfigured = Boolean(process.env.HF_TOKEN);
+  const aiConfigured = selfHostedModelConfigured || groqConfigured || huggingFaceBackupConfigured;
+  const modelProvider = groqConfigured && huggingFaceBackupConfigured
+    ? "groq_primary_huggingface_backup"
+    : groqConfigured
+      ? "groq_primary"
+      : huggingFaceBackupConfigured
+        ? "huggingface_only"
+        : selfHostedModelConfigured
+          ? "self_hosted"
+          : "not_configured";
   const langSearchConfigured = Boolean(process.env.LANGSEARCH_API_KEY);
 
   if (!supabaseUrl || !serviceKey) {
     return NextResponse.json({
       status: "degraded",
       hosting: "vercel",
-      services: { aiConfigured, modelProvider, selfHostedModelConfigured, webSearchConfigured: langSearchConfigured, database: "not_configured" },
+      services: { aiConfigured, modelProvider, selfHostedModelConfigured, huggingFaceBackupConfigured, webSearchConfigured: langSearchConfigured, database: "not_configured" },
       timestamp: new Date().toISOString(),
     }, { status: 503 });
   }
@@ -57,7 +66,7 @@ export async function GET() {
     return NextResponse.json({
       status: "degraded",
       hosting: "vercel",
-      services: { aiConfigured, modelProvider, selfHostedModelConfigured, webSearchConfigured: langSearchConfigured, database: "error" },
+      services: { aiConfigured, modelProvider, selfHostedModelConfigured, huggingFaceBackupConfigured, webSearchConfigured: langSearchConfigured, database: "error" },
       timestamp: new Date().toISOString(),
     }, { status: 503 });
   }
