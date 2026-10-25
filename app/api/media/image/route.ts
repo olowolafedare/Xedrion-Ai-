@@ -3,43 +3,80 @@ import { NextRequest, NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MODEL = "@cf/black-forest-labs/flux-1-schnell";
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
-    if (!prompt) return NextResponse.json({ error: "Describe the image you want to create." }, { status: 400 });
-    if (prompt.length > 4000) return NextResponse.json({ error: "Image descriptions must be under 4,000 characters." }, { status: 400 });
 
-    const apiKey = process.env.IMAGE_API_KEY;
-    if (!apiKey) return NextResponse.json({
-      error: "Image generation is not connected yet. Add IMAGE_API_KEY in Vercel. This is separate from the Groq text model.",
-      setupRequired: true,
-    }, { status: 503 });
+    if (!prompt) {
+      return NextResponse.json({ error: "Describe the image you want to create." }, { status: 400 });
+    }
+    if (prompt.length > 4000) {
+      return NextResponse.json({ error: "Image descriptions must be under 4,000 characters." }, { status: 400 });
+    }
 
-    const baseUrl = (process.env.IMAGE_API_BASE_URL || "https://api.openai.com/v1").replace(/\/$/, "");
-    const model = process.env.IMAGE_MODEL || "gpt-image-1";
-    const response = await fetch(baseUrl + "/images/generations", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({ model, prompt, n: 1, size: "1024x1024" }),
-      signal: AbortSignal.timeout(120000),
-    });
+    const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+    const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
+    if (!accountId || !apiToken) {
+      return NextResponse.json({
+        error: "Cloudflare image generation is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the Xedrion AI Vercel project.",
+        setupRequired: true,
+      }, { status: 503 });
+    }
+
+    const response = await fetch(
+      `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${MODEL}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ prompt }),
+        signal: AbortSignal.timeout(120000),
+      },
+    );
+
     if (!response.ok) {
       const detail = await response.text().catch(() => "");
-      console.error("Image provider failed:", response.status, detail.slice(0, 500));
-      return NextResponse.json({ error: "The image provider could not create this image. Check provider compatibility, API key, billing and model access." }, { status: 502 });
+      console.error("Cloudflare Workers AI image request failed:", response.status, detail.slice(0, 500));
+      return NextResponse.json({
+        error: response.status === 401 || response.status === 403
+          ? "Cloudflare rejected the image-generation credentials or permissions. Check the token's Workers AI permissions and account."
+          : "Cloudflare could not generate the image. Please retry shortly.",
+      }, { status: 502 });
     }
+
+    const contentType = response.headers.get("content-type") || "";
+    if (contentType.startsWith("image/")) {
+      const bytes = Buffer.from(await response.arrayBuffer());
+      return NextResponse.json({
+        image: `data:${contentType};base64,${bytes.toString("base64")}`,
+        provider: "cloudflare-workers-ai",
+        model: MODEL,
+      });
+    }
+
     const data = await response.json();
-    const item = data.data?.[0];
-    if (typeof item?.b64_json === "string") {
-      return NextResponse.json({ image: "data:image/png;base64," + item.b64_json, revisedPrompt: item.revised_prompt || null });
+    if (data?.success === false) {
+      console.error("Cloudflare Workers AI returned an unsuccessful result:", JSON.stringify(data.errors || []).slice(0, 500));
+      return NextResponse.json({ error: "Cloudflare reported that image generation failed. Check the Workers AI account and token permissions." }, { status: 502 });
     }
-    if (typeof item?.url === "string" && /^https:\/\//i.test(item.url)) {
-      return NextResponse.json({ image: item.url, revisedPrompt: item.revised_prompt || null });
+
+    const generated = data?.result?.image ?? data?.result?.images?.[0];
+    if (typeof generated === "string" && generated.length > 0) {
+      const image = generated.startsWith("data:image/")
+        ? generated
+        : `data:image/png;base64,${generated}`;
+      return NextResponse.json({ image, provider: "cloudflare-workers-ai", model: MODEL });
     }
-    return NextResponse.json({ error: "The image provider returned no usable image." }, { status: 502 });
+
+    console.error("Cloudflare Workers AI response did not contain an image.");
+    return NextResponse.json({ error: "Cloudflare returned no usable image. Please try again." }, { status: 502 });
   } catch (error) {
-    console.error("Image generation error:", error);
+    console.error("Cloudflare image generation error:", error);
     return NextResponse.json({ error: "Image generation timed out or failed. Please try again." }, { status: 500 });
   }
 }
