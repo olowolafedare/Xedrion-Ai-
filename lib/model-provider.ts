@@ -1,4 +1,4 @@
-export type XedrionModelProvider = "groq" | "huggingface" | "self_hosted";
+export type XedrionModelProvider = "groq" | "openrouter" | "self_hosted";
 
 export type XedrionModelConfig = {
   provider: XedrionModelProvider;
@@ -8,15 +8,16 @@ export type XedrionModelConfig = {
 };
 
 /**
- * Ordered failover list: Groq remains primary, Hugging Face is the backup.
- * Hugging Face Inference Providers only has a small free monthly allowance;
+ * Ordered failover list: Groq remains primary, OpenRouter Qwen free endpoint is the backup.
+ * OpenRouter free models have request limits;
  * never enable paid usage without the account owner's choice.
  */
 export function getXedrionModelConfigs(): XedrionModelConfig[] {
   const configs: XedrionModelConfig[] = [];
   const groqKey = process.env.GROQ_API_KEY?.trim();
-  const hfToken = process.env.HF_TOKEN?.trim();
-  const selfHostedBaseUrl = process.env.XEDRION_MODEL_BASE_URL?.trim().replace(/\\/+$/, "");
+  const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  let selfHostedBaseUrl = process.env.XEDRION_MODEL_BASE_URL?.trim() || "";
+  while (selfHostedBaseUrl.endsWith("/")) selfHostedBaseUrl = selfHostedBaseUrl.slice(0, -1);
 
   if (groqKey) {
     configs.push({
@@ -27,12 +28,12 @@ export function getXedrionModelConfigs(): XedrionModelConfig[] {
     });
   }
 
-  if (hfToken) {
+  if (openRouterKey) {
     configs.push({
-      provider: "huggingface",
-      endpoint: "https://router.huggingface.co/v1/chat/completions",
-      apiKey: hfToken,
-      model: process.env.HF_BACKUP_MODEL?.trim() || "Qwen/Qwen3-4B-Instruct-2507:nscale",
+      provider: "openrouter",
+      endpoint: "https://openrouter.ai/api/v1/chat/completions",
+      apiKey: openRouterKey,
+      model: process.env.OPENROUTER_BACKUP_MODEL?.trim() || "qwen/qwen3-4b:free",
     });
   }
 
