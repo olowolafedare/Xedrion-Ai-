@@ -6,11 +6,20 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type Source = { title: string; url: string; snippet?: string };
+type ConversationTurn = { role: "user" | "assistant"; content: string };
+function isConversationTurn(value: unknown): value is { role: "user" | "assistant"; content: string } {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Record<string, unknown>;
+  return (item.role === "user" || item.role === "assistant") && typeof item.content === "string";
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
-    const query = typeof body.query === "string" ? body.query.trim() : "";
+    const body: unknown = await request.json();
+    if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    const input = body as Record<string, unknown>;
+    const query = typeof input.query === "string" ? input.query.trim() : "";
+    const conversation: ConversationTurn[] = Array.isArray(input.conversation) ? input.conversation.filter(isConversationTurn).slice(-16).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) })) : [];
     if (!query) return NextResponse.json({ error: "Enter a question to search." }, { status: 400 });
     if (query.length > 1200) return NextResponse.json({ error: "Please keep your question under 1,200 characters." }, { status: 400 });
 
@@ -24,7 +33,7 @@ export async function POST(request: NextRequest) {
 
     // Version the cache key so older answers from the previous third-party search backend are never reused.
     const cacheQuery = "xedrion-owned-index-v1: " + query;
-    const cached = await getCachedAnswer(cacheQuery);
+    const cached = conversation.length ? null : await getCachedAnswer(cacheQuery);
     if (cached) {
       await incrementCacheHit(cacheQuery);
       return NextResponse.json({ answer: cached.answer, sources: cached.sources, cached: true });
@@ -74,6 +83,7 @@ export async function POST(request: NextRequest) {
               role: "system",
               content: "You are XEDRION AI, a worldwide assistant. Answer the user's question as accurately and concisely as possible from your model knowledge. Do not claim you searched the web or cite sources that were not provided. For current or fast-changing facts, clearly state uncertainty and recommend checking an official source. Do not mention internal indexes or APIs.",
             },
+            ...conversation,
             { role: "user", content: query },
           ],
         }),
@@ -122,9 +132,10 @@ export async function POST(request: NextRequest) {
             role: "system",
             content: "You are XEDRION AI, a worldwide AI search assistant. Answer using only the supplied pages from Xedrion's own search index. Cite factual claims with bracketed source numbers such as [1] and [2]. If the indexed pages do not establish an answer, say what remains uncertain. Never invent facts or citations. Be globally relevant; use Nigerian context only when relevant.",
           },
+          ...conversation,
           {
             role: "user",
-            content: "Question: " + query + "\n\nPages from Xedrion's own index:\n" + context + "\n\nWrite a clear, useful answer with inline numeric citations.",
+            content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query + "\n\nPages from Xedrion's own index:\n" + context + "\n\nWrite a clear, useful answer with inline numeric citations.",
           },
         ],
       }),

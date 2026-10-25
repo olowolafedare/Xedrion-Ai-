@@ -17,3 +17,22 @@
 @media(max-width:600px){.main-content{min-height:calc(100dvh - 104px)}.welcome{padding:24px 0}.composer{bottom:8px;margin-bottom:8px}.results{padding-top:12px}}
 
 .signin-top{margin-left:8px;border:1px solid #555;background:#2f2f2f;color:#f5f5f5;border-radius:18px;padding:6px 12px;font-size:11px;cursor:pointer}.signin-top:hover{background:#414141}.account-email{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:8px;color:#ddd;font-size:11px}@media(max-width:600px){.account-email{max-width:95px}.topbar-right{font-size:10px;gap:4px}}
+
+
+/* Account identity and account switching */
+.account-id-panel{padding:10px 12px 12px;margin:2px 0 8px 32px;border:1px solid #3b3b3b;border-radius:10px;background:#252525;overflow-wrap:anywhere}
+.account-id-panel code{display:block;color:#e7e7e7;font-size:10px;line-height:1.6;word-break:break-all;margin:8px 0}
+.account-summary{flex:1;min-width:0}
+.account-summary small{overflow-wrap:anywhere;line-height:1.5}
+.account-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.account-actions button{background:#303030;border:1px solid #494949;color:#eee;border-radius:7px;padding:6px 8px;font-size:10px;cursor:pointer}
+.account-actions button:hover{background:#414141}
+.account-actions button:disabled{opacity:.5;cursor:wait}
+.user-question{margin-left:0;justify-content:flex-end}
+.user-question p{max-width:min(82%,720px);background:#303030;border:1px solid #3c3c3c;border-radius:18px 18px 5px 18px;padding:13px 16px}
+.assistant-response{gap:0}
+.response-body{width:100%}
+.answer-text{font-size:15px;line-height:1.85;letter-spacing:.005em}
+.response-wrap{animation:message-in .18s ease-out}
+@keyframes message-in{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:600px){.account-id-panel{margin-left:0}.user-question p{max-width:92%}.answer-text{font-size:14px}}
