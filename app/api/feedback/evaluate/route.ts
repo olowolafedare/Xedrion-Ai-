@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { getXedrionModelConfig, modelRequestHeaders } from "@/lib/model-provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -27,8 +28,8 @@ export async function GET(request: NextRequest) {
 
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const groqKey = process.env.GROQ_API_KEY;
-  if (!supabaseUrl || !serviceKey || !groqKey) {
+  const modelConfig = getXedrionModelConfig();
+  if (!supabaseUrl || !serviceKey || !modelConfig) {
     return NextResponse.json({ error: "Evaluation service is not configured." }, { status: 503 });
   }
 
@@ -69,14 +70,11 @@ export async function GET(request: NextRequest) {
       userNote: row.feedback_note || "",
     }));
 
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const response = await fetch(modelConfig.endpoint, {
       method: "POST",
-      headers: {
-        Authorization: "Bearer " + groqKey,
-        "Content-Type": "application/json",
-      },
+      headers: modelRequestHeaders(modelConfig.apiKey),
       body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
+        model: modelConfig.model,
         temperature: 0.1,
         max_completion_tokens: 1200,
         response_format: { type: "json_object" },
@@ -95,7 +93,7 @@ export async function GET(request: NextRequest) {
     });
 
     if (!response.ok) {
-      console.error("Groq feedback evaluation failed:", response.status);
+      console.error("Xedrion model feedback evaluation failed:", JSON.stringify({ provider: modelConfig.provider, status: response.status }));
       return NextResponse.json({ error: "AI evaluation could not complete." }, { status: 502 });
     }
 
@@ -120,7 +118,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "AI evaluation report was incomplete." }, { status: 502 });
     }
 
-    const modelName = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
+    const modelName = modelConfig.model;
     const { error: saveError } = await db.from("xedrion_ai_feedback_evaluations").insert({
       feedback_count: rows.length,
       model_name: modelName,
