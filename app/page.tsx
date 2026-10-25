@@ -312,8 +312,6 @@ export default function Home() {
         {toolError && <div className="notice error"><strong>Tool could not finish</strong><p>{toolError}</p></div>}
         {generatedVideo && <div className="generated-media"><video controls playsInline src={generatedVideo} /><a className="tool-button" href={generatedVideo} target="_blank" rel="noreferrer" download>Open / download video</a></div>}
         <section className="results" aria-live="polite">
-          {loading && <div className="loading-line"><span className="spinner" /> Searching the Xedrion index…</div>}
-          {toolLoading && <div className="loading-line"><span className="spinner" /> {toolMode === "image" ? "Creating your image…" : toolMode === "video" ? "Creating your video…" : "Preparing your file…"}</div>}
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
           {messages.map((message, index) => <div className="response-wrap" key={index}>
             {message.role === "user" ? <div className="user-question"><p>{message.content}</p></div> :
@@ -322,7 +320,7 @@ export default function Home() {
               <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(message.content); }} title="Copy answer">Copy</button></div>
             </div></div>}
           </div>)}
-          {loading && <div className="response-wrap pending-response"><div className="assistant-response"><div className="answer-text"><span className="spinner" /> Thinking…</div></div></div>}
+          {(loading || toolLoading) && <div className="response-wrap pending-response"><div className="assistant-response"><div className="answer-text"><span className="spinner" /> {toolLoading ? (toolMode === "image" ? "Creating your image…" : toolMode === "video" ? "Creating your video…" : "Preparing your file…") : "Searching and thinking…"}</div></div></div>}
           <div ref={resultsEndRef} />
 
         </section>
