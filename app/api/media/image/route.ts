@@ -26,6 +26,13 @@ export async function POST(request: NextRequest) {
       }, { status: 503 });
     }
 
+    const imagePrompt = [
+      "Generate exactly one image that directly follows the user's request.",
+      "Match the requested subject, product, business purpose, setting, style, and composition. Do not replace the requested subject with an unrelated person, scene, or generic stock photo.",
+      "If the request is for commerce or advertising, make the requested product or business the clear focal point and create a polished, commercially usable visual.",
+      "User's exact brief: " + prompt,
+    ].join("\n\n");
+
     const response = await fetch(
       `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${MODEL}`,
       {
@@ -34,7 +41,7 @@ export async function POST(request: NextRequest) {
           Authorization: `Bearer ${apiToken}`,
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({ prompt: imagePrompt }),
         signal: AbortSignal.timeout(120000),
       },
     );
