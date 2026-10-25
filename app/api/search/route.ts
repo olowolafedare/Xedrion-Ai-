@@ -124,6 +124,7 @@ export async function POST(request: NextRequest) {
             role: "system",
             content: "You are XEDRION AI, a worldwide AI search assistant. Answer using only the supplied pages from Xedrion's own search index. Cite factual claims with bracketed source numbers such as [1] and [2]. If the indexed pages do not establish an answer, say what remains uncertain. Never invent facts or citations. Be globally relevant; use Nigerian context only when relevant.",
           },
+          ...conversation,
           {
             role: "user",
             content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query + "\n\nPages from Xedrion's own index:\n" + context + "\n\nWrite a clear, useful answer with inline numeric citations.",
