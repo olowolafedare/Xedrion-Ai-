@@ -12,6 +12,7 @@ const quickGreeting = /^(hi|hello|hey|good morning|good afternoon|good evening|h
 
 export default function Home() {
   const [query, setQuery] = useState("");
+  const [submittedPrompt, setSubmittedPrompt] = useState("");
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -33,6 +34,7 @@ export default function Home() {
 
   function newChat() {
     setQuery("");
+    setSubmittedPrompt("");
     setResult(null);
     setError("");
     setLoading(false);
@@ -50,7 +52,8 @@ export default function Home() {
     event?.preventDefault();
     const q = (preset ?? query).trim();
     if (!q || loading) return;
-    setQuery(q);
+    setSubmittedPrompt(q);
+    setQuery("");
     setLoading(true);
     setError("");
     setResult(null);
@@ -88,6 +91,7 @@ export default function Home() {
     if (!prompt) return;
     const imageIntent = /\b(generate|create|draw|make|design)\b/i.test(prompt) &&
       /\b(image|picture|photo|illustration|artwork)\b/i.test(prompt);
+    setSubmittedPrompt(prompt);
     if (imageIntent) {
       setToolMode("image");
       void runMediaTool("image");
@@ -96,6 +100,7 @@ export default function Home() {
     } else {
       void runMediaTool();
     }
+    setQuery("");
   }
 
   async function runMediaTool(modeOverride?: ToolMode) {
@@ -209,8 +214,8 @@ export default function Home() {
         <section className="results" aria-live="polite">
           {loading && <div className="loading-line"><span className="spinner" /> Searching the Xedrion index…</div>}
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
-          {result && <div className="response-wrap">
-            <div className="user-question"><span className="user-avatar small">U</span><p>{query}</p></div>
+          {(submittedPrompt || result) && <div className="response-wrap">
+            <div className="user-question"><span className="user-avatar small">U</span><p>{submittedPrompt}</p></div>
             <div className="assistant-response"><div className="assistant-avatar">X</div><div className="response-body"><div className="response-label">Xedrion</div><div className="answer-text">{result.answer}</div>
               {result.sources.length > 0 && <div className="sources"><div className="sources-heading">Sources</div>{result.sources.map((source, i) => <a className="source-card" key={source.url} href={source.url} target="_blank" rel="noreferrer"><span className="source-number">{i + 1}</span><span className="source-info"><strong>{source.title}</strong><small>{source.url}</small>{source.snippet && <p>{source.snippet}</p>}</span><span>↗</span></a>)}</div>}
               {result.message && <p className="subtle-note">{result.message}</p>}
