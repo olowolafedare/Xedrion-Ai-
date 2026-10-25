@@ -5,7 +5,7 @@ import { getCachedAnswer, incrementCacheHit, saveCachedAnswer } from "@/lib/answ
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Source = { title: string; url: string; snippet?: string };
+type Source = { title: string; url: string; snippet?: string; datePublished?: string };
 type ConversationTurn = { role: "user" | "assistant"; content: string };
 
 function cleanAnswerText(value: string) {
@@ -25,20 +25,33 @@ function cleanAnswerText(value: string) {
     .trim();
 }
 
+type SearchFreshness = "oneDay" | "oneWeek" | "oneMonth" | null;
+
+function getSearchFreshness(query: string): SearchFreshness {
+  const q = query.toLowerCase();
+  // Explicit historical questions should not be forced into a recent date window.
+  if (/\\b(19\\d{2}|20[01]\\d|202[0-5])\\b/.test(q)) return null;
+  if (/\\b(today|this morning|tonight|live score|right now|as of now)\\b/.test(q)) return "oneDay";
+  if (/\\b(yesterday|latest|most recent|recent|this week|current|currently|breaking|latest news|last match|last game|last result|last results|latest result|latest results|last score|standings|league table)\\b/.test(q)) {
+    return /\\b(last match|last game|last result|last results)\\b/.test(q) ? "oneMonth" : "oneWeek";
+  }
+  return null;
+}
+
 function isConversationTurn(value: unknown): value is ConversationTurn {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return (item.role === "user" || item.role === "assistant") && typeof item.content === "string";
 }
 
-async function searchLangSearch(query: string): Promise<Source[]> {
+async function searchLangSearch(query: string, freshness: SearchFreshness): Promise<Source[]> {
   const key = process.env.LANGSEARCH_API_KEY;
   if (!key) return [];
   try {
     const response = await fetch("https://api.langsearch.com/v1/web-search", {
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ query, count: 8, contents: { text: { max_characters: 2500 } } }),
+      body: JSON.stringify({ query, count: 8, ...(freshness ? { freshness } : {}), contents: { text: { max_characters: 2500 } } }),
       signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) {
@@ -137,7 +150,7 @@ export async function POST(request: NextRequest) {
 
     // Prefer the supported free web-search API. DuckDuckGo is a limited no-key fallback,
     // not a full web-search API; Xedrion's own permitted index is also queried when configured.
-    let sources = await searchLangSearch(query);
+    let sources = await searchLangSearch(query, freshness);
     let searchProvider = sources.length ? "langsearch" : "";
     if (!sources.length) {
       sources = await searchDuckDuckGoInstantAnswer(query);
@@ -197,7 +210,7 @@ export async function POST(request: NextRequest) {
         messages: [
           {
             role: "system",
-            content: "You are XEDRION AI, a worldwide AI search assistant. Answer using only the supplied source material. Cite factual claims with bracketed source numbers such as [1] and [2]. If the sources do not establish an answer, say what remains uncertain. Never invent facts or citations. Be globally relevant; use Nigerian context only when relevant. Use at most four short paragraphs, with a smart summary first. For advice, answer directly without long explanations. Use clean plain text and simple bullets; do not output raw Markdown markers.",
+            content: "You are XEDRION AI, a worldwide AI search assistant. Answer using only the supplied source material. Cite factual claims with bracketed source numbers such as [1] and [2]. If the sources do not establish an answer, say what remains uncertain. Never invent facts, dates, results, or citations. Be globally relevant; use Nigerian context only when relevant. Always begin with a concise direct summary, then add only essential supporting details. Default to a short answer (usually 1–3 bullets or a few sentences), and answer exactly what was asked without unrelated material. For time-sensitive questions, prioritize the newest relevant evidence, check publication dates and the date of the event itself, and do not mistake an old article date for the date of the event. If the sources do not verify the latest result or update, explicitly say you could not verify the latest information rather than guessing. Use clean plain text and simple bullets; do not output raw Markdown markers.",
           },
           ...conversation,
           {
@@ -221,7 +234,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Groq returned an empty answer. Please try again.", sources }, { status: 502 });
     }
 
-    if (canUseSupabase) await saveCachedAnswer(cacheQuery, answer, sources, 12);
+    if (canUseSupabase && !freshness) await saveCachedAnswer(cacheQuery, answer, sources, 12);
     return NextResponse.json({ answer: cleanAnswerText(answer), sources, cached: false, searchProvider });
   } catch (error) {
     console.error("Xedrion search API error:", error);
