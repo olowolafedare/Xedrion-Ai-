@@ -7,8 +7,9 @@ export const dynamic = "force-dynamic";
 
 type Source = { title: string; url: string; snippet?: string };
 type ConversationTurn = { role: "user" | "assistant"; content: string };
+
 function cleanAnswerText(value: string) {
-  const cleaned = value
+  return value
     .replace(/\*\*(.*?)\*\*/gs, "$1")
     .replace(/__(.*?)__/gs, "$1")
     .replace(/~~(.*?)~~/gs, "$1")
@@ -22,14 +23,77 @@ function cleanAnswerText(value: string) {
     .replace(/\n[ \t]+/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-  const paragraphs = cleaned.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
-  if (paragraphs.length <= 4) return paragraphs.join("\n\n");
-  return [...paragraphs.slice(0, 3), paragraphs.slice(3).join(" ")].join("\n\n");
 }
-function isConversationTurn(value: unknown): value is { role: "user" | "assistant"; content: string } {
+
+function isConversationTurn(value: unknown): value is ConversationTurn {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return (item.role === "user" || item.role === "assistant") && typeof item.content === "string";
+}
+
+async function searchLangSearch(query: string): Promise<Source[]> {
+  const key = process.env.LANGSEARCH_API_KEY;
+  if (!key) return [];
+  try {
+    const response = await fetch("https://api.langsearch.com/v1/web-search", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify({ query, count: 8, contents: { text: { max_characters: 2500 } } }),
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) {
+      console.error("LangSearch request failed with status", response.status);
+      return [];
+    }
+    const data = await response.json();
+    const results = data?.data?.webPages?.value;
+    if (!Array.isArray(results)) return [];
+    return results
+      .filter((item: any) => typeof item?.url === "string" && /^https?:\/\//i.test(item.url))
+      .map((item: any) => ({
+        title: typeof item.name === "string" && item.name ? item.name : item.url,
+        url: item.url,
+        snippet: (typeof item.text === "string" ? item.text : typeof item.snippet === "string" ? item.snippet : "").slice(0, 2500),
+      })) as Source[];
+  } catch (error) {
+    console.error("LangSearch request error:", error);
+    return [];
+  }
+}
+
+async function searchDuckDuckGoInstantAnswer(query: string): Promise<Source[]> {
+  try {
+    const url = "https://api.duckduckgo.com/?q=" + encodeURIComponent(query) + "&format=json&no_html=1&skip_disambig=1";
+    const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return [];
+    const data = await response.json();
+    const results: Source[] = [];
+    if (typeof data?.AbstractURL === "string" && /^https?:\/\//i.test(data.AbstractURL) &&
+        (typeof data?.Abstract === "string" && data.Abstract.trim())) {
+      results.push({
+        title: typeof data.Heading === "string" && data.Heading ? data.Heading : data.AbstractURL,
+        url: data.AbstractURL,
+        snippet: String(data.Abstract).slice(0, 2500),
+      });
+    }
+    const topics: any[] = Array.isArray(data?.RelatedTopics) ? data.RelatedTopics : [];
+    for (const item of topics) {
+      if (item?.Topics && Array.isArray(item.Topics)) {
+        for (const nested of item.Topics) {
+          if (typeof nested?.FirstURL === "string" && /^https?:\/\//i.test(nested.FirstURL) && typeof nested?.Text === "string") {
+            results.push({ title: nested.Text.split(" - ")[0].slice(0, 180) || nested.FirstURL, url: nested.FirstURL, snippet: nested.Text.slice(0, 1200) });
+          }
+        }
+      } else if (typeof item?.FirstURL === "string" && /^https?:\/\//i.test(item.FirstURL) && typeof item?.Text === "string") {
+        results.push({ title: item.Text.split(" - ")[0].slice(0, 180) || item.FirstURL, url: item.FirstURL, snippet: item.Text.slice(0, 1200) });
+      }
+      if (results.length >= 6) break;
+    }
+    return results.slice(0, 6);
+  } catch (error) {
+    console.error("DuckDuckGo Instant Answer request error:", error);
+    return [];
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -38,63 +102,68 @@ export async function POST(request: NextRequest) {
     if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     const input = body as Record<string, unknown>;
     const query = typeof input.query === "string" ? input.query.trim() : "";
-    const conversation: ConversationTurn[] = Array.isArray(input.conversation) ? input.conversation.filter(isConversationTurn).slice(-16).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) })) : [];
+    const conversation: ConversationTurn[] = Array.isArray(input.conversation)
+      ? input.conversation.filter(isConversationTurn).slice(-16).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) }))
+      : [];
     if (!query) return NextResponse.json({ error: "Enter a question to search." }, { status: 400 });
     if (query.length > 1200) return NextResponse.json({ error: "Please keep your question under 1,200 characters." }, { status: 400 });
 
-    // Search only Xedrion's own permitted, indexed pages. Freesea is not used as a public product backend.
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    if (!supabaseUrl || !serviceKey) {
-      return NextResponse.json({
-        error: "Xedrion's own search index is not connected yet. Add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY, then run the owned-search-index SQL migration in Supabase.",
-      }, { status: 503 });
-    }
-
-    // Version the cache key so older answers from the previous third-party search backend are never reused.
-    const cacheQuery = "xedrion-owned-index-v1: " + query;
-    const cached = conversation.length ? null : await getCachedAnswer(cacheQuery);
+    const cacheQuery = "xedrion-free-web-search-v2: " + query;
+    const canUseSupabase = Boolean(supabaseUrl && serviceKey);
+    const cached = canUseSupabase && !conversation.length ? await getCachedAnswer(cacheQuery) : null;
     if (cached) {
       await incrementCacheHit(cacheQuery);
       return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: cached.sources, cached: true });
     }
 
-    const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: indexedRows, error: searchError } = await db.rpc("search_web_pages", {
-      search_query: query,
-      result_limit: 8,
-    });
-    if (searchError) {
-      console.error("Owned index search failed:", searchError.message);
-      return NextResponse.json({
-        error: "Xedrion's search index is not ready. Run supabase/migrations/202610240002_owned_search_index.sql in the Xedrion AI Supabase project.",
-      }, { status: 503 });
+    // Prefer the supported free web-search API. DuckDuckGo is a limited no-key fallback,
+    // not a full web-search API; Xedrion's own permitted index is also queried when configured.
+    let sources = await searchLangSearch(query);
+    let searchProvider = sources.length ? "langsearch" : "";
+    if (!sources.length) {
+      sources = await searchDuckDuckGoInstantAnswer(query);
+      if (sources.length) searchProvider = "duckduckgo_instant_answer";
     }
 
-    type IndexedRow = { url?: unknown; title?: unknown; snippet?: unknown; description?: unknown };
-    const rows = (Array.isArray(indexedRows) ? indexedRows : []) as IndexedRow[];
-    const sources: Source[] = rows
-      .filter((row) => typeof row.url === "string" && /^https?:\/\//i.test(row.url))
-      .map((row) => ({
-        title: typeof row.title === "string" && row.title ? row.title : row.url as string,
-        url: row.url as string,
-        snippet: (typeof row.snippet === "string" ? row.snippet : typeof row.description === "string" ? row.description : "").slice(0, 700),
-      }));
+    if (canUseSupabase) {
+      try {
+        const db = createClient(supabaseUrl!, serviceKey!, { auth: { persistSession: false, autoRefreshToken: false } });
+        const { data, error } = await db.rpc("search_web_pages", { search_query: query, result_limit: 8 });
+        if (error) console.error("Owned index search failed:", error.message);
+        const rows = (Array.isArray(data) ? data : []) as Array<{ url?: unknown; title?: unknown; snippet?: unknown; description?: unknown }>;
+        const indexedSources: Source[] = rows
+          .filter((row) => typeof row.url === "string" && /^https?:\/\//i.test(row.url))
+          .map((row) => ({
+            title: typeof row.title === "string" && row.title ? row.title : row.url as string,
+            url: row.url as string,
+            snippet: (typeof row.snippet === "string" ? row.snippet : typeof row.description === "string" ? row.description : "").slice(0, 1500),
+          }));
+        const seen = new Set(sources.map((source) => source.url));
+        for (const source of indexedSources) {
+          if (!seen.has(source.url) && sources.length < 10) sources.push(source);
+        }
+        if (!searchProvider && indexedSources.length) searchProvider = "xedrion_index";
+      } catch (error) {
+        console.error("Owned index query error:", error);
+      }
+    }
 
-    const groqKey = process.env.GROQ_API_KEY;
-
-    // Never present general model knowledge as a search result when no pages were retrieved.
     if (!sources.length) {
       return NextResponse.json({
-        answer: "I couldn't verify this from Xedrion's indexed web pages yet. The search index needs more permitted sources before I can provide a sourced answer. Please try again later.",
+        answer: "I couldn't retrieve source pages for this question. DuckDuckGo's free Instant Answer API only covers selected summaries, not full web search. For broader live search, add a free LANGSEARCH_API_KEY in Vercel.",
         sources: [],
         cached: false,
-        answerMode: "index_empty",
+        answerMode: "no_search_results",
       });
     }
+
+    const groqKey = process.env.GROQ_API_KEY;
     if (!groqKey) {
       return NextResponse.json({
-        error: "Search results were found in Xedrion's own index, but AI answers are not configured. Add GROQ_API_KEY in Vercel.",
+        error: "Search sources were found, but AI answers are not configured. Add GROQ_API_KEY in Vercel.",
+        sources,
       }, { status: 503 });
     }
 
@@ -104,19 +173,21 @@ export async function POST(request: NextRequest) {
 
     const aiResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
-      headers: { "Authorization": "Bearer " + groqKey, "Content-Type": "application/json" },
+      headers: { Authorization: "Bearer " + groqKey, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
         temperature: 0.2,
         messages: [
           {
             role: "system",
-            content: "You are XEDRION AI, a worldwide AI search assistant. Answer using only the supplied pages from Xedrion's own search index. Cite factual claims with bracketed source numbers such as [1] and [2]. If the pages do not establish an answer, say what remains uncertain. Never invent facts or citations. Be globally relevant; use Nigerian context only when relevant. Use at most four short paragraphs, with a smart summary first. For advice, answer directly without long explanations. For reports, files, or long prompts, give a 1–3 sentence summary unless the user explicitly asks for detail. Use clean plain text and simple bullets; do not output raw Markdown markers like **, __, backticks, or raw heading markers.",
+            content: "You are XEDRION AI, a worldwide AI search assistant. Answer using only the supplied source material. Cite factual claims with bracketed source numbers such as [1] and [2]. If the sources do not establish an answer, say what remains uncertain. Never invent facts or citations. Be globally relevant; use Nigerian context only when relevant. Use at most four short paragraphs, with a smart summary first. For advice, answer directly without long explanations. Use clean plain text and simple bullets; do not output raw Markdown markers.",
           },
           ...conversation,
           {
             role: "user",
-            content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query + "\n\nPages from Xedrion's own index:\n" + context + "\n\nWrite a clear, useful answer with inline numeric citations.",
+            content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query +
+              "\n\nSearch provider: " + searchProvider + "\n\nSource material:\n" + context +
+              "\n\nWrite a clear, useful answer with inline numeric citations.",
           },
         ],
       }),
@@ -125,19 +196,18 @@ export async function POST(request: NextRequest) {
 
     if (!aiResponse.ok) {
       console.error("Groq answer request failed with status", aiResponse.status);
-      return NextResponse.json({ error: "Groq could not generate the answer. Check GROQ_API_KEY, GROQ_MODEL, and your Groq usage limits." }, { status: 502 });
+      return NextResponse.json({ error: "Groq could not generate the answer. Check GROQ_API_KEY and your Groq usage limits.", sources }, { status: 502 });
     }
-
     const aiData = await aiResponse.json();
     const answer = aiData.choices?.[0]?.message?.content;
     if (typeof answer !== "string" || !answer.trim()) {
-      return NextResponse.json({ error: "Groq returned an empty answer. Please try again." }, { status: 502 });
+      return NextResponse.json({ error: "Groq returned an empty answer. Please try again.", sources }, { status: 502 });
     }
 
-    await saveCachedAnswer(cacheQuery, answer, sources, 24);
-    return NextResponse.json({ answer: cleanAnswerText(answer), sources, cached: false });
+    if (canUseSupabase) await saveCachedAnswer(cacheQuery, answer, sources, 12);
+    return NextResponse.json({ answer: cleanAnswerText(answer), sources, cached: false, searchProvider });
   } catch (error) {
-    console.error("Owned search API error:", error);
+    console.error("Xedrion search API error:", error);
     return NextResponse.json({ error: "The search request timed out or failed. Please try again." }, { status: 500 });
   }
 }
