@@ -236,10 +236,18 @@ export default function Home() {
         }
         else if (data.videoUrl) setGeneratedVideo(data.videoUrl);
         else throw new Error(data.message || "The video job was accepted, but completed-video retrieval is not configured yet.");
-      } else if (toolMode === "file") {
+      } else if (mode === "file") {
+        const draftResponse = await fetch("/api/files/draft", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: fileTitle || "Xedrion document", prompt, format: fileFormat }),
+        });
+        const draft = await draftResponse.json().catch(() => ({}));
+        if (!draftResponse.ok) throw new Error(draft.error || "Xedrion could not draft the requested document.");
+        const content = typeof draft.content === "string" ? draft.content : "";
+        if (!content.trim()) throw new Error("Xedrion returned an empty document. Please try again.");
         const response = await fetch("/api/files/generate", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: fileTitle || "Xedrion document", content: prompt, format: fileFormat }),
+          body: JSON.stringify({ title: fileTitle || "Xedrion document", content, format: fileFormat }),
         });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
@@ -250,9 +258,8 @@ export default function Home() {
         const link = document.createElement("a");
         link.href = url;
         link.download = (fileTitle || "xedrion-document").toLowerCase().replace(/[^a-z0-9]+/g, "-") + "." + fileFormat;
-        document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
-        const brief = prompt.replace(/\s+/g, " ").trim();
-        setMessages((items) => [...items, { role: "assistant", content: "File created: " + (fileTitle || "Xedrion document") + "." + fileFormat + "\nSummary: " + (brief.length > 240 ? brief.slice(0, 237) + "…" : brief) }]);
+        document.body.appendChild(link); link.click(); link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setMessages((items) => [...items, { role: "assistant", content: "Your " + fileFormat.toUpperCase() + " file is ready: " + (fileTitle || "Xedrion document") + ". Review the downloaded file and request any edits you need." }]);
       }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) {
@@ -312,7 +319,7 @@ export default function Home() {
 
         <form className="composer" onSubmit={(e) => { e.preventDefault(); submitComposer(); }}>
           <label className="sr-only" htmlFor="query">Message</label>
-          <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComposer(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
+          <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
           <div className="composer-bottom">
             <div className="composer-tools attachment-tools">
               <div className="attachment-anchor">
@@ -325,7 +332,7 @@ export default function Home() {
               </div>
               <span className="search-mode"><span className="online-dot" /> {toolMode === "search" ? "Web search" : toolMode === "image" ? "Image studio" : toolMode === "video" ? "Video studio" : "File creator"}</span>
             </div>
-            {toolMode === "file" && <div className="file-options"><input aria-label="File title" value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} placeholder="File title" /><select aria-label="File format" value={fileFormat} onChange={(e) => setFileFormat(e.target.value as FileFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option><option value="docx">Word (.docx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="csv">CSV</option><option value="txt">TXT</option><option value="md">Markdown</option><option value="json">JSON</option></select></div>}<button className="send-button" type={toolMode === "search" ? "submit" : "button"} onClick={toolMode === "search" ? undefined : () => runMediaTool()} disabled={(!query.trim() && !attachment) || loading || toolLoading} aria-label={toolMode === "search" ? "Send message" : "Generate"}>{loading || toolLoading ? <span className="spinner" /> : <span>↑</span>}</button>
+            {toolMode === "file" && <div className="file-options"><input aria-label="File title" value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} placeholder="File title" /><select aria-label="File format" value={fileFormat} onChange={(e) => setFileFormat(e.target.value as FileFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option><option value="docx">Word (.docx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="csv">CSV</option><option value="txt">TXT</option><option value="md">Markdown</option><option value="json">JSON</option></select></div>}<button className="send-button" type="button" onClick={() => { if (toolMode === "search" || toolMode === "image") void submitComposer(); else void runMediaTool(); }} disabled={(!query.trim() && !attachment) || loading || toolLoading} aria-label={toolMode === "search" ? "Send message" : "Generate"}>{loading || toolLoading ? <span className="spinner" /> : <span>↑</span>}</button>
           </div>
           {attachment && <div className="attachment-chip"><span>📎</span><span>{attachment.name}</span><button type="button" aria-label="Remove attachment" onClick={() => setAttachment(null)}>×</button></div>}
         </form>
