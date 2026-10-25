@@ -7,6 +7,25 @@ export const dynamic = "force-dynamic";
 
 type Source = { title: string; url: string; snippet?: string };
 type ConversationTurn = { role: "user" | "assistant"; content: string };
+function cleanAnswerText(value: string) {
+  const cleaned = value
+    .replace(/\*\*(.*?)\*\*/gs, "$1")
+    .replace(/__(.*?)__/gs, "$1")
+    .replace(/~~(.*?)~~/gs, "$1")
+    .replace(/`{1,3}/g, "")
+    .replace(/^\s{0,3}#{1,6}\s*/gm, "")
+    .replace(/^\s*[-*]{1,3}\s+/gm, "• ")
+    .replace(/^\s*[-_]{3,}\s*$/gm, "")
+    .replace(/[ \t]*([*_#]{1,})[ \t]*/g, " ")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n[ \t]+/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  const paragraphs = cleaned.split(/\n\s*\n/).map((part) => part.trim()).filter(Boolean);
+  if (paragraphs.length <= 4) return paragraphs.join("\n\n");
+  return [...paragraphs.slice(0, 3), paragraphs.slice(3).join(" ")].join("\n\n");
+}
 function isConversationTurn(value: unknown): value is { role: "user" | "assistant"; content: string } {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
@@ -36,7 +55,7 @@ export async function POST(request: NextRequest) {
     const cached = conversation.length ? null : await getCachedAnswer(cacheQuery);
     if (cached) {
       await incrementCacheHit(cacheQuery);
-      return NextResponse.json({ answer: cached.answer, sources: cached.sources, cached: true });
+      return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: cached.sources, cached: true });
     }
 
     const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -81,7 +100,7 @@ export async function POST(request: NextRequest) {
           messages: [
             {
               role: "system",
-              content: "You are XEDRION AI, a worldwide assistant. Answer the user's question as accurately and concisely as possible from your model knowledge. Do not claim you searched the web or cite sources that were not provided. For current or fast-changing facts, clearly state uncertainty and recommend checking an official source. Do not mention internal indexes or APIs.",
+              content: "You are XEDRION AI, a worldwide assistant. Answer accurately and concisely. Use at most four short paragraphs, with a smart summary first. For advice, answer directly without long explanations. For reports, files, or long prompts, give a 1–3 sentence summary unless the user explicitly asks for detail. Use clean plain text and simple bullets only when useful; do not emit raw Markdown markup such as **, __, backticks, or raw heading markers. Do not claim you searched the web or cite sources that were not provided. For current or fast-changing facts, clearly state uncertainty and recommend checking an official source. Do not mention internal indexes or APIs.",
             },
             ...conversation,
             { role: "user", content: query },
@@ -104,7 +123,7 @@ export async function POST(request: NextRequest) {
       }
 
       return NextResponse.json({
-        answer: fallbackAnswer.trim(),
+        answer: cleanAnswerText(fallbackAnswer.trim()),
         sources: [],
         cached: false,
         message: "AI answer from model knowledge — live web sources were not available for this question yet.",
@@ -130,7 +149,7 @@ export async function POST(request: NextRequest) {
         messages: [
           {
             role: "system",
-            content: "You are XEDRION AI, a worldwide AI search assistant. Answer using only the supplied pages from Xedrion's own search index. Cite factual claims with bracketed source numbers such as [1] and [2]. If the indexed pages do not establish an answer, say what remains uncertain. Never invent facts or citations. Be globally relevant; use Nigerian context only when relevant.",
+            content: "You are XEDRION AI, a worldwide AI search assistant. Answer using only the supplied pages from Xedrion's own search index. Cite factual claims with bracketed source numbers such as [1] and [2]. If the pages do not establish an answer, say what remains uncertain. Never invent facts or citations. Be globally relevant; use Nigerian context only when relevant. Use at most four short paragraphs, with a smart summary first. For advice, answer directly without long explanations. For reports, files, or long prompts, give a 1–3 sentence summary unless the user explicitly asks for detail. Use clean plain text and simple bullets; do not output raw Markdown markers like **, __, backticks, or raw heading markers.",
           },
           ...conversation,
           {
@@ -154,7 +173,7 @@ export async function POST(request: NextRequest) {
     }
 
     await saveCachedAnswer(cacheQuery, answer, sources, 24);
-    return NextResponse.json({ answer, sources, cached: false });
+    return NextResponse.json({ answer: cleanAnswerText(answer), sources, cached: false });
   } catch (error) {
     console.error("Owned search API error:", error);
     return NextResponse.json({ error: "The search request timed out or failed. Please try again." }, { status: 500 });
