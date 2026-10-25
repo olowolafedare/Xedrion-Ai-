@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
     const cached = conversation.length ? null : await getCachedAnswer(cacheQuery);
     if (cached) {
       await incrementCacheHit(cacheQuery);
-      return NextResponse.json({ answer: cached.answer, sources: cached.sources, cached: true });
+      return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: cached.sources, cached: true });
     }
 
     const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
