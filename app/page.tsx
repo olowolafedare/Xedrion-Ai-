@@ -62,7 +62,7 @@ export default function Home() {
 
   async function googleSignIn() {
     setAuthBusy(true); setAuthError("");
-    const {error} = await getSupabaseBrowserClient().auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin + "/auth/callback"}});
+    const {error} = await getSupabaseBrowserClient().auth.signInWithOAuth({provider:"google",options:{redirectTo:"https://xedrion-ai.vercel.app/auth/callback"}});
     if (error) { setAuthError(error.message); setAuthBusy(false); }
   }
 
