@@ -52,7 +52,7 @@ export async function POST(request: NextRequest) {
             "Authorization": "Bearer " + freeseaKey,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ query, max_results: 8 }),
+          body: JSON.stringify({ query: query.slice(0, 400), max_results: 8 }),
           signal: AbortSignal.timeout(15000),
         });
         if (liveSearchResponse.ok) {
@@ -66,7 +66,8 @@ export async function POST(request: NextRequest) {
                 : [];
           const sources: Source[] = rawResults.map((item) => {
             const url = typeof item.url === "string" ? item.url : typeof item.link === "string" ? item.link : "";
-            const title = typeof item.title === "string" ? item.title : url;
+            const baseTitle = typeof item.title === "string" ? item.title : url;
+            const title = item.type === "sponsored" ? "[Sponsored] " + baseTitle : baseTitle;
             const snippet = typeof item.snippet === "string"
               ? item.snippet
               : typeof item.description === "string"
