@@ -1,4 +1,4 @@
-export type XedrionModelProvider = "groq" | "openrouter" | "self_hosted";
+export type XedrionModelProvider = "groq" | "openrouter" | "gemini" | "self_hosted";
 
 export type XedrionModelConfig = {
   provider: XedrionModelProvider;
@@ -16,6 +16,7 @@ export function getXedrionModelConfigs(): XedrionModelConfig[] {
   const configs: XedrionModelConfig[] = [];
   const groqKey = process.env.GROQ_API_KEY?.trim();
   const openRouterKey = process.env.OPENROUTER_API_KEY?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
   let selfHostedBaseUrl = process.env.XEDRION_MODEL_BASE_URL?.trim() || "";
   while (selfHostedBaseUrl.endsWith("/")) selfHostedBaseUrl = selfHostedBaseUrl.slice(0, -1);
 
@@ -34,6 +35,16 @@ export function getXedrionModelConfigs(): XedrionModelConfig[] {
       endpoint: "https://openrouter.ai/api/v1/chat/completions",
       apiKey: openRouterKey,
       model: process.env.OPENROUTER_BACKUP_MODEL?.trim() || "qwen/qwen3-4b:free",
+    });
+  }
+
+  // Third provider: Gemini Flash-Lite. Free tier is quota-limited.
+  if (geminiKey) {
+    configs.push({
+      provider: "gemini",
+      endpoint: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      apiKey: geminiKey,
+      model: process.env.GEMINI_BACKUP_MODEL?.trim() || "gemini-3.1-flash-lite",
     });
   }
 
