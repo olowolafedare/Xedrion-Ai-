@@ -194,8 +194,11 @@ async function searchOfficialManCityResults(query: string): Promise<Source[]> {
       .replace(/<style\\b[^>]*>[\\s\\S]*?<\\/style>/gi, " ")
       .replace(/<[^>]+>/g, " ")
       .replace(/\\s+/g, " ")).trim();
-    const cityIndex = text.toLowerCase().lastIndexOf("manchester city");
-    const excerpt = (cityIndex >= 0 ? text.slice(Math.max(0, cityIndex - 3500), cityIndex + 6500) : text.slice(0, 8000)).slice(0, 8000);
+    const lowerText = text.toLowerCase();
+    const monthIndex = lowerText.indexOf("october 2026");
+    const cityIndex = lowerText.indexOf("manchester city");
+    const startIndex = monthIndex >= 0 ? monthIndex : Math.max(0, cityIndex - 1500);
+    const excerpt = text.slice(startIndex, startIndex + 8000);
     if (!/\\b(?:results|score|oct|nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep)\\b/i.test(excerpt) || !/\\bmanchester city\\b/i.test(excerpt)) return [];
     return [{ title: "Manchester City official results", url: "https://www.mancity.com/results", snippet: excerpt }];
   } catch (error) {
