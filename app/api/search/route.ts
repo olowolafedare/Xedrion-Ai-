@@ -137,7 +137,7 @@ function decodeHtml(value: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
-    .replace(/&#(\\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)));
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)));
 }
 
 async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
@@ -152,8 +152,8 @@ async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
     const results: Source[] = [];
     const blocks = html.split(/<div[^>]+class="[^"]*result[^"]*"[^>]*>/i).slice(1);
     for (const block of blocks) {
-      const link = block.match(/<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/i)
-        || block.match(/<a[^>]+href="([^"]+)"[^>]+class="[^"]*result__a[^"]*"[^>]*>([\\s\\S]*?)<\\/a>/i);
+      const link = block.match(/<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i)
+        || block.match(/<a[^>]+href="([^"]+)"[^>]+class="[^"]*result__a[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
       if (!link) continue;
       let resultUrl = decodeHtml(link[1]);
       try {
@@ -161,10 +161,10 @@ async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
         const redirect = parsed.searchParams.get("uddg");
         if (redirect) resultUrl = redirect;
       } catch {}
-      if (!/^https?:\\/\\//i.test(resultUrl) || /duckduckgo\\.com/i.test(resultUrl)) continue;
-      const title = decodeHtml(link[2].replace(/<[^>]+>/g, "").replace(/\\s+/g, " ")).trim();
-      const snippetMatch = block.match(/<[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
-      const snippet = snippetMatch ? decodeHtml(snippetMatch[1].replace(/<[^>]+>/g, "").replace(/\\s+/g, " ")).trim() : "";
+      if (!/^https?:\/\//i.test(resultUrl) || /duckduckgo\.com/i.test(resultUrl)) continue;
+      const title = decodeHtml(link[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).trim();
+      const snippetMatch = block.match(/<[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/[^>]+>/i);
+      const snippet = snippetMatch ? decodeHtml(snippetMatch[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).trim() : "";
       if (title && !results.some((item) => item.url === resultUrl)) results.push({ title, url: resultUrl, snippet: snippet.slice(0, 1500) });
       if (results.length >= 10) break;
     }
