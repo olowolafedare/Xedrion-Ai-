@@ -36,3 +36,18 @@
 .response-wrap{animation:message-in .18s ease-out}
 @keyframes message-in{from{opacity:.55;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:600px){.account-id-panel{margin-left:0}.user-question p{max-width:92%}.answer-text{font-size:14px}}
+
+/* Xedrion AI response typography: consistent rhythm, readable line length, and clear key points. */
+.answer-text{max-width:72ch;font-size:15px;line-height:1.72;letter-spacing:0;color:#e8e8e8;overflow-wrap:anywhere;white-space:normal}
+.answer-rich-text{display:flex;flex-direction:column;gap:0}
+.answer-paragraph{margin:0 0 12px;line-height:1.72;white-space:pre-wrap}
+.answer-spacer{height:5px}
+.answer-heading{font:700 16px/1.4 Manrope,sans-serif;color:#fff;margin:17px 0 9px}
+.answer-heading:first-child{margin-top:0}
+.answer-numbered{display:flex;align-items:flex-start;gap:9px;margin:2px 0 12px;line-height:1.65}
+.answer-number{flex:0 0 auto;min-width:25px;display:inline-flex;align-items:center;justify-content:center;border:1px solid #666;border-radius:7px;background:#393939;color:#fff;font-size:12px;font-weight:800;padding:2px 5px;margin-top:1px}
+.answer-numbered strong{font-weight:700;color:#fff}
+.answer-bullet{display:flex;align-items:flex-start;gap:9px;margin:0 0 9px;line-height:1.68}
+.answer-bullet>span:first-child{color:#d6d6d6;font-weight:800;flex:0 0 auto}
+.answer-rich-text strong{font-weight:700;color:#fff}
+@media(max-width:600px){.answer-text{font-size:14px;line-height:1.7}.answer-paragraph{margin-bottom:10px}.answer-heading{font-size:15px;margin-top:14px}.answer-numbered{gap:8px;margin-bottom:10px}}
