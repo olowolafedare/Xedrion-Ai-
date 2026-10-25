@@ -10,23 +10,30 @@ export async function GET() {
   const selfHostedModelConfigured = Boolean(process.env.XEDRION_MODEL_BASE_URL);
   const groqConfigured = Boolean(process.env.GROQ_API_KEY);
   const openRouterBackupConfigured = Boolean(process.env.OPENROUTER_API_KEY);
-  const aiConfigured = selfHostedModelConfigured || groqConfigured || openRouterBackupConfigured;
-  const modelProvider = groqConfigured && openRouterBackupConfigured
-    ? "groq_primary_openrouter_backup"
-    : groqConfigured
-      ? "groq_primary"
-      : openRouterBackupConfigured
-        ? "huggingface_only"
-        : selfHostedModelConfigured
-          ? "self_hosted"
-          : "not_configured";
+  const geminiBackupConfigured = Boolean(process.env.GEMINI_API_KEY);
+  const aiConfigured = selfHostedModelConfigured || groqConfigured || openRouterBackupConfigured || geminiBackupConfigured;
+  const modelProvider = groqConfigured && openRouterBackupConfigured && geminiBackupConfigured
+    ? "groq_primary_qwen_backup_gemini_third"
+    : groqConfigured && openRouterBackupConfigured
+      ? "groq_primary_openrouter_backup"
+      : groqConfigured && geminiBackupConfigured
+        ? "groq_primary_gemini_backup"
+        : groqConfigured
+          ? "groq_primary"
+          : openRouterBackupConfigured
+            ? "openrouter_only"
+            : geminiBackupConfigured
+              ? "gemini_only"
+              : selfHostedModelConfigured
+                ? "self_hosted"
+                : "not_configured";
   const langSearchConfigured = Boolean(process.env.LANGSEARCH_API_KEY);
 
   if (!supabaseUrl || !serviceKey) {
     return NextResponse.json({
       status: "degraded",
       hosting: "vercel",
-      services: { aiConfigured, modelProvider, selfHostedModelConfigured, openRouterBackupConfigured, webSearchConfigured: langSearchConfigured, database: "not_configured" },
+      services: { aiConfigured, modelProvider, selfHostedModelConfigured, openRouterBackupConfigured, geminiBackupConfigured, webSearchConfigured: langSearchConfigured, database: "not_configured" },
       timestamp: new Date().toISOString(),
     }, { status: 503 });
   }
