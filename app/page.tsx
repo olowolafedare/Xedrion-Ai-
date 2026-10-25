@@ -5,6 +5,8 @@ import { FormEvent, useState } from "react";
 
 type Source = { title: string; url: string; snippet?: string };
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
+type ToolMode = "search" | "image" | "video" | "file";
+type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
 
 const suggestions = [
   "What is happening in artificial intelligence?",
@@ -22,6 +24,13 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [activeView, setActiveView] = useState("Search");
   const [history, setHistory] = useState<string[]>([]);
+  const [toolMode, setToolMode] = useState<ToolMode>("search");
+  const [toolLoading, setToolLoading] = useState(false);
+  const [toolError, setToolError] = useState("");
+  const [generatedImage, setGeneratedImage] = useState("");
+  const [generatedVideo, setGeneratedVideo] = useState("");
+  const [fileFormat, setFileFormat] = useState<FileFormat>("pdf");
+  const [fileTitle, setFileTitle] = useState("Xedrion document");
 
   function newChat() {
     setQuery("");
@@ -29,6 +38,10 @@ export default function Home() {
     setError("");
     setLoading(false);
     setActiveView("Search");
+    setToolError("");
+    setGeneratedImage("");
+    setGeneratedVideo("");
+    setToolMode("search");
     setMenuOpen(false);
   }
 
@@ -67,6 +80,44 @@ export default function Home() {
     } finally {
       setLoading(false);
     }
+  }
+
+  async function runMediaTool() {
+    const prompt = query.trim();
+    if (!prompt || toolLoading) return;
+    setToolLoading(true);
+    setToolError("");
+    setGeneratedImage("");
+    setGeneratedVideo("");
+    try {
+      if (toolMode === "image" || toolMode === "video") {
+        const response = await fetch(toolMode === "image" ? "/api/media/image" : "/api/media/video", {
+          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "The media could not be generated.");
+        if (toolMode === "image") setGeneratedImage(data.image);
+        else if (data.videoUrl) setGeneratedVideo(data.videoUrl);
+        else throw new Error(data.message || "The video job was accepted, but completed-video retrieval is not configured yet.");
+      } else if (toolMode === "file") {
+        const response = await fetch("/api/files/generate", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: fileTitle || "Xedrion document", content: prompt, format: fileFormat }),
+        });
+        if (!response.ok) {
+          const data = await response.json().catch(() => ({}));
+          throw new Error(data.error || "The file could not be generated.");
+        }
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = (fileTitle || "xedrion-document").toLowerCase().replace(/[^a-z0-9]+/g, "-") + "." + fileFormat;
+        document.body.appendChild(link); link.click(); link.remove(); URL.revokeObjectURL(url);
+      }
+    } catch (e) {
+      setToolError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally { setToolLoading(false); }
   }
 
   function chooseView(view: string) {
@@ -111,17 +162,21 @@ export default function Home() {
           <p>Ask anything. Explore ideas, discover information, and find answers.</p>
         </section>}
 
-        <form className="composer" onSubmit={(e) => search(e)}>
+        <form className="composer" onSubmit={(e) => { if (toolMode === "search") void search(e); else { e.preventDefault(); void runMediaTool(); } }}>
           <label className="sr-only" htmlFor="query">Message Xedrion</label>
-          <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void search(); } }} placeholder="Ask anything..." />
+          <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void search(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
           <div className="composer-bottom">
-            <div className="composer-tools"><button type="button" className="tool-button" onClick={() => { setActiveView("Plug-in"); setMenuOpen(true); }}><span>＋</span> Plug-in</button><span className="search-mode"><span className="online-dot" /> Web search</span></div>
-            <button className="send-button" type="submit" disabled={!query.trim() || loading} aria-label="Send message">{loading ? <span className="spinner" /> : <span>↑</span>}</button>
+            <div className="composer-tools"><button type="button" className="tool-button" onClick={() => setToolMode(toolMode === "image" ? "search" : "image")}>▧ Image</button><button type="button" className="tool-button" onClick={() => setToolMode(toolMode === "video" ? "search" : "video")}>▶ Video</button><button type="button" className="tool-button" onClick={() => setToolMode(toolMode === "file" ? "search" : "file")}>▤ Files</button><button type="button" className="tool-button" onClick={() => { setActiveView("Plug-in"); setMenuOpen(true); }}>＋ Plug-in</button><span className="search-mode"><span className="online-dot" /> {toolMode === "search" ? "Web search" : toolMode === "image" ? "Image studio" : toolMode === "video" ? "Video studio" : "File creator"}</span></div>
+            {toolMode === "file" && <div className="file-options"><input aria-label="File title" value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} placeholder="File title" /><select aria-label="File format" value={fileFormat} onChange={(e) => setFileFormat(e.target.value as FileFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option><option value="docx">Word (.docx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="csv">CSV</option><option value="txt">TXT</option><option value="md">Markdown</option><option value="json">JSON</option></select></div>}<button className="send-button" type={toolMode === "search" ? "submit" : "button"} onClick={toolMode === "search" ? undefined : runMediaTool} disabled={!query.trim() || loading || toolLoading} aria-label={toolMode === "search" ? "Send message" : "Generate"}>{loading || toolLoading ? <span className="spinner" /> : <span>↑</span>}</button>
           </div>
         </form>
 
         {!result && !error && !loading && <div className="suggestions">{suggestions.map((item) => <button key={item} className="suggestion" onClick={() => void search(undefined, item)}>{item}<span>↗</span></button>)}</div>}
 
+        {toolError && <div className="notice error"><strong>Tool could not finish</strong><p>{toolError}</p></div>}
+        {toolLoading && <div className="loading-line"><span className="spinner" /> {toolMode === "image" ? "Creating your image…" : toolMode === "video" ? "Requesting video generation…" : "Building your file…"}</div>}
+        {generatedImage && <div className="generated-media"><img src={generatedImage} alt="Image generated by Xedrion AI" /><a className="tool-button" href={generatedImage} download="xedrion-image.png">Download image</a><button className="tool-button" onClick={() => { setGeneratedImage(""); void runMediaTool(); }}>Regenerate</button></div>}
+        {generatedVideo && <div className="generated-media"><video controls playsInline src={generatedVideo} /><a className="tool-button" href={generatedVideo} target="_blank" rel="noreferrer" download>Open / download video</a></div>}
         <section className="results" aria-live="polite">
           {loading && <div className="loading-line"><span className="spinner" /> Searching the Xedrion index…</div>}
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
