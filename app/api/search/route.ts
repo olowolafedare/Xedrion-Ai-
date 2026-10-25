@@ -45,16 +45,27 @@ async function searchLangSearch(query: string): Promise<Source[]> {
       console.error("LangSearch request failed with status", response.status);
       return [];
     }
-    const data = await response.json();
-    const results = data?.data?.webPages?.value;
+    const payload: unknown = await response.json();
+    if (!payload || typeof payload !== "object") return [];
+    const responseData = (payload as Record<string, unknown>).data;
+    if (!responseData || typeof responseData !== "object") return [];
+    const webPages = (responseData as Record<string, unknown>).webPages;
+    if (!webPages || typeof webPages !== "object") return [];
+    const results = (webPages as Record<string, unknown>).value;
     if (!Array.isArray(results)) return [];
     return results
-      .filter((item: any) => typeof item?.url === "string" && /^https?:\/\//i.test(item.url))
-      .map((item: any) => ({
-        title: typeof item.name === "string" && item.name ? item.name : item.url,
-        url: item.url,
-        snippet: (typeof item.text === "string" ? item.text : typeof item.snippet === "string" ? item.snippet : "").slice(0, 2500),
-      })) as Source[];
+      .filter((value: unknown) => {
+        if (!value || typeof value !== "object") return false;
+        const item = value as Record<string, unknown>;
+        return typeof item.url === "string" && /^https?:\/\//i.test(item.url);
+      })
+      .map((value: unknown) => {
+        const item = value as Record<string, unknown>;
+        const url = item.url as string;
+        const title = typeof item.name === "string" && item.name ? item.name : url;
+        const snippet = typeof item.text === "string" ? item.text : typeof item.snippet === "string" ? item.snippet : "";
+        return { title, url, snippet: snippet.slice(0, 2500) };
+      });
   } catch (error) {
     console.error("LangSearch request error:", error);
     return [];
@@ -66,25 +77,31 @@ async function searchDuckDuckGoInstantAnswer(query: string): Promise<Source[]> {
     const url = "https://api.duckduckgo.com/?q=" + encodeURIComponent(query) + "&format=json&no_html=1&skip_disambig=1";
     const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) return [];
-    const data = await response.json();
+    const payload: unknown = await response.json();
+    if (!payload || typeof payload !== "object") return [];
+    const data = payload as Record<string, unknown>;
     const results: Source[] = [];
-    if (typeof data?.AbstractURL === "string" && /^https?:\/\//i.test(data.AbstractURL) &&
-        (typeof data?.Abstract === "string" && data.Abstract.trim())) {
+    if (typeof data.AbstractURL === "string" && /^https?:\/\//i.test(data.AbstractURL) &&
+        typeof data.Abstract === "string" && data.Abstract.trim()) {
       results.push({
         title: typeof data.Heading === "string" && data.Heading ? data.Heading : data.AbstractURL,
         url: data.AbstractURL,
-        snippet: String(data.Abstract).slice(0, 2500),
+        snippet: data.Abstract.slice(0, 2500),
       });
     }
-    const topics: any[] = Array.isArray(data?.RelatedTopics) ? data.RelatedTopics : [];
-    for (const item of topics) {
-      if (item?.Topics && Array.isArray(item.Topics)) {
-        for (const nested of item.Topics) {
-          if (typeof nested?.FirstURL === "string" && /^https?:\/\//i.test(nested.FirstURL) && typeof nested?.Text === "string") {
+    const topics: unknown[] = Array.isArray(data.RelatedTopics) ? data.RelatedTopics : [];
+    for (const value of topics) {
+      if (!value || typeof value !== "object") continue;
+      const item = value as Record<string, unknown>;
+      if (Array.isArray(item.Topics)) {
+        for (const nestedValue of item.Topics) {
+          if (!nestedValue || typeof nestedValue !== "object") continue;
+          const nested = nestedValue as Record<string, unknown>;
+          if (typeof nested.FirstURL === "string" && /^https?:\/\//i.test(nested.FirstURL) && typeof nested.Text === "string") {
             results.push({ title: nested.Text.split(" - ")[0].slice(0, 180) || nested.FirstURL, url: nested.FirstURL, snippet: nested.Text.slice(0, 1200) });
           }
         }
-      } else if (typeof item?.FirstURL === "string" && /^https?:\/\//i.test(item.FirstURL) && typeof item?.Text === "string") {
+      } else if (typeof item.FirstURL === "string" && /^https?:\/\//i.test(item.FirstURL) && typeof item.Text === "string") {
         results.push({ title: item.Text.split(" - ")[0].slice(0, 180) || item.FirstURL, url: item.FirstURL, snippet: item.Text.slice(0, 1200) });
       }
       if (results.length >= 6) break;
