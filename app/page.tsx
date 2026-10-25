@@ -1,18 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useRef, useState } from "react";
 
 type Source = { title: string; url: string; snippet?: string };
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
-
-const suggestions = [
-  "What is happening in artificial intelligence?",
-  "Explain a complex idea simply",
-  "Find reliable sources about climate change",
-];
 
 const quickGreeting = /^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.?\s]*$/i;
 
@@ -22,6 +16,11 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
+  const [attachment, setAttachment] = useState<File | null>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
+  const photoInput = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [activeView, setActiveView] = useState("Search");
   const [history, setHistory] = useState<string[]>([]);
   const [toolMode, setToolMode] = useState<ToolMode>("search");
@@ -43,6 +42,8 @@ export default function Home() {
     setGeneratedVideo("");
     setToolMode("search");
     setMenuOpen(false);
+    setAttachmentMenuOpen(false);
+    setAttachment(null);
   }
 
   async function search(event?: FormEvent, preset?: string) {
@@ -171,6 +172,9 @@ export default function Home() {
         <div className="menu-bottom"><div className="user-avatar">U</div><div><strong>User</strong><small>Xedrion account</small></div></div>
       </aside>
 
+      <input ref={cameraInput} className="hidden-file-input" type="file" accept="image/*" capture="environment" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
+      <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
+      <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
         {!result && !error && !loading && <section className="welcome">
           <div className="welcome-symbol">X</div>
@@ -182,12 +186,21 @@ export default function Home() {
           <label className="sr-only" htmlFor="query">Message Xedrion</label>
           <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submitComposer(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
           <div className="composer-bottom">
-            <div className="composer-tools"><button type="button" className="tool-button" onClick={() => setToolMode(toolMode === "image" ? "search" : "image")}>▧ Image</button><button type="button" className="tool-button" onClick={() => setToolMode(toolMode === "video" ? "search" : "video")}>▶ Video</button><button type="button" className="tool-button" onClick={() => setToolMode(toolMode === "file" ? "search" : "file")}>▤ Files</button><button type="button" className="tool-button" onClick={() => { setActiveView("Plug-in"); setMenuOpen(true); }}>＋ Plug-in</button><span className="search-mode"><span className="online-dot" /> {toolMode === "search" ? "Web search" : toolMode === "image" ? "Image studio" : toolMode === "video" ? "Video studio" : "File creator"}</span></div>
+            <div className="composer-tools attachment-tools">
+              <div className="attachment-anchor">
+                <button type="button" className="plus-button" aria-label="Add attachment" aria-expanded={attachmentMenuOpen} onClick={() => setAttachmentMenuOpen((open) => !open)}>＋</button>
+                {attachmentMenuOpen && <div className="attachment-menu" role="menu">
+                  <button type="button" role="menuitem" onClick={() => { setAttachmentMenuOpen(false); cameraInput.current?.click(); }}> <span>◉</span> Upload from camera</button>
+                  <button type="button" role="menuitem" onClick={() => { setAttachmentMenuOpen(false); photoInput.current?.click(); }}><span>▧</span> Photo</button>
+                  <button type="button" role="menuitem" onClick={() => { setAttachmentMenuOpen(false); fileInput.current?.click(); }}><span>▤</span> File</button>
+                </div>}
+              </div>
+              <span className="search-mode"><span className="online-dot" /> {toolMode === "search" ? "Web search" : toolMode === "image" ? "Image studio" : toolMode === "video" ? "Video studio" : "File creator"}</span>
+            </div>
             {toolMode === "file" && <div className="file-options"><input aria-label="File title" value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} placeholder="File title" /><select aria-label="File format" value={fileFormat} onChange={(e) => setFileFormat(e.target.value as FileFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option><option value="docx">Word (.docx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="csv">CSV</option><option value="txt">TXT</option><option value="md">Markdown</option><option value="json">JSON</option></select></div>}<button className="send-button" type={toolMode === "search" ? "submit" : "button"} onClick={toolMode === "search" ? undefined : () => runMediaTool()} disabled={!query.trim() || loading || toolLoading} aria-label={toolMode === "search" ? "Send message" : "Generate"}>{loading || toolLoading ? <span className="spinner" /> : <span>↑</span>}</button>
           </div>
+          {attachment && <div className="attachment-chip"><span>📎</span><span>{attachment.name}</span><button type="button" aria-label="Remove attachment" onClick={() => setAttachment(null)}>×</button></div>}
         </form>
-
-        {!result && !error && !loading && <div className="suggestions">{suggestions.map((item) => <button key={item} className="suggestion" onClick={() => void search(undefined, item)}>{item}<span>↗</span></button>)}</div>}
 
         {toolError && <div className="notice error"><strong>Tool could not finish</strong><p>{toolError}</p></div>}
         {toolLoading && <div className="loading-line"><span className="spinner" /> {toolMode === "image" ? "Creating your image…" : toolMode === "video" ? "Requesting video generation…" : "Building your file…"}</div>}
