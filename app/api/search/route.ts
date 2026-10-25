@@ -68,7 +68,7 @@ async function searchLangSearch(query: string, freshness: SearchFreshness, count
     const response = await fetch("https://api.langsearch.com/v1/web-search", {
       method: "POST",
       headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
-      body: JSON.stringify({ query, count, ...(freshness ? { freshness } : {}), contents: { text: { max_characters: 2500 } } }),
+      body: JSON.stringify({ query, count, ...(freshness ? { freshness } : {}), contents: { text: { max_characters: 4000 } } }),
       signal: AbortSignal.timeout(12000),
     });
     if (!response.ok) {
@@ -95,7 +95,7 @@ async function searchLangSearch(query: string, freshness: SearchFreshness, count
         const title = typeof item.name === "string" && item.name ? item.name : url;
         const snippet = typeof item.text === "string" ? item.text : typeof item.snippet === "string" ? item.snippet : "";
         const datePublished = typeof item.datePublished === "string" ? item.datePublished : undefined;
-        return { title, url, snippet: snippet.slice(0, 2500), ...(datePublished ? { datePublished } : {}) };
+        return { title, url, snippet: snippet.slice(0, 4000), ...(datePublished ? { datePublished } : {}) };
       });
   } catch (error) {
     console.error("LangSearch request error:", error);
@@ -183,11 +183,18 @@ export async function POST(request: NextRequest) {
         searchLangSearch(query, freshness || "oneMonth", 10),
         searchLangSearch(query + " latest completed match result score event date " + yearUtc + " as of " + todayUtc, freshness || "oneMonth", 10),
       ]);
-      sources = mergeSources(primary, expanded).slice(0, 16);
+      sources = mergeSources(primary, expanded).slice(0, 20);
       if (sources.length) searchProvider = "langsearch_multi_query";
     } else {
-      sources = await searchLangSearch(query, freshness);
-      if (sources.length) searchProvider = "langsearch";
+      // Gather up to 20 distinct article headers/snippets using two related searches.
+      // Each result includes up to 4,000 characters so the AI can compare article evidence,
+      // dates, and facts instead of summarizing only short search-result blurbs.
+      const [primary, expanded] = await Promise.all([
+        searchLangSearch(query, freshness, 10),
+        searchLangSearch(query + " detailed reporting key facts dates latest developments", freshness, 10),
+      ]);
+      sources = mergeSources(primary, expanded).slice(0, 20);
+      if (sources.length) searchProvider = "langsearch_multi_query";
     }
 
     if (!sources.length) {
@@ -248,13 +255,13 @@ export async function POST(request: NextRequest) {
         messages: [
           {
             role: "system",
-            content: "You are XEDRION AI, a worldwide AI search assistant. Answer using only the supplied source material. Cite factual claims with bracketed source numbers such as [1] and [2]. If the sources do not establish an answer, say what remains uncertain. Never invent facts, dates, results, or citations. Be globally relevant; use Nigerian context only when relevant. STRICT LENGTH RULE: answer in ONE clear sentence by default. If one sentence would be unclear or materially incomplete, use ONE short paragraph only, maximum 60 words. Never use bullets, numbered lists, headings, introductions, conclusions, or repeated points unless the user explicitly asks for a longer format. Answer only what was asked. Keep citations inline and let the sources appear separately in the interface. For time-sensitive questions, prioritize the newest relevant evidence, check publication dates and event dates, and do not mistake an old article date for the event date. If sources do not verify the latest result or update, briefly say you could not verify it rather than guessing. Use clean plain text.",
+            content: "You are XEDRION AI, a worldwide AI search assistant. Review ALL supplied article sources before answering, not just the first results. Each source may contain an article title, URL, publication date, and up to 4,000 characters of article content. Extract relevant facts across sources, compare conflicting claims, and for time-sensitive questions identify the newest real-world event/update by its EVENT DATE, not search-result order or publication date alone. Ignore previews, scheduled fixtures, duplicate reports, and stale results when determining the latest completed event. Prefer official records and direct reports that explicitly establish the date and outcome. Synthesize the evidence into the shortest accurate answer, citing factual claims with bracketed source numbers such as [1] and [2]. Use only supplied evidence; never invent facts, dates, results, or citations. If sources do not establish the answer or disagree without resolution, clearly state the uncertainty rather than guessing. Be globally relevant; use Nigerian context only when relevant. STRICT LENGTH RULE: answer in ONE clear sentence by default. If one sentence would be unclear or materially incomplete, use ONE short paragraph only, maximum 60 words. Never use bullets, numbered lists, headings, introductions, conclusions, or repeated points unless the user explicitly asks for a longer format. Answer only what was asked. Keep citations inline and let the sources appear separately in the interface. Use clean plain text.",
           },
           ...conversation,
           {
             role: "user",
             content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query +
-              "\n\nSearch provider: " + searchProvider + "\nLatest-result question: " + String(latestResultQuestion) + "\n\nSource material:\n" + context +
+              "\n\nSearch provider: " + searchProvider + "\nDistinct article sources supplied: " + String(sources.length) + "\nLatest-result question: " + String(latestResultQuestion) + "\n\nSource material (review all sources before answering):\n" + context +
               "\n\nCurrent date (UTC): " + todayUtc + "\nFreshness filter: " + (freshness || "none") + "\n\nAnswer in one clear sentence; use one short paragraph of at most 60 words only if necessary. No bullets or headings. Keep inline numeric citations. For a request asking for the last/latest result, identify the newest completed event supported by the sources and include its event date if available. Treat a fixture marked scheduled as not played, but do not claim an event is upcoming if source material establishes it is completed. Prefer direct match reports or results pages over preview articles. If dates or evidence are insufficient to determine which event is newest, state that limitation.",
           },
         ],
