@@ -122,7 +122,6 @@ export default function Home() {
     if (!prompt) return;
     const imageIntent = /\b(generate|create|draw|make|design)\b/i.test(prompt) &&
       /\b(image|picture|photo|illustration|artwork)\b/i.test(prompt);
-    setSubmittedPrompt(prompt);
     if (imageIntent) {
       setToolMode("image");
       void runMediaTool("image");
