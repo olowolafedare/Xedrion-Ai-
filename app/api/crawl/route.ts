@@ -156,7 +156,6 @@ export async function POST(request: NextRequest) {
     const visited = new Set<string>();
     const indexed: Array<{ url: string; title: string }> = [];
     const skipped: Array<{ url: string; reason: string }> = [];
-    let remainingInQueue = 0;
 
     while (visited.size < MAX_PAGES_PER_RUN) {
       const { data: job, error: jobError } = await db.from("crawl_queue")
@@ -246,6 +245,7 @@ export async function POST(request: NextRequest) {
       }
     }
     const { count } = await db.from("crawl_queue").select("id", { count: "exact", head: true }).in("status", ["queued", "failed"]);
+    const remainingInQueue = count || 0;
 
     return NextResponse.json({
       ok: true,
@@ -253,7 +253,7 @@ export async function POST(request: NextRequest) {
       attemptedCount: visited.size,
       indexed,
       skipped,
-      remainingInQueue: count || 0,
+      remainingInQueue,
       note: "Crawl jobs persist in Supabase between runs. This is an incremental owned index, not an instant complete web-scale index.",
     });
   } catch (error) {
