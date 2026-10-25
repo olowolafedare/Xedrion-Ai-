@@ -15,7 +15,6 @@ const quickGreeting = /^(hi|hello|hey|good morning|good afternoon|good evening|h
 
 export default function Home() {
   const [query, setQuery] = useState("");
-  const [submittedPrompt, setSubmittedPrompt] = useState("");
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -26,7 +25,6 @@ export default function Home() {
   const photoInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [activeView, setActiveView] = useState("Search");
-  const [history, setHistory] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -55,10 +53,10 @@ export default function Home() {
   }
 
   async function openChat(chat: ChatItem) {
-    setActiveChatId(chat.id); setQuery(""); setResult(null); setSubmittedPrompt(""); setError(""); setMessages([]); setMenuOpen(false);
+    setActiveChatId(chat.id); setQuery(""); setResult(null); setError(""); setMessages([]); setMenuOpen(false);
     const { data, error } = await getSupabaseBrowserClient().from("xedrion_chat_messages").select("role,content,sources").eq("chat_id", chat.id).order("created_at", { ascending: true });
     if (error) { setError("Could not load this conversation. Please try again."); return; }
-    setMessages((data || []).map((m: any) => ({ role: m.role, content: m.content, sources: m.sources || [] })));
+    setMessages((data || []).map((m: { role: "user" | "assistant"; content: string; sources?: Source[] }) => ({ role: m.role, content: m.content, sources: m.sources || [] })));
     setActiveView("Search");
   }
 
@@ -70,7 +68,7 @@ export default function Home() {
 
   function newChat() {
     setQuery("");
-    setSubmittedPrompt("");
+    
     setResult(null);
     setMessages([]);
     setActiveChatId(null);
@@ -92,8 +90,7 @@ export default function Home() {
     if (!q || loading) return;
     const priorMessages = messages.slice(-16);
     setMessages((items) => [...items, { role: "user", content: q }]);
-    setSubmittedPrompt(q); setQuery(""); setLoading(true); setError(""); setResult(null); setActiveView("Search");
-    setHistory((items) => [q, ...items.filter((item) => item !== q)].slice(0, 8));
+    setQuery(""); setLoading(true); setError(""); setResult(null); setActiveView("Search");
     let chatId = activeChatId;
     const supabase = getSupabaseBrowserClient();
     if (accountId && !chatId) {
@@ -107,8 +104,9 @@ export default function Home() {
         data = { answer: /good morning/i.test(q) ? "Good morning! ☀️ How can I help you today?" : "Hello! 👋 I'm Xedrion. What would you like to explore?", sources: [] };
       } else {
         const response = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, conversation: priorMessages.map((m) => ({ role: m.role, content: m.content })) }) });
-        data = await response.json();
-        if (!response.ok) throw new Error((data as any).error || "I couldn't complete that search. Please try again.");
+        const payload = await response.json() as SearchResult & { error?: string };
+        data = payload;
+        if (!response.ok) throw new Error(payload.error || "I couldn't complete that search. Please try again.");
       }
       setResult(data);
       setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [] }]);
