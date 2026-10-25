@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import * as XLSX from "xlsx";
 
 type Source = { title: string; url: string; snippet?: string };
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
@@ -137,9 +138,35 @@ export default function Home() {
     } finally { setLoading(false); }
   }
 
-  function submitComposer() {
-    const prompt = query.trim();
-    if (!prompt) return;
+  async function submitComposer() {
+    let prompt = query.trim();
+    if (!prompt && !attachment) return;
+    if (attachment) {
+      const file = attachment;
+      const ext = file.name.split(".").pop()?.toLowerCase() || "";
+      try {
+        if (["xlsx", "xls"].includes(ext)) {
+          const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+          const extracted = workbook.SheetNames.slice(0, 5).map((name) => "Sheet: " + name + "\n" + XLSX.utils.sheet_to_csv(workbook.Sheets[name])).join("\n\n").slice(0, 18000);
+          prompt = [prompt, "Attached spreadsheet: " + file.name, extracted].filter(Boolean).join("\n\n");
+        } else if (["txt", "csv", "md", "json"].includes(ext)) {
+          prompt = [prompt, "Attached file: " + file.name, (await file.text()).slice(0, 18000)].filter(Boolean).join("\n\n");
+        } else if (ext === "pdf") {
+          prompt = [prompt, "The user attached a PDF named " + file.name + ". Ask them to paste the relevant text if the PDF content is needed, because direct PDF text extraction is not configured yet."].filter(Boolean).join("\n\n");
+        } else if (file.type.startsWith("image/")) {
+          prompt = [prompt, "Attached image: " + file.name].filter(Boolean).join("\n\n");
+        } else if (file.type.startsWith("video/")) {
+          prompt = [prompt, "Attached video: " + file.name].filter(Boolean).join("\n\n");
+        } else {
+          prompt = [prompt, "Attached file: " + file.name].filter(Boolean).join("\n\n");
+        }
+      } catch (e) {
+        setError(e instanceof Error ? "Could not read the attachment: " + e.message : "Could not read the attachment.");
+        return;
+      }
+      setAttachment(null);
+    }
+    if (!prompt.trim()) return;
     const imageIntent = /\b(generate|create|draw|make|design)\b/i.test(prompt) &&
       /\b(image|picture|photo|illustration|artwork)\b/i.test(prompt);
     if (imageIntent) {
@@ -277,16 +304,16 @@ export default function Home() {
               </div>
               <span className="search-mode"><span className="online-dot" /> {toolMode === "search" ? "Web search" : toolMode === "image" ? "Image studio" : toolMode === "video" ? "Video studio" : "File creator"}</span>
             </div>
-            {toolMode === "file" && <div className="file-options"><input aria-label="File title" value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} placeholder="File title" /><select aria-label="File format" value={fileFormat} onChange={(e) => setFileFormat(e.target.value as FileFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option><option value="docx">Word (.docx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="csv">CSV</option><option value="txt">TXT</option><option value="md">Markdown</option><option value="json">JSON</option></select></div>}<button className="send-button" type={toolMode === "search" ? "submit" : "button"} onClick={toolMode === "search" ? undefined : () => runMediaTool()} disabled={!query.trim() || loading || toolLoading} aria-label={toolMode === "search" ? "Send message" : "Generate"}>{loading || toolLoading ? <span className="spinner" /> : <span>↑</span>}</button>
+            {toolMode === "file" && <div className="file-options"><input aria-label="File title" value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} placeholder="File title" /><select aria-label="File format" value={fileFormat} onChange={(e) => setFileFormat(e.target.value as FileFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option><option value="docx">Word (.docx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="csv">CSV</option><option value="txt">TXT</option><option value="md">Markdown</option><option value="json">JSON</option></select></div>}<button className="send-button" type={toolMode === "search" ? "submit" : "button"} onClick={toolMode === "search" ? undefined : () => runMediaTool()} disabled={(!query.trim() && !attachment) || loading || toolLoading} aria-label={toolMode === "search" ? "Send message" : "Generate"}>{loading || toolLoading ? <span className="spinner" /> : <span>↑</span>}</button>
           </div>
           {attachment && <div className="attachment-chip"><span>📎</span><span>{attachment.name}</span><button type="button" aria-label="Remove attachment" onClick={() => setAttachment(null)}>×</button></div>}
         </form>
 
         {toolError && <div className="notice error"><strong>Tool could not finish</strong><p>{toolError}</p></div>}
-        {toolLoading && <div className="loading-line"><span className="spinner" /> {toolMode === "image" ? "Creating your image…" : toolMode === "video" ? "Requesting video generation…" : "Building your file…"}</div>}
         {generatedVideo && <div className="generated-media"><video controls playsInline src={generatedVideo} /><a className="tool-button" href={generatedVideo} target="_blank" rel="noreferrer" download>Open / download video</a></div>}
         <section className="results" aria-live="polite">
           {loading && <div className="loading-line"><span className="spinner" /> Searching the Xedrion index…</div>}
+          {toolLoading && <div className="loading-line"><span className="spinner" /> {toolMode === "image" ? "Creating your image…" : toolMode === "video" ? "Creating your video…" : "Preparing your file…"}</div>}
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
           {messages.map((message, index) => <div className="response-wrap" key={index}>
             {message.role === "user" ? <div className="user-question"><p>{message.content}</p></div> :
