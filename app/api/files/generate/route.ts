@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
 
     let output: Buffer;
     let mime: string;
-    let extension = kind;
+    const extension = kind;
     if (kind === "txt" || kind === "md") {
       output = Buffer.from(content, "utf8");
       mime = kind === "md" ? "text/markdown; charset=utf-8" : "text/plain; charset=utf-8";
