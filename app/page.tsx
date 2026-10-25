@@ -123,8 +123,8 @@ export default function Home() {
         {!result && !error && !loading && <div className="suggestions">{suggestions.map((item) => <button key={item} className="suggestion" onClick={() => void search(undefined, item)}>{item}<span>↗</span></button>)}</div>}
 
         <section className="results" aria-live="polite">
-          {loading && <div className="loading-line"><span className="spinner" /> Searching Xedrion's index…</div>}
-          {error && <div className="notice error"><strong>Search couldn't finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
+          {loading && <div className="loading-line"><span className="spinner" /> Searching the Xedrion index…</div>}
+          {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
           {result && <div className="response-wrap">
             <div className="user-question"><span className="user-avatar small">U</span><p>{query}</p></div>
             <div className="assistant-response"><div className="assistant-avatar">X</div><div className="response-body"><div className="response-label">Xedrion</div><div className="answer-text">{result.answer}</div>
