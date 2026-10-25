@@ -373,7 +373,7 @@ export async function POST(request: NextRequest) {
     const modelConfigs = getXedrionModelConfigs();
     if (!modelConfigs.length) {
       return NextResponse.json({
-        error: "No AI provider is configured. Add GROQ_API_KEY and optionally HF_TOKEN for Qwen backup.",
+        error: "No AI provider is configured. Add GROQ_API_KEY and optionally OPENROUTER_API_KEY for free Qwen backup.",
         sources,
       }, { status: 503 });
     }
@@ -401,7 +401,7 @@ export async function POST(request: NextRequest) {
     let activeProvider = "";
     const providerFailures: Array<{ provider: string; status?: number; error?: string }> = [];
 
-    // Try providers in order: Groq first, then Hugging Face Qwen, then optional own host.
+    // Try providers in order: Groq first, then OpenRouter Qwen, then optional own host.
     for (const modelConfig of modelConfigs) {
       try {
         const response = await fetch(modelConfig.endpoint, {
