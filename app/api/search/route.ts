@@ -30,10 +30,10 @@ type SearchFreshness = "oneDay" | "oneWeek" | "oneMonth" | null;
 function getSearchFreshness(query: string): SearchFreshness {
   const q = query.toLowerCase();
   // Explicit historical questions should not be forced into a recent date window.
-  if (/\\b(19\\d{2}|20[01]\\d|202[0-5])\\b/.test(q)) return null;
-  if (/\\b(today|this morning|tonight|live score|right now|as of now)\\b/.test(q)) return "oneDay";
-  if (/\\b(yesterday|latest|most recent|recent|this week|current|currently|breaking|latest news|last match|last game|last result|last results|latest result|latest results|last score|standings|league table)\\b/.test(q)) {
-    return /\\b(last match|last game|last result|last results)\\b/.test(q) ? "oneMonth" : "oneWeek";
+  if (/\b(19\\d{2}|20[01]\\d|202[0-5])\b/.test(q)) return null;
+  if (/\b(today|this morning|tonight|live score|right now|as of now)\b/.test(q)) return "oneDay";
+  if (/\b(yesterday|latest|most recent|recent|this week|current|currently|breaking|latest news|last match|last game|last result|last results|latest result|latest results|last score|standings|league table)\b/.test(q)) {
+    return /\b(last match|last game|last result|last results)\b/.test(q) ? "oneMonth" : "oneWeek";
   }
   return null;
 }
@@ -140,9 +140,11 @@ export async function POST(request: NextRequest) {
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const cacheQuery = "xedrion-free-web-search-v2: " + query;
+    const freshness = getSearchFreshness(query);
+    const cacheQuery = "xedrion-free-web-search-v3: " + query;
     const canUseSupabase = Boolean(supabaseUrl && serviceKey);
-    const cached = canUseSupabase && !conversation.length ? await getCachedAnswer(cacheQuery) : null;
+    // Never answer time-sensitive questions from a saved response: retrieve fresh sources every time.
+    const cached = canUseSupabase && !conversation.length && !freshness ? await getCachedAnswer(cacheQuery) : null;
     if (cached) {
       await incrementCacheHit(cacheQuery);
       return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: cached.sources, cached: true });
@@ -217,7 +219,7 @@ export async function POST(request: NextRequest) {
             role: "user",
             content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query +
               "\n\nSearch provider: " + searchProvider + "\n\nSource material:\n" + context +
-              "\n\nWrite a clear, useful answer with inline numeric citations.",
+              "\n\nCurrent date (UTC): " + new Date().toISOString().slice(0, 10) + "\nFreshness filter: " + (freshness || "none") + "\n\nWrite a clear, concise answer with inline numeric citations. For a request asking for the last/latest result, identify the newest completed event supported by the sources and include its event date if available. If dates or evidence are insufficient to determine which event is newest, state that limitation.",
           },
         ],
       }),
