@@ -6,6 +6,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Source = { title: string; url: string; snippet?: string };
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
+type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Source[] };
+type ChatItem = { id: string; title: string; updated_at?: string };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
 
@@ -25,6 +27,9 @@ export default function Home() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [activeView, setActiveView] = useState("Search");
   const [history, setHistory] = useState<string[]>([]);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chats, setChats] = useState<ChatItem[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
   const [accountId, setAccountId] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
@@ -39,10 +44,23 @@ export default function Home() {
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
-    supabase.auth.getSession().then(({data}) => { setAccountEmail(data.session?.user.email || ""); setAccountId(data.session?.user.id || ""); });
-    const {data:{subscription}} = supabase.auth.onAuthStateChange((_event, session) => { setAccountEmail(session?.user.email || ""); setAccountId(session?.user.id || ""); });
+    supabase.auth.getSession().then(async ({data}) => { const session = data.session; setAccountEmail(session?.user.email || ""); setAccountId(session?.user.id || ""); if (session?.user) await loadChats(); });
+    const {data:{subscription}} = supabase.auth.onAuthStateChange(async (_event, session) => { setAccountEmail(session?.user.email || ""); setAccountId(session?.user.id || ""); if (session?.user) await loadChats(); else { setChats([]); setActiveChatId(null); } });
     return () => subscription.unsubscribe();
   }, []);
+
+  async function loadChats() {
+    const { data } = await getSupabaseBrowserClient().from("xedrion_chats").select("id,title,updated_at").order("updated_at", { ascending: false }).limit(30);
+    if (data) setChats(data as ChatItem[]);
+  }
+
+  async function openChat(chat: ChatItem) {
+    setActiveChatId(chat.id); setQuery(""); setResult(null); setSubmittedPrompt(""); setError(""); setMessages([]); setMenuOpen(false);
+    const { data, error } = await getSupabaseBrowserClient().from("xedrion_chat_messages").select("role,content,sources").eq("chat_id", chat.id).order("created_at", { ascending: true });
+    if (error) { setError("Could not load this conversation. Please try again."); return; }
+    setMessages((data || []).map((m: any) => ({ role: m.role, content: m.content, sources: m.sources || [] })));
+    setActiveView("Search");
+  }
 
   async function googleSignIn() {
     setAuthBusy(true); setAuthError("");
@@ -54,6 +72,8 @@ export default function Home() {
     setQuery("");
     setSubmittedPrompt("");
     setResult(null);
+    setMessages([]);
+    setActiveChatId(null);
     setError("");
     setLoading(false);
     setActiveView("Search");
@@ -70,38 +90,33 @@ export default function Home() {
     event?.preventDefault();
     const q = (preset ?? query).trim();
     if (!q || loading) return;
-    setSubmittedPrompt(q);
-    setQuery("");
-    setLoading(true);
-    setError("");
-    setResult(null);
-    setActiveView("Search");
+    const priorMessages = messages.slice(-16);
+    setMessages((items) => [...items, { role: "user", content: q }]);
+    setSubmittedPrompt(q); setQuery(""); setLoading(true); setError(""); setResult(null); setActiveView("Search");
     setHistory((items) => [q, ...items.filter((item) => item !== q)].slice(0, 8));
-
-    // Keep basic conversation natural; a greeting should not require web-index coverage.
-    if (quickGreeting.test(q)) {
-      setResult({
-        answer: "Hello! 👋 I'm Xedrion. What would you like to explore?",
-        sources: [],
-      });
-      setLoading(false);
-      return;
+    let chatId = activeChatId;
+    const supabase = getSupabaseBrowserClient();
+    if (accountId && !chatId) {
+      const { data: chat } = await supabase.from("xedrion_chats").insert({ user_id: accountId, title: q.slice(0, 80) || "New chat" }).select("id,title,updated_at").single();
+      if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat as ChatItem, ...items.filter((item) => item.id !== chat.id)]); }
     }
-
+    if (accountId && chatId) await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "user", content: q, sources: [] });
     try {
-      const response = await fetch("/api/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query: q }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "I couldn't complete that search. Please try again.");
+      let data: SearchResult;
+      if (quickGreeting.test(q)) {
+        data = { answer: /good morning/i.test(q) ? "Good morning! ☀️ How can I help you today?" : "Hello! 👋 I'm Xedrion. What would you like to explore?", sources: [] };
+      } else {
+        const response = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, conversation: priorMessages.map((m) => ({ role: m.role, content: m.content })) }) });
+        data = await response.json();
+        if (!response.ok) throw new Error((data as any).error || "I couldn't complete that search. Please try again.");
+      }
       setResult(data);
+      setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [] }]);
+      if (accountId && chatId) { await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "assistant", content: data.answer, sources: data.sources || [] }); await supabase.from("xedrion_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId); await loadChats(); }
     } catch (e) {
+      setMessages((items) => { const copy = [...items]; const last = copy[copy.length - 1]; if (last?.role === "user" && last.content === q) copy.pop(); return copy; });
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
-    } finally {
-      setLoading(false);
-    }
+    } finally { setLoading(false); }
   }
 
   function submitComposer() {
@@ -191,7 +206,7 @@ export default function Home() {
         <button className="menu-item" onClick={() => chooseView("All")}><span className="menu-icon">☷</span> All <span className="menu-chevron">›</span></button>
         <div className="menu-divider" />
         <div className="menu-section-label">RECENT CHATS</div>
-        {history.length ? history.map((item, i) => <button className="history-item" key={item + i} onClick={() => { setQuery(item); setMenuOpen(false); }}>{item}</button>) : <p className="empty-history">Your recent searches will appear here.</p>}
+        {chats.length ? chats.map((chat) => <button className="history-item" key={chat.id} onClick={() => void openChat(chat)}>{chat.title}</button>) : <p className="empty-history">{accountEmail ? "Your saved chats will appear here." : "Sign in to save and reopen chats."}</p>}
         <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "U"}</div><div><strong>{accountEmail || "Guest"}</strong><small>{accountEmail ? "Xedruo ID: " + accountId : "Sign in to sync history"}</small></div>{accountEmail && <button className="icon-button" onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); }}>↪</button>}</div>
       </aside>
 
@@ -232,14 +247,15 @@ export default function Home() {
         <section className="results" aria-live="polite">
           {loading && <div className="loading-line"><span className="spinner" /> Searching the Xedrion index…</div>}
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
-          {(submittedPrompt || result) && <div className="response-wrap">
-            <div className="user-question"><span className="user-avatar small">U</span><p>{submittedPrompt}</p></div>
-            <div className="assistant-response"><div className="assistant-avatar">X</div><div className="response-body"><div className="response-label">Xedrion</div>{result ? <><div className="answer-text">{result.answer}</div>
-              {result.sources.length > 0 && <div className="sources"><div className="sources-heading">Sources</div>{result.sources.map((source, i) => <a className="source-card" key={source.url} href={source.url} target="_blank" rel="noreferrer"><span className="source-number">{i + 1}</span><span className="source-info"><strong>{source.title}</strong><small>{source.url}</small>{source.snippet && <p>{source.snippet}</p>}</span><span>↗</span></a>)}</div>}
-              {result.message && <p className="subtle-note">{result.message}</p>}
-              <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(result.answer); }} title="Copy answer">Copy</button><button onClick={newChat}>New chat</button></div></> : <div className="answer-text">{loading || toolLoading ? "Thinking…" : "Preparing your response…"}</div>}
-            </div></div>
-          </div>}
+          {messages.map((message, index) => <div className="response-wrap" key={index}>
+            {message.role === "user" ? <div className="user-question"><span className="user-avatar small">U</span><p>{message.content}</p></div> :
+            <div className="assistant-response"><div className="assistant-avatar">X</div><div className="response-body"><div className="response-label">Xedrion</div><div className="answer-text">{message.content}</div>
+              {(message.sources || []).length > 0 && <div className="sources"><div className="sources-heading">Sources</div>{(message.sources || []).map((source, i) => <a className="source-card" key={source.url} href={source.url} target="_blank" rel="noreferrer"><span className="source-number">{i + 1}</span><span className="source-info"><strong>{source.title}</strong><small>{source.url}</small>{source.snippet && <p>{source.snippet}</p>}</span><span>↗</span></a>)}</div>}
+              <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(message.content); }} title="Copy answer">Copy</button></div>
+            </div></div>}
+          </div>)}
+          {loading && <div className="assistant-response"><div className="assistant-avatar">X</div><div className="answer-text">Thinking…</div></div>}
+          {messages.length > 0 && !loading && <div className="response-actions"><button onClick={newChat}>New chat</button></div>}
         </section>
       </section>
       <footer className="footer">Xedrion can make mistakes. Check important information.</footer>
