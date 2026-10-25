@@ -6,7 +6,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 type Source = { title: string; url: string; snippet?: string };
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
-type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Source[] };
+type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Source[]; imageUrl?: string };
 type ChatItem = { id: string; title: string; updated_at?: string };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
@@ -39,6 +39,7 @@ export default function Home() {
   const [generatedVideo, setGeneratedVideo] = useState("");
   const [fileFormat, setFileFormat] = useState<FileFormat>("pdf");
   const [fileTitle, setFileTitle] = useState("Xedrion document");
+  const resultsEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -48,15 +49,22 @@ export default function Home() {
   }, []);
 
   async function loadChats() {
-    const { data } = await getSupabaseBrowserClient().from("xedrion_chats").select("id,title,updated_at").order("updated_at", { ascending: false }).limit(30);
-    if (data) setChats(data as ChatItem[]);
+    const supabase = getSupabaseBrowserClient();
+    const { data: sessionData } = await supabase.auth.getSession();
+    const userId = sessionData.session?.user.id;
+    if (!userId) { setChats([]); return; }
+    const { data, error } = await supabase.from("xedrion_chats").select("id,title,updated_at").eq("user_id", userId).order("updated_at", { ascending: false }).limit(50);
+    if (error) { console.error("Could not load Xedrion chat history:", error.message); return; }
+    setChats((data || []) as ChatItem[]);
   }
+
+  useEffect(() => { resultsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, loading, toolLoading]);
 
   async function openChat(chat: ChatItem) {
     setActiveChatId(chat.id); setQuery(""); setResult(null); setError(""); setMessages([]); setMenuOpen(false);
-    const { data, error } = await getSupabaseBrowserClient().from("xedrion_chat_messages").select("role,content,sources").eq("chat_id", chat.id).order("created_at", { ascending: true });
+    const { data, error } = await getSupabaseBrowserClient().from("xedrion_chat_messages").select("role,content,sources,image_url").eq("chat_id", chat.id).order("created_at", { ascending: true });
     if (error) { setError("Could not load this conversation. Please try again."); return; }
-    setMessages((data || []).map((m: { role: "user" | "assistant"; content: string; sources?: Source[] }) => ({ role: m.role, content: m.content, sources: m.sources || [] })));
+    setMessages((data || []).map((m: { role: "user" | "assistant"; content: string; sources?: Source[]; image_url?: string | null }) => ({ role: m.role, content: m.content, sources: m.sources || [], imageUrl: m.image_url || undefined })));
     setActiveView("Search");
   }
 
@@ -102,10 +110,14 @@ export default function Home() {
     let chatId = activeChatId;
     const supabase = getSupabaseBrowserClient();
     if (accountId && !chatId) {
-      const { data: chat } = await supabase.from("xedrion_chats").insert({ user_id: accountId, title: q.slice(0, 80) || "New chat" }).select("id,title,updated_at").single();
+      const { data: chat, error: chatError } = await supabase.from("xedrion_chats").insert({ user_id: accountId, title: q.slice(0, 80) || "New chat" }).select("id,title,updated_at").single();
+      if (chatError) console.error("Could not create saved chat:", chatError.message);
       if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat as ChatItem, ...items.filter((item) => item.id !== chat.id)]); }
     }
-    if (accountId && chatId) await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "user", content: q, sources: [] });
+    if (accountId && chatId) {
+      const { error: saveUserError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "user", content: q, sources: [] });
+      if (saveUserError) console.error("Could not save user message:", saveUserError.message);
+    }
     try {
       let data: SearchResult;
       if (quickGreeting.test(q)) {
@@ -118,7 +130,7 @@ export default function Home() {
       }
       setResult(data);
       setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [] }]);
-      if (accountId && chatId) { await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "assistant", content: data.answer, sources: data.sources || [] }); await supabase.from("xedrion_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId); await loadChats(); }
+      if (accountId && chatId) { const { error: saveAnswerError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "assistant", content: data.answer, sources: data.sources || [] }); if (saveAnswerError) console.error("Could not save assistant message:", saveAnswerError.message); await supabase.from("xedrion_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId); await loadChats(); }
     } catch (e) {
       setMessages((items) => { const copy = [...items]; const last = copy[copy.length - 1]; if (last?.role === "user" && last.content === q) copy.pop(); return copy; });
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
@@ -145,6 +157,10 @@ export default function Home() {
     const mode = modeOverride ?? toolMode;
     const prompt = query.trim();
     if (!prompt || toolLoading) return;
+    if (mode === "image" || mode === "video") {
+      setMessages((items) => [...items, { role: "user", content: prompt }]);
+      setQuery("");
+    }
     setToolLoading(true);
     setToolError("");
     setGeneratedImage("");
@@ -156,7 +172,27 @@ export default function Home() {
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "The media could not be generated.");
-        if (mode === "image") setGeneratedImage(data.image);
+        if (mode === "image") {
+          setGeneratedImage(data.image);
+          setMessages((items) => [...items, { role: "assistant", content: "Here is the image I generated for your prompt.", imageUrl: data.image }]);
+          if (accountId) {
+            const supabase = getSupabaseBrowserClient();
+            let chatId = activeChatId;
+            if (!chatId) {
+              const { data: chat, error: createError } = await supabase.from("xedrion_chats").insert({ user_id: accountId, title: prompt.slice(0, 80) || "Image generation" }).select("id,title,updated_at").single();
+              if (createError) console.error("Could not save image chat:", createError.message);
+              if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat as ChatItem, ...items.filter((item) => item.id !== chat.id)]); }
+            }
+            if (chatId) {
+              const { error: userSaveError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "user", content: prompt, sources: [] });
+              if (userSaveError) console.error("Could not save image prompt:", userSaveError.message);
+              const { error: imageSaveError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "assistant", content: "Here is the image I generated for your prompt.", image_url: data.image, sources: [] });
+              if (imageSaveError) console.error("Could not save generated image:", imageSaveError.message);
+              await supabase.from("xedrion_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId);
+              await loadChats();
+            }
+          }
+        }
         else if (data.videoUrl) setGeneratedVideo(data.videoUrl);
         else throw new Error(data.message || "The video job was accepted, but completed-video retrieval is not configured yet.");
       } else if (toolMode === "file") {
@@ -248,19 +284,19 @@ export default function Home() {
 
         {toolError && <div className="notice error"><strong>Tool could not finish</strong><p>{toolError}</p></div>}
         {toolLoading && <div className="loading-line"><span className="spinner" /> {toolMode === "image" ? "Creating your image…" : toolMode === "video" ? "Requesting video generation…" : "Building your file…"}</div>}
-        {generatedImage && <div className="generated-media"><img src={generatedImage} alt="Image generated by Xedrion AI" /><a className="tool-button" href={generatedImage} download="xedrion-image.png">Download image</a><button className="tool-button" onClick={() => { setGeneratedImage(""); void runMediaTool(); }}>Regenerate</button></div>}
         {generatedVideo && <div className="generated-media"><video controls playsInline src={generatedVideo} /><a className="tool-button" href={generatedVideo} target="_blank" rel="noreferrer" download>Open / download video</a></div>}
         <section className="results" aria-live="polite">
           {loading && <div className="loading-line"><span className="spinner" /> Searching the Xedrion index…</div>}
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
           {messages.map((message, index) => <div className="response-wrap" key={index}>
             {message.role === "user" ? <div className="user-question"><p>{message.content}</p></div> :
-            <div className="assistant-response"><div className="response-body"><div className="answer-text">{message.content}</div>
+            <div className="assistant-response"><div className="response-body"><div className="answer-text">{message.content}</div>{message.imageUrl && <div className="generated-media"><img src={message.imageUrl} alt="Image generated by Xedrion AI" /><a className="tool-button" href={message.imageUrl} download="xedrion-image.png">Download image</a></div>}
               {(message.sources || []).length > 0 && <div className="sources"><div className="sources-heading">Sources</div>{(message.sources || []).map((source, i) => <a className="source-card" key={source.url} href={source.url} target="_blank" rel="noreferrer"><span className="source-number">{i + 1}</span><span className="source-info"><strong>{source.title}</strong><small>{source.url}</small>{source.snippet && <p>{source.snippet}</p>}</span><span>↗</span></a>)}</div>}
               <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(message.content); }} title="Copy answer">Copy</button></div>
             </div></div>}
           </div>)}
-          {loading && <div className="assistant-response"><div className="answer-text">Thinking…</div></div>}
+          {loading && <div className="response-wrap pending-response"><div className="assistant-response"><div className="answer-text"><span className="spinner" /> Thinking…</div></div></div>}
+          <div ref={resultsEndRef} />
 
         </section>
       </section>
