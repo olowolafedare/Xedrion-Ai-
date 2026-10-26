@@ -11,12 +11,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <head>
         <meta name="monetag" content="f0639ce5e56fbbaae5ff9f96dddc8959" />
-        <script
-          src="https://quge5.com/88/tag.min.js"
-          data-zone="302446"
-          async
-          data-cfasync="false"
-        />
+
       </head>
       <body>{children}</body>
     </html>
