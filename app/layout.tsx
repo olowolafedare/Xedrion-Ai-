@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import MonetagLoader from "./monetag-loader";
 
 export const metadata: Metadata = {
   title: "XEDRION AI — Search beyond limits",
@@ -15,7 +14,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
 
       </head>
       <body>
-        <MonetagLoader />
         {children}
       </body>
     </html>
