@@ -51,6 +51,10 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [topActionsOpen, setTopActionsOpen] = useState(false);
+  const [chatMenuOpenId, setChatMenuOpenId] = useState<string | null>(null);
+  const [pinnedChatIds, setPinnedChatIds] = useState<string[]>([]);
+  const [actionNotice, setActionNotice] = useState("");
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false);
   const [attachment, setAttachment] = useState<File | null>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
@@ -76,6 +80,14 @@ export default function Home() {
   const [fileTitle, setFileTitle] = useState("Xedrion document");
   const resultsEndRef = useRef<HTMLDivElement>(null);
   const mediaAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    try { setPinnedChatIds(JSON.parse(localStorage.getItem("xedrion-pinned-chats") || "[]")); } catch { setPinnedChatIds([]); }
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem("xedrion-pinned-chats", JSON.stringify(pinnedChatIds)); } catch { /* browser storage may be unavailable */ }
+  }, [pinnedChatIds]);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
@@ -132,6 +144,8 @@ export default function Home() {
     setGeneratedVideo("");
     setToolMode("search");
     setMenuOpen(false);
+    setTopActionsOpen(false);
+    setChatMenuOpenId(null);
     setAttachmentMenuOpen(false);
     setAttachment(null);
   }
@@ -380,6 +394,64 @@ export default function Home() {
     }
   }
 
+  function togglePin(chatId: string) {
+    setPinnedChatIds((ids) => ids.includes(chatId) ? ids.filter((id) => id !== chatId) : [chatId, ...ids]);
+    setChatMenuOpenId(null);
+    setTopActionsOpen(false);
+  }
+
+  async function shareChat(chat: ChatItem | null = null) {
+    let shareMessages: { role: "user" | "assistant"; content: string }[] = messages;
+    const title = chat?.title || chats.find((item) => item.id === activeChatId)?.title || "Xedrion AI chat";
+    if (chat && chat.id !== activeChatId) {
+      const { data, error } = await getSupabaseBrowserClient().from("xedrion_chat_messages")
+        .select("role,content").eq("chat_id", chat.id).order("created_at", { ascending: true });
+      if (error) { setActionNotice("Could not load this chat to share."); return; }
+      shareMessages = (data || []).map((item: {role: "user" | "assistant"; content: string}) => ({role:item.role,content:item.content}));
+    }
+    const shareText = title + "\n\n" + shareMessages.map((item) => (item.role === "user" ? "You: " : "Xedrion AI: ") + item.content).join("\n\n");
+    if (!shareMessages.length) { setActionNotice("There are no messages to share yet."); return; }
+    try {
+      if (typeof navigator !== "undefined" && navigator.share) await navigator.share({ title, text: shareText });
+      else if (typeof navigator !== "undefined" && navigator.clipboard) { await navigator.clipboard.writeText(shareText); setActionNotice("Chat copied to clipboard to share."); }
+      else setActionNotice("Sharing is not available in this browser.");
+    } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
+      setActionNotice("Could not share this chat. Please try again.");
+    }
+    setChatMenuOpenId(null);
+    setTopActionsOpen(false);
+  }
+
+  async function deleteChat(chat: ChatItem | null = null) {
+    const chatId = chat?.id || activeChatId;
+    if (!chatId) {
+      if (window.confirm("Clear this unsaved chat from the current view?")) newChat();
+      setTopActionsOpen(false);
+      return;
+    }
+    if (!window.confirm("Delete this chat? This action cannot be undone.")) return;
+    if (!accountId) {
+      if (chatId === activeChatId) newChat();
+      setChats((items) => items.filter((item) => item.id !== chatId));
+      setPinnedChatIds((ids) => ids.filter((id) => id !== chatId));
+      setChatMenuOpenId(null);
+      setTopActionsOpen(false);
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    const { error: messagesError } = await supabase.from("xedrion_chat_messages").delete().eq("chat_id", chatId).eq("user_id", accountId);
+    if (messagesError) { setActionNotice("Chat was not deleted. Please try again."); return; }
+    const { error: chatError } = await supabase.from("xedrion_chats").delete().eq("id", chatId).eq("user_id", accountId);
+    if (chatError) { setActionNotice("Chat messages were removed, but the chat record could not be deleted. Please try again."); return; }
+    setChats((items) => items.filter((item) => item.id !== chatId));
+    setPinnedChatIds((ids) => ids.filter((id) => id !== chatId));
+    if (chatId === activeChatId) newChat();
+    setChatMenuOpenId(null);
+    setTopActionsOpen(false);
+    setActionNotice("Chat deleted.");
+  }
+
   function chooseView(view: string) {
     setActiveView(view);
     setMenuOpen(false);
@@ -393,7 +465,7 @@ export default function Home() {
           <Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); setMenuOpen((open) => !open); }} aria-label="Open Xedrion menu">Xedrion</Link>
           <span className="brand-ai">AI</span>
         </div>
-        <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>{authBusy ? "Connecting…" : "Sign in"}</button>}</div>
+        <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>{authBusy ? "Connecting…" : "Sign in"}</button>}<button type="button" className="top-icon-button" onClick={newChat} aria-label="New chat" title="New chat">✎</button><div className="top-actions-anchor"><button type="button" className="top-icon-button" aria-label="Current chat options" aria-expanded={topActionsOpen} onClick={() => { setTopActionsOpen((open) => !open); setChatMenuOpenId(null); }}>⋯</button>{topActionsOpen && <div className="chat-action-menu top-action-menu" role="menu"><button role="menuitem" onClick={() => void shareChat()}>↗ <span>Share current chat</span></button><button role="menuitem" onClick={() => activeChatId ? togglePin(activeChatId) : setActionNotice("Start and save a chat before pinning it.")}>⌖ <span>{activeChatId && pinnedChatIds.includes(activeChatId) ? "Unpin current chat" : "Pin current chat"}</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat()}>⌫ <span>Delete current chat</span></button></div>}</div></div>
       </header>
 
       {menuOpen && <button className="menu-backdrop" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
@@ -410,10 +482,14 @@ export default function Home() {
         <button className="menu-item" onClick={() => chooseView("Plug-in")}><span className="menu-icon">⌘</span> Plug-in <span className="menu-chevron">›</span></button>
         <button className="menu-item" onClick={() => chooseView("All")}><span className="menu-icon">☷</span> All <span className="menu-chevron">›</span></button>
         <div className="menu-divider" />
-        <div className="menu-section-label">RECENT CHATS</div>
-        {chats.length ? chats.map((chat) => <button className="history-item" key={chat.id} onClick={() => void openChat(chat)}>{chat.title}</button>) : <p className="empty-history">{accountEmail ? "Your saved chats will appear here." : "Sign in to save and reopen chats."}</p>}
+        <div className="menu-section-label history-heading">CHAT HISTORY</div>
+        <div className="history-scroll" aria-label="Scrollable chat history">
+          {chats.length ? [...chats].sort((a, b) => Number(pinnedChatIds.includes(b.id)) - Number(pinnedChatIds.includes(a.id)) || new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime()).map((chat) => <div className={`history-row ${chat.id === activeChatId ? "active" : ""}`} key={chat.id}><button className="history-item" onClick={() => void openChat(chat)} title={chat.title}>{pinnedChatIds.includes(chat.id) ? "⌖ " : ""}{chat.title}</button><div className="history-actions"><button type="button" className="history-more" aria-label={`Options for ${chat.title}`} aria-expanded={chatMenuOpenId === chat.id} onClick={() => { setChatMenuOpenId((id) => id === chat.id ? null : chat.id); setTopActionsOpen(false); }}>⋯</button>{chatMenuOpenId === chat.id && <div className="chat-action-menu history-action-menu" role="menu"><button role="menuitem" onClick={() => { setChatMenuOpenId(null); void openChat(chat); }}>↗ <span>View chat</span></button><button role="menuitem" onClick={() => togglePin(chat.id)}>⌖ <span>{pinnedChatIds.includes(chat.id) ? "Unpin chat" : "Pin chat"}</span></button><button role="menuitem" onClick={() => void shareChat(chat)}>⇧ <span>Share chat</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat(chat)}>⌫ <span>Delete chat</span></button></div>}</div></div>) : <p className="empty-history">{accountEmail ? "Your saved chats will appear here." : "Sign in to save and reopen chats."}</p>}
+        </div>
         <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "•"}</div><div className="account-summary"><strong>{accountEmail ? "Signed in" : "Guest"}</strong><small>{accountEmail ? "User ID: " + accountId : "Sign in to sync history"}</small>{accountEmail && <div className="account-actions"><button onClick={() => void googleSignIn(true)} disabled={authBusy}>Switch account</button><button onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); setAccountEmail(""); setAccountId(""); setMessages([]); setActiveChatId(null); }}>Sign out</button></div>}</div></div>
       </aside>
+
+      {actionNotice && <div className="action-notice" role="status"><span>{actionNotice}</span><button type="button" aria-label="Dismiss notice" onClick={() => setActionNotice("")}>×</button></div>}
 
       <input ref={cameraInput} className="hidden-file-input" type="file" accept="image/*" capture="environment" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
