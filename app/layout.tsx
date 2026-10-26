@@ -9,6 +9,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
+      <head>
+        <meta name="monetag" content="f0639ce5e56fbbaae5ff9f96dddc8959" />
+      </head>
       <body>{children}</body>
     </html>
   );
