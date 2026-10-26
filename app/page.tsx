@@ -45,17 +45,6 @@ function renderAnswer(content: string) {
   );
 }
 
-function SponsoredPlacement({ compact = false }: { compact?: boolean }) {
-  return (
-    <aside className={compact ? "sponsored-placement sponsored-placement-compact" : "sponsored-placement"} aria-label="Advertisement">
-      <span className="sponsored-label">Advertisement</span>
-      <div className="sponsored-placeholder">
-        <strong>Sponsored content</strong>
-        <span>Approved in-page ad placement</span>
-      </div>
-    </aside>
-  );
-}
 
 export default function Home() {
   const [query, setQuery] = useState("");
@@ -508,7 +497,6 @@ export default function Home() {
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
         {authError && <div className="notice error"><p>{authError}</p></div>}
-        {messages.length === 0 && !query.trim() && !loading && !toolLoading && activeView === "Search" && <div className="new-chat-ad-slot"><SponsoredPlacement compact /></div>}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); submitComposer(); }}>
           <label className="sr-only" htmlFor="query">Message</label>
           <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
