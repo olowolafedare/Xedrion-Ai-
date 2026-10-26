@@ -17,11 +17,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             __html: "(function(s){s.dataset.zone='12130541',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))",
           }}
         />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: "(function(s){s.dataset.zone='12130662',s.src='https://n6wxm.com/vignette.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script'))) ",
-          }}
-        />
+        <script data-zone="12130662" src="https://n6wxm.com/vignette.min.js" async />
       </head>
       <body>
         <MonetagLoader />
