@@ -154,3 +154,26 @@ html,body{background:#fff;color:#171717}
 
 /* Keep the composer unobstructed while ad delivery is reconfigured. */
 .new-chat-ad-slot{display:none!important}
+
+
+/* Controlled Xedrion ad placements: never overlap the composer except for the timed, dismissible video gate. */
+.xedrion-ad-banner{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;width:100%;max-width:720px;margin:0 auto 18px;padding:13px 15px;border:1px solid #e4e4e4;border-radius:12px;background:#fafafa;color:#222}
+.xedrion-ad-banner strong,.contextual-sponsored strong{display:block;font-size:13px;font-weight:650;margin:4px 0}
+.xedrion-ad-banner p,.contextual-sponsored p{margin:4px 0 0;color:#666;font-size:11px;line-height:1.5}
+.xedrion-ad-banner>button{flex:0 0 28px;width:28px;height:28px;border:0;border-radius:8px;background:transparent;color:#555;font-size:22px;line-height:1;cursor:pointer}
+.xedrion-ad-banner>button:hover{background:#eee}
+.ad-label{display:block;color:#777;font-size:9px;font-weight:700;letter-spacing:.09em;text-transform:uppercase}
+.contextual-sponsored{max-width:520px;margin:18px 0 8px;padding:12px 14px;border:1px solid #e5e5e5;border-radius:10px;background:#fafafa;color:#222}
+.ad-gate-backdrop{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(20,20,20,.72);backdrop-filter:blur(4px)}
+.ad-gate{position:relative;width:min(100%,440px);max-height:calc(100dvh - 36px);overflow:auto;padding:25px 22px 20px;border:1px solid #e2e2e2;border-radius:18px;background:#fff;color:#171717;box-shadow:0 24px 90px #0004}
+.ad-gate-close{position:absolute;top:10px;right:11px;width:34px;height:34px;border:0;border-radius:9px;background:transparent;color:#555;font-size:27px;cursor:pointer}
+.ad-gate h2{margin:10px 35px 8px 0;font-size:23px;letter-spacing:-.04em}
+.ad-gate>p{font-size:12px;line-height:1.6;color:#666;margin:0 0 16px}
+.ad-video-placeholder{min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px;border:1px dashed #ccc;border-radius:12px;background:#f7f7f7;text-align:center}
+.ad-video-placeholder>span{width:40px;height:40px;display:grid;place-items:center;border-radius:50%;background:#222;color:#fff;padding-left:3px}
+.ad-video-placeholder strong{font-size:12px}
+.ad-video-placeholder small{font-size:10px;line-height:1.5;color:#777}
+.ad-gate-continue,.ad-gate-skip{width:100%;min-height:42px;margin-top:12px;border-radius:10px;font-size:12px;font-weight:650;cursor:pointer}
+.ad-gate-continue{border:1px solid #171717;background:#171717;color:#fff}
+.ad-gate-skip{border:1px solid #e1e1e1;background:#fff;color:#333}
+@media(max-width:600px){.xedrion-ad-banner{padding:11px 12px;margin-bottom:14px}.ad-gate{padding:24px 17px 16px}.ad-gate h2{font-size:21px}.ad-video-placeholder{min-height:125px}}
