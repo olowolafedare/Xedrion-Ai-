@@ -151,3 +151,6 @@ html,body{background:#fff;color:#171717}
 .sponsored-placeholder strong{font-size:12px;font-weight:600}
 .sponsored-placeholder span{font-size:10px;line-height:1.45;color:#666}
 @media(max-width:600px){.sponsored-placement{padding:10px}.sponsored-placement-compact{width:190px;min-height:100px}}
+
+/* Keep the composer unobstructed while ad delivery is reconfigured. */
+.new-chat-ad-slot{display:none!important}
