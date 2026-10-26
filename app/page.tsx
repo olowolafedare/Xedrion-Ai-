@@ -390,8 +390,7 @@ export default function Home() {
     <main className="app-shell">
       <header className="topbar">
         <div className="brand-area">
-          <button className="brand-mark" onClick={() => setMenuOpen((open) => !open)} aria-label="Open Xedrion menu" aria-expanded={menuOpen}>X</button>
-          <Link className="brand-name" href="/" onClick={newChat}>Xedrion</Link>
+          <Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); setMenuOpen((open) => !open); }} aria-label="Open Xedrion menu">Xedrion</Link>
           <span className="brand-ai">AI</span>
         </div>
         <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>{authBusy ? "Connecting…" : "Sign in"}</button>}</div>
