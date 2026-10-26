@@ -12,7 +12,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <head>
         <meta name="monetag" content="f0639ce5e56fbbaae5ff9f96dddc8959" />
-
+        <script
+          dangerouslySetInnerHTML={{
+            __html: "(function(s){s.dataset.zone='12130541',s.src='https://nap5k.com/tag.min.js'})([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')))",
+          }}
+        />
       </head>
       <body>
         <MonetagLoader />
