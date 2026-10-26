@@ -3,20 +3,11 @@
 import { useEffect } from "react";
 
 /**
- * Load the user's Monetag In-Page Push tag without adding a service worker
- * or restoring the old MultiTag integration.
+ * Clean up the old MultiTag service worker. The current In-Page Push
+ * bootstrap for zone 12130541 is included once in app/layout.tsx.
  */
 export default function MonetagLoader() {
   useEffect(() => {
-    const selector = 'script[data-zone="12130541"][src="https://nap5k.com/tag.min.js"]';
-    if (!document.querySelector(selector)) {
-      const script = document.createElement("script");
-      script.dataset.zone = "12130541";
-      script.src = "https://nap5k.com/tag.min.js";
-      script.async = true;
-      (document.body || document.documentElement).appendChild(script);
-    }
-
     if (!("serviceWorker" in navigator)) return;
 
     navigator.serviceWorker.getRegistrations().then((registrations) => {
