@@ -177,3 +177,7 @@ html,body{background:#fff;color:#171717}
 .ad-gate-continue{border:1px solid #171717;background:#171717;color:#fff}
 .ad-gate-skip{border:1px solid #e1e1e1;background:#fff;color:#333}
 @media(max-width:600px){.xedrion-ad-banner{padding:11px 12px;margin-bottom:14px}.ad-gate{padding:24px 17px 16px}.ad-gate h2{font-size:21px}.ad-video-placeholder{min-height:125px}}
+
+.sponsored-links{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.sponsored-links a{display:inline-flex;align-items:center;border:1px solid #4a4a4a;border-radius:8px;padding:7px 9px;color:#e7e7e7;text-decoration:none;font-size:11px}
+.sponsored-links a:hover{background:#353535;border-color:#707070}
