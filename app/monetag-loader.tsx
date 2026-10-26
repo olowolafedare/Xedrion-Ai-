@@ -3,12 +3,20 @@
 import { useEffect } from "react";
 
 /**
- * The previous Multitag script and service worker could trigger intrusive
- * full-screen ad formats. Keep the chat usable while those formats are
- * replaced with controlled, dismissible placements.
+ * Load the user's Monetag In-Page Push tag without adding a service worker
+ * or restoring the old MultiTag integration.
  */
 export default function MonetagLoader() {
   useEffect(() => {
+    const selector = 'script[data-zone="12130541"][src="https://nap5k.com/tag.min.js"]';
+    if (!document.querySelector(selector)) {
+      const script = document.createElement("script");
+      script.dataset.zone = "12130541";
+      script.src = "https://nap5k.com/tag.min.js";
+      script.async = true;
+      (document.body || document.documentElement).appendChild(script);
+    }
+
     if (!("serviceWorker" in navigator)) return;
 
     navigator.serviceWorker.getRegistrations().then((registrations) => {
