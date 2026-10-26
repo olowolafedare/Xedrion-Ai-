@@ -418,13 +418,8 @@ export default function Home() {
       <input ref={cameraInput} className="hidden-file-input" type="file" accept="image/*" capture="environment" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
-      <section className="main-content">\n        {authError && <div className="notice error"><p>{authError}</p></div>}
-        {!result && !error && !loading && <section className="welcome">
-          <div className="welcome-symbol">X</div>
-          <h1>What can I help you with?</h1>
-          <p>Ask anything. Explore ideas, discover information, and find answers.</p>
-        </section>}
-
+      <section className="main-content">
+        {authError && <div className="notice error"><p>{authError}</p></div>}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); submitComposer(); }}>
           <label className="sr-only" htmlFor="query">Message</label>
           <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
