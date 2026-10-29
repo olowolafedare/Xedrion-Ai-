@@ -14,6 +14,15 @@ type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "jso
 
 const quickGreeting = /^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.?\s]*$/i;
 
+function isFileGenerationIntent(prompt: string) {
+  const text = prompt.trim().toLowerCase();
+  const fileType = /\b(pdf|word|docx|excel|xlsx|spreadsheet|powerpoint|pptx|csv|markdown|txt|json|document|file)\b/i;
+  const requestStart = /^(?:please\s+)?(?:can you|could you|would you|please|create|generate|make|draft|write|produce|export|convert|turn|save|build)\b/i;
+  const directAction = /\b(create|generate|make|draft|write|produce|export|convert|turn|save|build)\b.{0,70}\b(pdf|word|docx|excel|xlsx|spreadsheet|powerpoint|pptx|csv|markdown|txt|json|document|file)\b/i;
+  const reverseAction = /\b(pdf|word|docx|excel|xlsx|spreadsheet|powerpoint|pptx|csv|markdown|txt|json|document|file)\b.{0,50}\b(for me|download|export|generate|create|make|convert|save)\b/i;
+  return fileType.test(text) && (requestStart.test(text) || directAction.test(text) || reverseAction.test(text));
+}
+
 
 function renderInlineText(text: string, keyPrefix: string) {
   return text.split(/(\\*\\*[^*]+\\*\\*)/g).map((part, index) =>
@@ -342,6 +351,9 @@ export default function Home() {
     if (imageIntent) {
       setToolMode("image");
       void runMediaTool("image", prompt);
+    } else if (isFileGenerationIntent(prompt)) {
+      setToolMode("file");
+      void runMediaTool("file", prompt);
     } else if (toolMode === "search" || toolMode === "image") {
       void search(undefined, prompt);
     } else {
@@ -354,7 +366,7 @@ export default function Home() {
     const mode = modeOverride ?? toolMode;
     const prompt = (promptOverride ?? query).trim();
     if (!prompt || toolLoading) return;
-    if (mode === "image" || mode === "video") {
+    if (mode === "image" || mode === "video" || mode === "file") {
       setMessages((items) => [...items, { role: "user", content: prompt }]);
       setQuery("");
     }
