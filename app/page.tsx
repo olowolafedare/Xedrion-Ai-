@@ -145,7 +145,7 @@ export default function Home() {
     setActiveChatId(chat.id); setQuery(""); setResult(null); setError(""); setMessages([]); setMenuOpen(false);
     const { data, error } = await getSupabaseBrowserClient().from("xedrion_chat_messages").select("role,content,sources,image_url").eq("chat_id", chat.id).order("created_at", { ascending: true });
     if (error) { setError("Could not load this conversation. Please try again."); return; }
-    setMessages((data || []).map((m: { role: "user" | "assistant"; content: string; sources?: Source[]; image_url?: string | null }) => ({ role: m.role, content: m.content, sources: [], imageUrl: m.image_url || undefined })));
+    setMessages((data || []).map((m: { role: "user" | "assistant"; content: string; sources?: Source[]; image_url?: string | null }) => ({ role: m.role, content: m.content, sources: Array.isArray(m.sources) ? m.sources : [], imageUrl: m.image_url || undefined })));
     setActiveView("Search");
   }
 
