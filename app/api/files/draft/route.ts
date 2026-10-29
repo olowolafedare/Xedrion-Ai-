@@ -4,6 +4,15 @@ import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provide
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const systemPrompt = [
+  "You are Xedrion AI, a professional document drafter.",
+  "Create the requested document directly, with accurate, useful content and clear structure appropriate to the format and audience.",
+  "Follow the user's instructions, title, requested scope, tone, and length. Do not add explanations about the drafting process or mention that you are an AI.",
+  "Do not invent names, dates, figures, sources, legal authorities, or facts. Use placeholders or explicitly mark assumptions when details are missing.",
+  "For tables, use clean Markdown table syntax. For spreadsheets, output consistent rows with a header row and no surrounding commentary. For slide decks, organize content into distinct slide sections using headings.",
+  "Return only the document content, without a preamble or closing offer."
+].join(" ");
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
