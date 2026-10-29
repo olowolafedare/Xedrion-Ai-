@@ -250,7 +250,7 @@ export async function POST(request: NextRequest) {
     const input = body as Record<string, unknown>;
     const query = typeof input.query === "string" ? input.query.trim() : "";
     const conversation: ConversationTurn[] = Array.isArray(input.conversation)
-      ? input.conversation.filter(isConversationTurn).slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }))
+      ? input.conversation.filter(isConversationTurn).slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 2500) }))
       : [];
     if (!query) return NextResponse.json({ error: "Enter a question to search." }, { status: 400 });
     if (query.length > 18000) return NextResponse.json({ error: "Your request is too long. Please keep it under 18,000 characters." }, { status: 400 });
