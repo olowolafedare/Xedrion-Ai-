@@ -264,7 +264,7 @@ export async function POST(request: NextRequest) {
     const cached = canUseSupabase && !conversation.length && !freshness ? await getCachedAnswer(cacheQuery) : null;
     if (cached) {
       await incrementCacheHit(cacheQuery);
-      return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: [], cached: true });
+      return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: cached.sources || [], cached: true });
     }
 
     // Prefer the supported free web-search API. DuckDuckGo is a limited no-key fallback,
