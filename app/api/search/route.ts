@@ -404,7 +404,7 @@ export async function POST(request: NextRequest) {
           body: JSON.stringify({
             model: modelConfig.model,
             temperature: 0.2,
-            max_tokens: 1800,
+            max_tokens: 6000,
             messages,
           }),
           signal: AbortSignal.timeout(25000),
@@ -458,9 +458,11 @@ export async function POST(request: NextRequest) {
     }
 
     const finalAnswer = cleanAnswerText(answer);
-    const responseSources: Source[] = [];
+    const responseSources: Source[] = latestResultQuestion
+      ? selectSingleLatestSource(sources)
+      : mergeSources(sources).slice(0, 3);
     if (canUseSupabase && !freshness) await saveCachedAnswer(cacheQuery, finalAnswer, responseSources, 12);
-    return NextResponse.json({ answer: finalAnswer, sources: [], cached: false, searchProvider, modelProvider: activeProvider });
+    return NextResponse.json({ answer: finalAnswer, sources: responseSources, cached: false, searchProvider, modelProvider: activeProvider });
   } catch (error) {
     console.error("Xedrion search API error:", error);
     return NextResponse.json({ error: "The search request timed out or failed. Please try again." }, { status: 500 });
