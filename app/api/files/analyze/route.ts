@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,29 +37,54 @@ export async function POST(request: NextRequest) {
     }));
     const dataText = JSON.stringify(normalized);
     if (dataText.length > 180000) return NextResponse.json({ error: "This spreadsheet is too large for one analysis request. Please upload a smaller sheet or export the relevant rows to CSV." }, { status: 413 });
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) return NextResponse.json({ error: "Spreadsheet analysis is not configured because the AI provider key is missing." }, { status: 503 });
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
-        temperature: 0.1,
-        max_completion_tokens: 4500,
-        messages: [
-          { role: "system", content: "You are Xedrion AI's spreadsheet analyst. Analyse only the supplied data; never web-search or claim you did. Be concise and well-formatted. Any summary must be 50 words or fewer unless the user explicitly requests a full report or detailed explanation. For data cleaning, return the cleaned data in the same basic format, record count, and order as the input by default. Do not add commentary rows, duplicate fields, or expand four transaction lines into dozens of lines. Normalize spacing, date/number formats, and labels only when safe. Preserve every transaction, amount, date, reference, and meaningful field; never invent, silently remove, merge, or change financial values. If a value is ambiguous, preserve it and flag it separately. When the user asks for analysis, calculate only supported totals, differences, percentages, comparisons, anomalies, missing values, duplicates, and consistency checks. Show concise results and necessary assumptions, not a long narrative. Clearly disclose when the supplied data is truncated. Do not include source links or citations." },
-          { role: "user", content: "Uploaded file: " + fileName + "\nInstructions: " + prompt + "\n\nSpreadsheet data in JSON (headers and rows):\n" + dataText }
-        ]
-      }),
-      signal: AbortSignal.timeout(55000)
-    });
-    if (!response.ok) {
-      const detail = (await response.text().catch(() => "")).slice(0, 500);
-      console.error("Spreadsheet analysis provider error:", response.status, detail);
-      if (response.status === 429) return NextResponse.json({ error: "The AI provider is temporarily rate-limited. Please wait briefly and retry the spreadsheet analysis." }, { status: 429 });
-      return NextResponse.json({ error: "The spreadsheet was read, but the AI could not finish analysing it. Please try again." }, { status: 502 });
+    const configs = getXedrionModelConfigs();
+    if (!configs.length) {
+      return NextResponse.json({ error: "Spreadsheet analysis is not configured. Configure Groq or an approved backup provider." }, { status: 503 });
     }
-    const payload = await response.json();
+
+    let payload: any = null;
+    const failures: Array<{ provider: string; status?: number }> = [];
+    for (const config of configs) {
+      try {
+        const response = await fetch(config.endpoint, {
+          method: "POST",
+          headers: modelRequestHeaders(config.apiKey),
+          body: JSON.stringify({
+            model: config.model,
+            temperature: 0.1,
+            max_tokens: 4500,
+            messages: [
+              { role: "system", content: "You are Xedrion AI's spreadsheet analyst. Analyse only the supplied data; never web-search or claim you did. Be concise and well-formatted. Any summary must be 50 words or fewer unless the user explicitly requests a full report or detailed explanation. For data cleaning, return the cleaned data in the same basic format, record count, and order as the input by default. Do not add commentary rows, duplicate fields, or expand four transaction lines into dozens of lines. Normalize spacing, date/number formats, and labels only when safe. Preserve every transaction, amount, date, reference, and meaningful field; never invent, silently remove, merge, or change financial values. If a value is ambiguous, preserve it and flag it separately. When the user asks for analysis, calculate only supported totals, differences, percentages, comparisons, anomalies, missing values, duplicates, and consistency checks. Show concise results and necessary assumptions, not a long narrative. Clearly disclose when the supplied data is truncated. Do not include source links or citations." },
+              { role: "user", content: "Uploaded file: " + fileName + "\\nInstructions: " + prompt + "\\n\\nSpreadsheet data in JSON (headers and rows):\\n" + dataText }
+            ]
+          }),
+          signal: AbortSignal.timeout(18000)
+        });
+        if (!response.ok) {
+          failures.push({ provider: config.provider, status: response.status });
+          console.error("Xedrion spreadsheet provider failed:", JSON.stringify({ provider: config.provider, status: response.status }));
+          continue;
+        }
+        const candidate = await response.json();
+        if (typeof candidate?.choices?.[0]?.message?.content === "string" && candidate.choices[0].message.content.trim()) {
+          payload = candidate;
+          break;
+        }
+        failures.push({ provider: config.provider });
+      } catch (error) {
+        failures.push({ provider: config.provider });
+        console.error("Xedrion spreadsheet provider request failed:", config.provider, error instanceof Error ? error.message : "unknown error");
+      }
+    }
+    if (!payload) {
+      const limited = failures.some((failure) => failure.status === 429);
+      return NextResponse.json({
+        error: limited
+          ? "AI providers are temporarily rate-limited. Please wait briefly and retry the spreadsheet analysis."
+          : "The spreadsheet was read, but no configured AI provider could finish analysing it.",
+      }, { status: limited ? 429 : 502 });
+    }
+
     const analysis = payload?.choices?.[0]?.message?.content;
     if (typeof analysis !== "string" || !analysis.trim()) return NextResponse.json({ error: "The AI returned an empty analysis. Please try again." }, { status: 502 });
     return NextResponse.json({ fileName, analysis: analysis.trim(), sheetsRead: normalized.length, rowsRead: normalized.reduce((sum, sheet) => sum + sheet.rows.length, 0) });
