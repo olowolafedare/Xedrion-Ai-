@@ -181,3 +181,8 @@ html,body{background:#fff;color:#171717}
 .sponsored-links{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
 .sponsored-links a{display:inline-flex;align-items:center;border:1px solid #4a4a4a;border-radius:8px;padding:7px 9px;color:#e7e7e7;text-decoration:none;font-size:11px}
 .sponsored-links a:hover{background:#353535;border-color:#707070}
+
+.answer-sources{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin-top:14px;padding-top:10px;border-top:1px solid #e9e9e9;font-size:12px}
+.answer-sources strong{font-size:11px;color:#6b7280;font-weight:650}
+.answer-sources a{color:#3158a5;text-decoration:none;overflow-wrap:anywhere}
+.answer-sources a:hover{text-decoration:underline}
