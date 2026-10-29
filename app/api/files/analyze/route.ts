@@ -42,7 +42,8 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Spreadsheet analysis is not configured. Configure Groq or an approved backup provider." }, { status: 503 });
     }
 
-    let payload: any = null;
+    type CompletionPayload = { choices?: Array<{ message?: { content?: string } }> };
+    let payload: CompletionPayload | null = null;
     const failures: Array<{ provider: string; status?: number }> = [];
     for (const config of configs) {
       try {
