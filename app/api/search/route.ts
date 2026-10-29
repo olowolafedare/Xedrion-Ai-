@@ -250,7 +250,7 @@ export async function POST(request: NextRequest) {
     const input = body as Record<string, unknown>;
     const query = typeof input.query === "string" ? input.query.trim() : "";
     const conversation: ConversationTurn[] = Array.isArray(input.conversation)
-      ? input.conversation.filter(isConversationTurn).slice(-4).map((m) => ({ role: m.role, content: m.content.slice(0, 1500) }))
+      ? input.conversation.filter(isConversationTurn).slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 2500) }))
       : [];
     if (!query) return NextResponse.json({ error: "Enter a question to search." }, { status: 400 });
     if (query.length > 18000) return NextResponse.json({ error: "Your request is too long. Please keep it under 18,000 characters." }, { status: 400 });
@@ -258,13 +258,13 @@ export async function POST(request: NextRequest) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const freshness = getSearchFreshness(query) || (isSportsQuery(query) ? "oneWeek" : null);
-    const cacheQuery = "xedrion-free-web-search-v4: " + query;
+    const cacheQuery = "xedrion-free-web-search-v5: " + query;
     const canUseSupabase = Boolean(supabaseUrl && serviceKey);
     // Never answer time-sensitive questions from a saved response: retrieve fresh sources every time.
     const cached = canUseSupabase && !conversation.length && !freshness ? await getCachedAnswer(cacheQuery) : null;
     if (cached) {
       await incrementCacheHit(cacheQuery);
-      return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: [], cached: true });
+      return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: cached.sources || [], cached: true });
     }
 
     // Prefer the supported free web-search API. DuckDuckGo is a limited no-key fallback,
@@ -404,7 +404,7 @@ export async function POST(request: NextRequest) {
           body: JSON.stringify({
             model: modelConfig.model,
             temperature: 0.2,
-            max_tokens: 1800,
+            max_tokens: 6000,
             messages,
           }),
           signal: AbortSignal.timeout(25000),
@@ -458,9 +458,11 @@ export async function POST(request: NextRequest) {
     }
 
     const finalAnswer = cleanAnswerText(answer);
-    const responseSources: Source[] = [];
+    const responseSources: Source[] = latestResultQuestion
+      ? selectSingleLatestSource(sources)
+      : mergeSources(sources).slice(0, 3);
     if (canUseSupabase && !freshness) await saveCachedAnswer(cacheQuery, finalAnswer, responseSources, 12);
-    return NextResponse.json({ answer: finalAnswer, sources: [], cached: false, searchProvider, modelProvider: activeProvider });
+    return NextResponse.json({ answer: finalAnswer, sources: responseSources, cached: false, searchProvider, modelProvider: activeProvider });
   } catch (error) {
     console.error("Xedrion search API error:", error);
     return NextResponse.json({ error: "The search request timed out or failed. Please try again." }, { status: 500 });

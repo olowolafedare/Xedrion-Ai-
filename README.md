@@ -44,3 +44,28 @@ This change makes the application compatible with self-hosted inference; it does
     npm install
     npm run lint
     npm run build
+
+
+## Xedrion AI quality and automation readiness
+
+The current application already includes web search, multi-provider inference routing, feedback collection/evaluation, Vercel hosting, and PDF/Office file generation. The feature branch improves conversation context, routes document drafting and spreadsheet analysis through the configured provider fallback list, and keeps generated-file download links visible in the chat for the current browser session.
+
+### Read-only automation diagnostics
+
+A protected endpoint is available at `/api/automation/status`. It requires an `Authorization: Bearer <AUTOMATION_ADMIN_SECRET>` header and returns capability readiness without returning secret values or starting jobs.
+
+Configure `AUTOMATION_ADMIN_SECRET` to use this endpoint. Optional integration credentials recognized by the diagnostic are:
+
+- `GITHUB_AUTOMATION_TOKEN`: dedicated, least-privilege GitHub automation credential.
+- `VERCEL_AUTOMATION_TOKEN`: dedicated Vercel automation credential.
+- `CRON_SECRET`: authorization for scheduled evaluation/crawl jobs.
+- Existing provider and Supabase environment variables for AI and knowledge evaluation.
+
+The endpoint is diagnostic only. It does not claim that autonomous code changes, model retraining, resource provisioning, or production deployment are enabled. The existing feedback evaluator produces recommendations and does not silently change production prompts or model weights. Vercel hosting/scaling remains subject to the configured Vercel plan and platform capabilities.
+
+### Safe rollout
+
+1. Review the feature branch and its pull-request checks.
+2. Verify the PDF download link, document drafting, spreadsheet analysis, conversation context, and provider failover in a preview deployment.
+3. Configure the required secrets in the appropriate hosting environment; never commit secrets to the repository.
+4. Enable production automation only after isolated execution, permissions, budget limits, health checks, and rollback behavior are verified.

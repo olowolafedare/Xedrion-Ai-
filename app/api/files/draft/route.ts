@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const systemPrompt = [
+  "You are Xedrion AI, a professional document drafter.",
+  "Create the requested document directly, with accurate, useful content and clear structure appropriate to the format and audience.",
+  "Follow the user's instructions, title, requested scope, tone, and length. Do not add explanations about the drafting process or mention that you are an AI.",
+  "Do not invent names, dates, figures, sources, legal authorities, or facts. Use placeholders or explicitly mark assumptions when details are missing.",
+  "For tables, use clean Markdown table syntax. For spreadsheets, output consistent rows with a header row and no surrounding commentary. For slide decks, organize content into distinct slide sections using headings.",
+  "Return only the document content, without a preamble or closing offer."
+].join(" ");
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,45 +22,55 @@ export async function POST(request: NextRequest) {
     if (!prompt) return NextResponse.json({ error: "Describe the document you want Xedrion to create." }, { status: 400 });
     if (prompt.length > 18000) return NextResponse.json({ error: "The document request is too long. Please shorten it." }, { status: 413 });
 
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey) return NextResponse.json({ error: "Document drafting is not configured because the AI provider key is missing." }, { status: 503 });
-
-    const systemPrompt = [
-      "You are Xedrion AI's professional document-writing and data-analysis engine.",
-      "Create the actual document content requested by the user, not instructions about how to create it.",
-      "For CVs and resumes, produce a complete, polished, ATS-friendly document with clear headings, concise bullets, skills, experience, education, and contact details only when provided.",
-      "Never invent names, degrees, employers, dates, metrics, certifications, or achievements. Use a clearly marked placeholder such as [Add dates] when necessary, and state briefly what information is missing.",
-      "For cover letters, proposals, reports, and business plans, write the complete requested artifact with useful structure and practical details.",
-      "For data analysis, calculate only from supplied data; distinguish computed facts from assumptions and never fabricate data. Include methodology and key findings when relevant.",
-      "For CSV or Excel output, return clean tabular content with a single header row and consistent columns. Do not wrap the table in a Markdown code fence.",
-      "Use plain text and Markdown-style headings/bullets where useful. Do not include web source links, citations, or a preamble explaining what you are doing.",
-      "If the user asks for a CV but provides no personal details, create a fill-in CV template and clearly mark missing fields rather than inventing a biography.",
-      "Make the document detailed enough to be useful but avoid repetitive filler."
-    ].join("\n");
-
-    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-      method: "POST",
-      headers: { Authorization: "Bearer " + apiKey, "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
-        temperature: 0.25,
-        max_completion_tokens: 5000,
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: "Document title: " + title + "\nRequested file format: " + format + "\nUser request and details:\n" + prompt }
-        ]
-      }),
-      signal: AbortSignal.timeout(55000)
-    });
-    if (!response.ok) {
-      const detail = await response.text().catch(() => "");
-      console.error("Groq document draft failed:", response.status, detail.slice(0, 600));
-      if (response.status === 429) {
-        return NextResponse.json({ error: "The AI provider is temporarily rate-limited. Please wait briefly and try generating the file again." }, { status: 429 });
-      }
-      return NextResponse.json({ error: "The AI could not draft this document right now. Please try again." }, { status: 502 });
+    const configs = getXedrionModelConfigs();
+    if (!configs.length) {
+      return NextResponse.json({ error: "Document drafting is not configured. Configure Groq or an approved backup provider." }, { status: 503 });
     }
-    const payload = await response.json();
+
+    type CompletionPayload = { choices?: Array<{ message?: { content?: string } }> };
+    let payload: CompletionPayload | null = null;
+    const failures: Array<{ provider: string; status?: number }> = [];
+    for (const config of configs) {
+      try {
+        const response = await fetch(config.endpoint, {
+          method: "POST",
+          headers: modelRequestHeaders(config.apiKey),
+          body: JSON.stringify({
+            model: config.model,
+            temperature: 0.25,
+            max_tokens: 5000,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: "Document title: " + title + "\\nRequested file format: " + format + "\\nUser request and details:\\n" + prompt }
+            ]
+          }),
+          signal: AbortSignal.timeout(18000)
+        });
+        if (!response.ok) {
+          failures.push({ provider: config.provider, status: response.status });
+          console.error("Xedrion document provider failed:", JSON.stringify({ provider: config.provider, status: response.status }));
+          continue;
+        }
+        const candidate = await response.json();
+        if (typeof candidate?.choices?.[0]?.message?.content === "string" && candidate.choices[0].message.content.trim()) {
+          payload = candidate;
+          break;
+        }
+        failures.push({ provider: config.provider });
+      } catch (error) {
+        failures.push({ provider: config.provider });
+        console.error("Xedrion document provider request failed:", config.provider, error instanceof Error ? error.message : "unknown error");
+      }
+    }
+    if (!payload) {
+      const limited = failures.some((failure) => failure.status === 429);
+      return NextResponse.json({
+        error: limited
+          ? "AI providers are temporarily rate-limited. Please try generating the document again shortly."
+          : "No configured AI provider could draft this document. Please try again shortly.",
+      }, { status: limited ? 429 : 502 });
+    }
+
     const result = payload?.choices?.[0]?.message?.content;
     const draft = typeof result === "string" ? result.trim() : "";
     if (!draft) return NextResponse.json({ error: "The AI returned an empty document. Please try again." }, { status: 502 });
