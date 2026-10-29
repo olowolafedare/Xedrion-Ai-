@@ -18,7 +18,7 @@ jobs:
   validate:
     name: Lint and production build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -26,8 +26,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Lint
         run: npm run lint
       - name: Build
@@ -40,23 +41,44 @@ jobs:
     needs: validate
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Check out validated commit
         uses: actions/checkout@v4
+      - name: Require deployment credentials
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Production deployment was not attempted because the VERCEL_TOKEN GitHub Actions secret is missing."
+            exit 1
+          fi
       - name: Configure Vercel deployment
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: team_uFKKtU1PX1tutHEtZQzCgmjY
           VERCEL_PROJECT_ID: prj_9E84642HGYXReY3XfP0i2Ml4g8uh
         run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "::notice::Automatic deployment is waiting for the VERCEL_TOKEN GitHub Actions secret."
-            exit 0
-          fi
           npm install --global vercel@65.1.0
           mkdir -p .vercel
           printf '{"orgId":"%s","projectId":"%s"}' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
           vercel pull --yes --environment=production
           vercel build --prod
           vercel deploy --prebuilt --prod --yes
+      - name: Verify production health endpoint
+        env:
+          HEALTH_URL: https://xedrion-ai.vercel.app/api/health
+        run: |
+          for attempt in $(seq 1 12); do
+            status=$(curl --silent --output /tmp/xedrion-health.json --write-out '%{http_code}' "$HEALTH_URL" || true)
+            if [ "$status" = "200" ]; then
+              cat /tmp/xedrion-health.json
+              echo "Production health check passed."
+              exit 0
+            fi
+            echo "Health check attempt $attempt/12 returned HTTP ${status:-no-response}."
+            sleep 10
+          done
+          cat /tmp/xedrion-health.json || true
+          echo "::error::Production health check failed after deployment. Inspect Vercel runtime logs before retrying or rolling back."
+          exit 1
