@@ -258,7 +258,7 @@ export async function POST(request: NextRequest) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const freshness = getSearchFreshness(query) || (isSportsQuery(query) ? "oneWeek" : null);
-    const cacheQuery = "xedrion-free-web-search-v4: " + query;
+    const cacheQuery = "xedrion-free-web-search-v5: " + query;
     const canUseSupabase = Boolean(supabaseUrl && serviceKey);
     // Never answer time-sensitive questions from a saved response: retrieve fresh sources every time.
     const cached = canUseSupabase && !conversation.length && !freshness ? await getCachedAnswer(cacheQuery) : null;
