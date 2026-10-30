@@ -343,7 +343,7 @@ export async function POST(request: NextRequest) {
     const freshness = needsWebSearch
       ? (getSearchFreshness(query) || (isSportsQuery(query) && !latestResultQuestion && !explicitHistoricalQuestion ? "oneWeek" : null))
       : null;
-    const cacheQuery = "xedrion-universal-task-v7: " + query;
+    const cacheQuery = "xedrion-answer-only-v8: " + query;
     const canUseSupabase = Boolean(supabaseUrl && serviceKey);
     // Never answer time-sensitive questions from a saved response: retrieve fresh sources every time.
     const cached = canUseSupabase && !conversation.length && !needsWebSearch ? await getCachedAnswer(cacheQuery) : null;
