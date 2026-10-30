@@ -120,9 +120,10 @@ function rankSourcesForQuery(sources: Source[], query: string, latestResultQuest
       let hostname = "";
       try { hostname = new URL(source.url).hostname.toLowerCase().replace(/^www\./, ""); } catch {}
       if (officialSportsDomains.some((domain) => hostname === domain || hostname.endsWith("." + domain))) score += 8;
-      if (/match report|full-time|full time|result|recap|final score|match centre/i.test(source.title + " " + (source.snippet || ""))) score += 4;
+      const resultEvidence = /match report|full[- ]time|final score|match centre|match center|\\bresult\\b|\\brecap\\b|\\b[0-9]{1,2}\\s*[-–:]\\s*[0-9]{1,2}\\b/i.test(source.title + " " + (source.snippet || ""));
+      if (resultEvidence) score += 9;
+      else score -= 10;
       if (/preview|prediction|odds|upcoming fixture|next match|tickets|fixture list/i.test(source.title + " " + (source.snippet || ""))) score -= 12;
-      if (/full[- ]time|final score|match report|result|recap|match centre|match center/i.test(source.title + " " + (source.snippet || ""))) score += 5;
     }
     if (isElectionQuery(query)) {
       let hostname = "";
@@ -136,10 +137,11 @@ function rankSourcesForQuery(sources: Source[], query: string, latestResultQuest
     const recencyBonus = published ? Math.max(-14, 14 - Math.min(28, ageDays as number) * 0.8) : 0;
     return { source, score: score + recencyBonus, published, index };
   }).sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
     if (latestResultQuestion && a.published && b.published && a.published !== b.published) return b.published - a.published;
     if (latestResultQuestion && a.published && !b.published) return -1;
     if (latestResultQuestion && !a.published && b.published) return 1;
-    return b.score - a.score || a.index - b.index;
+    return a.index - b.index;
   }).map(({ source }) => source);
 }
 
