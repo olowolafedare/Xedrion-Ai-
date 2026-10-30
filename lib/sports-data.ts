@@ -71,7 +71,7 @@ async function safeJson(url: string, headers?: HeadersInit): Promise<unknown> {
 }
 
 export async function fetchStructuredSportsData(query: string, teamName?: string | null): Promise<SportsDataSource[]> {
-  const sport = detectSportsCategory(query);
+  const sport = detectSportsCategory(query) ?? (teamName ? "football" : null);
   if (!sport) return [];
   const latestOrLive = /\b(live|score|scores|result|results|last match|latest match|fixture|fixtures|standings|table|today|yesterday|current|latest|recent)\b/i.test(query);
   if (!latestOrLive) return [];
