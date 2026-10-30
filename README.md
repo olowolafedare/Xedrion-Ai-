@@ -69,3 +69,17 @@ Use a preview deployment and verify:
 7. Chat history, authentication, feedback and file downloads.
 
 Production releases must pass lint and build checks. Keep changes isolated to this repository; Pay & Play and other Xedruo projects are out of scope.
+
+
+## Universal task intelligence and data analyst capabilities
+
+All user-facing AI routes share the task contract in `lib/task-intelligence.ts`. The latest user prompt is the controlling objective; conversation history only resolves references and preserves active constraints. Specialist modes are conditional, so KPI and analytics instructions are activated when relevant rather than forced into unrelated answers.
+
+- Core search and answer generation classifies each prompt, applies the shared quality/truthfulness contract, and ranks KPI/data-analysis research candidates for task relevance.
+- The company-assistant API delegates to the same core search route and therefore inherits the same task handling.
+- Spreadsheet analysis activates the data analyst contract and preserves source values, rows, identifiers and ordering; it must disclose truncation and flag ambiguous values.
+- Document drafting uses the same task contract while respecting the requested document format, tone, scope and length.
+- Professional capabilities include Excel, Power BI/DAX, SQL, Python/pandas, statistics, financial analysis, data cleaning, forecasting, visualisation and business intelligence. These are capabilities, not credentials or certifications held by the AI.
+- KPI answers should define relevant measures, show formulas, calculate from supplied data where possible, state units/periods, compare targets only when provided, explain variance and identify missing inputs. Never invent targets or benchmark values.
+
+Release checks should cover ordinary knowledge, coding, writing, calculations, uploaded spreadsheet analysis, KPI calculations, financial analysis, current research, election information, sports results, provider fallback and source citations. Do not claim 100% accuracy; verify real production behaviour with representative prompts and real uploaded files.

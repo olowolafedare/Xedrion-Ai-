@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provider";
+import { buildTaskProfileSummary, buildUniversalTaskInstructions, classifyXedrionTask } from "@/lib/task-intelligence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,9 @@ export async function POST(request: NextRequest) {
     const sheets = Array.isArray(body.sheets) ? body.sheets as SheetInput[] : [];
     if (!sheets.length) return NextResponse.json({ error: "Upload an Excel or CSV file with at least one worksheet." }, { status: 400 });
     if (!prompt) return NextResponse.json({ error: "Tell Xedrion what to analyse in the spreadsheet." }, { status: 400 });
+    const taskProfile = classifyXedrionTask("spreadsheet data analysis: " + prompt);
+    const taskInstructions = buildUniversalTaskInstructions(taskProfile);
+    const taskSummary = buildTaskProfileSummary(taskProfile);
     const normalized = sheets.slice(0, 5).map((sheet) => ({
       name: String(sheet.name || "Sheet").slice(0, 100),
       headers: Array.isArray(sheet.headers) ? sheet.headers.slice(0, 40).map((v) => String(v ?? "")) : [],
@@ -55,7 +59,7 @@ export async function POST(request: NextRequest) {
             temperature: 0.1,
             max_tokens: 4500,
             messages: [
-              { role: "system", content: "You are Xedrion AI's spreadsheet analyst. Analyse only the supplied data; never web-search or claim you did. Be concise and well-formatted. Any summary must be 50 words or fewer unless the user explicitly requests a full report or detailed explanation. For data cleaning, return the cleaned data in the same basic format, record count, and order as the input by default. Do not add commentary rows, duplicate fields, or expand four transaction lines into dozens of lines. Normalize spacing, date/number formats, and labels only when safe. Preserve every transaction, amount, date, reference, and meaningful field; never invent, silently remove, merge, or change financial values. If a value is ambiguous, preserve it and flag it separately. When the user asks for analysis, calculate only supported totals, differences, percentages, comparisons, anomalies, missing values, duplicates, and consistency checks. Show concise results and necessary assumptions, not a long narrative. Clearly disclose when the supplied data is truncated. Do not include source links or citations." },
+              { role: "system", content: taskInstructions + "\n\n" + taskSummary + "\n\nYou are Xedrion AI's spreadsheet analyst. Analyse only the supplied data; never web-search or claim you did. Be concise and well-formatted. Any summary must be 50 words or fewer unless the user explicitly requests a full report or detailed explanation. For data cleaning, return the cleaned data in the same basic format, record count, and order as the input by default. Do not add commentary rows, duplicate fields, or expand four transaction lines into dozens of lines. Normalize spacing, date/number formats, and labels only when safe. Preserve every transaction, amount, date, reference, and meaningful field; never invent, silently remove, merge, or change financial values. If a value is ambiguous, preserve it and flag it separately. When the user asks for analysis, calculate only supported totals, differences, percentages, comparisons, anomalies, missing values, duplicates, and consistency checks. Show concise results and necessary assumptions, not a long narrative. Clearly disclose when the supplied data is truncated. Do not include source links or citations." },
               { role: "user", content: "Uploaded file: " + fileName + "\\nInstructions: " + prompt + "\\n\\nSpreadsheet data in JSON (headers and rows):\\n" + dataText }
             ]
           }),

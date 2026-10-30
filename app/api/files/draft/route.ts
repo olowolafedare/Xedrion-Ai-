@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provider";
+import { buildTaskProfileSummary, buildUniversalTaskInstructions, classifyXedrionTask } from "@/lib/task-intelligence";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,6 +23,9 @@ export async function POST(request: NextRequest) {
     if (!prompt) return NextResponse.json({ error: "Describe the document you want Xedrion to create." }, { status: 400 });
     if (prompt.length > 18000) return NextResponse.json({ error: "The document request is too long. Please shorten it." }, { status: 413 });
 
+    const taskProfile = classifyXedrionTask(prompt);
+    const taskInstructions = buildUniversalTaskInstructions(taskProfile);
+    const taskSummary = buildTaskProfileSummary(taskProfile);
     const configs = getXedrionModelConfigs();
     if (!configs.length) {
       return NextResponse.json({ error: "Document drafting is not configured. Configure Groq or an approved backup provider." }, { status: 503 });
@@ -40,7 +44,7 @@ export async function POST(request: NextRequest) {
             temperature: 0.25,
             max_tokens: 5000,
             messages: [
-              { role: "system", content: systemPrompt },
+              { role: "system", content: taskInstructions + "\n\n" + taskSummary + "\n\n" + systemPrompt },
               { role: "user", content: "Document title: " + title + "\\nRequested file format: " + format + "\\nUser request and details:\\n" + prompt }
             ]
           }),
