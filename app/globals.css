@@ -297,3 +297,52 @@ html, body, button, input, textarea, select {
 .answer-sources a:hover span { text-decoration: underline; }
 .answer-sources a span { font-size: 12px; font-weight: 600; line-height: 1.5; }
 .answer-sources a small { display: block; max-width: 100%; color: #777; font-size: 11px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
+
+
+/* Readable answer typography and source links on desktop and mobile. */
+.answer-text {
+  font-size: 16px;
+  line-height: 1.72;
+  max-width: 76ch;
+}
+.answer-heading {
+  font-size: 17px;
+  line-height: 1.42;
+}
+.answer-sources {
+  gap: 9px;
+  font-size: 13px;
+}
+.answer-sources strong {
+  font-size: 12px;
+}
+.answer-sources a {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.answer-sources a span {
+  font-weight: 600;
+}
+.answer-sources a small {
+  font-size: 12px;
+  line-height: 1.5;
+}
+.answer-citation {
+  font-size: .82em;
+}
+@media (max-width: 600px) {
+  .answer-text {
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .answer-heading {
+    font-size: 16px;
+  }
+  .answer-sources,
+  .answer-sources a {
+    font-size: 13px;
+  }
+  .answer-sources a small {
+    font-size: 12px;
+  }
+}
