@@ -9,6 +9,8 @@ type Source = { title: string; url: string; snippet?: string; datePublished?: st
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
 type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Source[]; imageUrl?: string; downloadUrl?: string; downloadName?: string; responseMode?: ResponseMode; feedbackStatus?: "helpful" | "needs_work" | "saving" };
 type ChatItem = { id: string; title: string; updated_at?: string };
+type PluginTool = { name: string; description?: string; inputSchema?: Record<string, unknown> };
+type PluginConnection = { id: string; name: string; server_url: string; description: string; status: "pending" | "connected" | "error" | "disabled"; tools: PluginTool[]; server_info?: Record<string, unknown>; last_error?: string | null };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
 type ResponseMode = "normal" | "essay" | "article" | "report" | "business_proposal" | "professional_letter" | "code";
@@ -96,6 +98,17 @@ export default function Home() {
   const photoInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [activeView, setActiveView] = useState("Search");
+  const [plugins, setPlugins] = useState<PluginConnection[]>([]);
+  const [pluginUrl, setPluginUrl] = useState("");
+  const [pluginName, setPluginName] = useState("");
+  const [pluginBusy, setPluginBusy] = useState(false);
+  const [pluginError, setPluginError] = useState("");
+  const [pluginNotice, setPluginNotice] = useState("");
+  const [selectedPluginId, setSelectedPluginId] = useState("");
+  const [selectedPluginTool, setSelectedPluginTool] = useState("");
+  const [pluginArguments, setPluginArguments] = useState("{}");
+  const [pluginToolResult, setPluginToolResult] = useState("");
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
@@ -541,9 +554,74 @@ export default function Home() {
     setActionNotice("Chat deleted.");
   }
 
+
+  async function pluginRequest(path: string, method = "GET", body?: unknown) {
+    const { data } = await getSupabaseBrowserClient().auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new Error("Sign in to connect and manage plugins.");
+    const response = await fetch(path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: body === undefined ? undefined : JSON.stringify(body) });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(payload.error || "Plugin request failed.");
+    return payload;
+  }
+  async function loadPlugins() {
+    setPluginBusy(true); setPluginError("");
+    try {
+      const payload = await pluginRequest("/api/plugins");
+      const items = Array.isArray(payload.plugins) ? payload.plugins as PluginConnection[] : [];
+      setPlugins(items);
+      if (!selectedPluginId && items.length) setSelectedPluginId(items[0].id);
+    } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not load plugins."); }
+    finally { setPluginBusy(false); }
+  }
+  async function connectPlugin(event: FormEvent) {
+    event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
+    try {
+      const payload = await pluginRequest("/api/plugins", "POST", { serverUrl: pluginUrl.trim(), name: pluginName.trim() });
+      const item = payload.plugin as PluginConnection;
+      setPlugins((items) => [item, ...items.filter((plugin) => plugin.id !== item.id)]);
+      setSelectedPluginId(item.id);
+      setPluginUrl(""); setPluginName("");
+      setPluginNotice("Plugin connected. " + (item.tools?.length || 0) + " tool(s) discovered.");
+    } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not connect to this MCP server."); }
+    finally { setPluginBusy(false); }
+  }
+  async function changePluginStatus(plugin: PluginConnection) {
+    setPluginBusy(true); setPluginError(""); setPluginNotice("");
+    try {
+      const status = plugin.status === "disabled" ? "connected" : "disabled";
+      await pluginRequest("/api/plugins", "PATCH", { id: plugin.id, status });
+      setPlugins((items) => items.map((item) => item.id === plugin.id ? { ...item, status } : item));
+      setPluginNotice(status === "connected" ? "Plugin enabled." : "Plugin disabled.");
+    } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not update plugin."); }
+    finally { setPluginBusy(false); }
+  }
+  async function removePlugin(plugin: PluginConnection) {
+    if (!window.confirm("Remove " + plugin.name + " from your plugins?")) return;
+    setPluginBusy(true); setPluginError(""); setPluginNotice("");
+    try {
+      await pluginRequest("/api/plugins?id=" + encodeURIComponent(plugin.id), "DELETE");
+      setPlugins((items) => items.filter((item) => item.id !== plugin.id));
+      if (selectedPluginId === plugin.id) { setSelectedPluginId(""); setSelectedPluginTool(""); }
+      setPluginNotice("Plugin removed.");
+    } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not remove plugin."); }
+    finally { setPluginBusy(false); }
+  }
+  async function executePluginTool(event: FormEvent) {
+    event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
+    try {
+      const args = JSON.parse(pluginArguments || "{}");
+      const payload = await pluginRequest("/api/plugins/execute", "POST", { pluginId: selectedPluginId, toolName: selectedPluginTool, arguments: args });
+      setPluginToolResult(JSON.stringify(payload.result, null, 2));
+      setPluginNotice("Tool executed successfully.");
+    } catch (error) { setPluginError(error instanceof Error ? error.message : "Tool execution failed."); }
+    finally { setPluginBusy(false); }
+  }
+
   function chooseView(view: string) {
     setActiveView(view);
     setMenuOpen(false);
+    if (view === "Plug-in") void loadPlugins();
     if (view === "New chat") newChat();
   }
 
@@ -584,6 +662,46 @@ export default function Home() {
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
+        {activeView === "Plug-in" ? <section className="plugin-workspace">
+          <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect MCP-compatible tools to your Xedrion workspace. Each connection belongs to your signed-in account.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div>
+          {pluginError && <div className="notice error"><p>{pluginError}</p></div>}
+          {pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
+          <div className="plugin-layout">
+            <section className="plugin-panel">
+              <h2>Add a custom MCP plugin</h2>
+              <p>Enter the public HTTPS endpoint of an MCP server you trust. Xedrion will initialize the connection and discover its available tools.</p>
+              <form className="plugin-connect-form" onSubmit={(event) => void connectPlugin(event)}>
+                <label>Plugin name <input value={pluginName} onChange={(event) => setPluginName(event.target.value)} placeholder="e.g. My workspace tools" maxLength={100} /></label>
+                <label>MCP server URL <input type="url" required value={pluginUrl} onChange={(event) => setPluginUrl(event.target.value)} placeholder="https://your-mcp-server.example/mcp" /></label>
+                <button type="submit" disabled={pluginBusy || !pluginUrl.trim()}>{pluginBusy ? "Connecting…" : "Connect and discover tools"}</button>
+              </form>
+              <small className="plugin-security-note">HTTPS only. Local/private hosts and redirects are blocked. Only connect servers you trust.</small>
+            </section>
+            <section className="plugin-panel">
+              <div className="plugin-panel-title"><h2>Your plugins</h2><span>{plugins.length} connected / saved</span></div>
+              {pluginBusy && plugins.length === 0 ? <p className="plugin-empty">Loading your plugins…</p> : plugins.length === 0 ? <p className="plugin-empty">No plugins yet. Add an MCP server to get started.</p> :
+                <div className="plugin-list">{plugins.map((plugin) => <article className="plugin-card" key={plugin.id}>
+                  <div className="plugin-card-top"><div><strong>{plugin.name}</strong><small>{plugin.server_url}</small></div><span className={plugin.status === "connected" ? "plugin-status connected" : "plugin-status"}>{plugin.status}</span></div>
+                  <p>{plugin.description || "MCP integration"}</p>
+                  <div className="plugin-card-bottom"><span>{plugin.tools?.length || 0} tools discovered</span><div><button type="button" onClick={() => { setSelectedPluginId(plugin.id); setSelectedPluginTool(plugin.tools?.[0]?.name || ""); }} disabled={!plugin.tools?.length}>View tools</button><button type="button" onClick={() => void changePluginStatus(plugin)} disabled={pluginBusy}>{plugin.status === "disabled" ? "Enable" : "Disable"}</button><button type="button" className="plugin-remove" onClick={() => void removePlugin(plugin)} disabled={pluginBusy}>Remove</button></div></div>
+                  {selectedPluginId === plugin.id && plugin.tools?.length > 0 && <div className="plugin-tool-list"><strong>Available tools</strong>{plugin.tools.map((tool) => <button type="button" key={tool.name} onClick={() => setSelectedPluginTool(tool.name)} className={selectedPluginTool === tool.name ? "active" : ""}>{tool.name}<small>{tool.description || "No description supplied"}</small></button>)}</div>}
+                </article>)}</div>}
+            </section>
+          </div>
+          <section className="plugin-panel plugin-runner">
+            <h2>Run a plugin tool</h2>
+            <p>Choose one of your connected plugins, select a discovered tool, and provide its arguments as JSON. Review the action before running it.</p>
+            <form className="plugin-connect-form" onSubmit={(event) => void executePluginTool(event)}>
+              <label>Connected plugin <select value={selectedPluginId} onChange={(event) => { setSelectedPluginId(event.target.value); const found = plugins.find((item) => item.id === event.target.value); setSelectedPluginTool(found?.tools?.[0]?.name || ""); }}><option value="">Select a plugin</option>{plugins.filter((item) => item.status === "connected").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+              <label>Tool <select value={selectedPluginTool} onChange={(event) => setSelectedPluginTool(event.target.value)}><option value="">Select a tool</option>{(plugins.find((item) => item.id === selectedPluginId)?.tools || []).map((tool) => <option key={tool.name} value={tool.name}>{tool.name}</option>)}</select></label>
+              <label>Arguments (JSON) <textarea rows={5} value={pluginArguments} onChange={(event) => setPluginArguments(event.target.value)} spellCheck={false} /></label>
+              <button type="submit" disabled={pluginBusy || !selectedPluginId || !selectedPluginTool}>{pluginBusy ? "Running…" : "Run tool"}</button>
+            </form>
+            {pluginToolResult && <pre className="plugin-tool-result">{pluginToolResult}</pre>}
+          </section>
+          <section className="plugin-panel plugin-catalog"><h2>Built-in integrations</h2><p>Provider-specific OAuth integrations are being added. These catalog entries are not enabled until their official authorization and permissions are configured.</p><div className="plugin-catalog-grid"><div><strong>GitHub</strong><small>Repositories, issues and pull requests</small><span>Coming soon</span></div><div><strong>Figma</strong><small>Design files and collaboration</small><span>Coming soon</span></div><div><strong>Supabase</strong><small>Database and project operations</small><span>Coming soon</span></div><div><strong>Productivity</strong><small>Drive, docs and team workflows</small><span>Coming soon</span></div></div></section>
+        </section> : <>
+
         {!bannerDismissed && messages.length === 0 && <div className="xedrion-ad-banner" role="complementary" aria-label="Sponsored placement">
           <div><span className="ad-label">Sponsored</span><strong>Support free AI search</strong><p>Explore partner offers while keeping your AI chat available.</p></div>
           <button type="button" onClick={dismissAdBanner} aria-label="Dismiss sponsored banner">×</button>
@@ -630,6 +748,7 @@ export default function Home() {
           <div ref={resultsEndRef} />
 
         </section>
+        </>}
       </section>
       {showVideoGate && <div className="ad-gate-backdrop" role="dialog" aria-modal="true" aria-labelledby="ad-gate-title">
         <section className="ad-gate">
