@@ -490,7 +490,10 @@ export async function POST(request: NextRequest) {
       const teamResultsQuery = teamName
         ? '"' + teamName + '" fixtures results all competitions latest completed match ' + yearUtc + ' score date'
         : query + " team fixtures results all competitions latest completed match " + yearUtc + " score date";
-      const [primary, expanded, officialSearch, officialTeamSearch, officialManCity, fallbackPrimary, fallbackExpanded, fallbackOfficial, teamResultsSearch, teamResultsFallback] = await Promise.all([
+      const newsResultsQuery = teamName
+        ? '"' + teamName + '" AND (match OR result OR score)'
+        : query + " football match result score";
+      const [primary, expanded, officialSearch, officialTeamSearch, officialManCity, fallbackPrimary, fallbackExpanded, fallbackOfficial, teamResultsSearch, teamResultsFallback, newsResults] = await Promise.all([
         searchLangSearch(query, freshness, 10),
         searchLangSearch(query + " latest completed match result final score opponent competition event date " + yearUtc + " as of " + todayUtc, freshness, 10),
         searchLangSearch(query + " official club fixtures results " + yearUtc + " latest completed match result score event date", null, 10),
@@ -501,10 +504,12 @@ export async function POST(request: NextRequest) {
         searchDuckDuckGoWeb(officialDomainQuery),
         searchLangSearch(teamResultsQuery, null, 12),
         searchDuckDuckGoWeb(teamResultsQuery),
+        searchNewsApi(newsResultsQuery),
       ]);
-      // Dedicated all-competitions results searches are placed first so the model
-      // sees the team's current results log before generic articles or league-only pages.
-      sources = mergeSources(structuredSportsSources, teamResultsSearch, teamResultsFallback, officialManCity, officialTeamSearch, officialSearch, primary, expanded, fallbackOfficial, fallbackPrimary, fallbackExpanded).slice(0, 40);
+      // Football APIs establish structured match facts; news search independently
+      // corroborates the opponent, score, competition and event date. Article
+      // publication dates are never substituted for the actual match date.
+      sources = mergeSources(structuredSportsSources, teamResultsSearch, teamResultsFallback, officialManCity, officialTeamSearch, officialSearch, newsResults, primary, expanded, fallbackOfficial, fallbackPrimary, fallbackExpanded).slice(0, 48);
       if (officialManCity.length || officialTeamSearch.length) searchProvider = "official_team_plus_web_search";
       else if (officialSearch.length || primary.length || expanded.length) searchProvider = "langsearch_plus_duckduckgo";
       else if (sources.length) searchProvider = "duckduckgo_web_search";
