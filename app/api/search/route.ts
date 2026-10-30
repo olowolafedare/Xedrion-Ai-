@@ -126,7 +126,15 @@ function rankSourcesForQuery(sources: Source[], query: string, latestResultQuest
       else score -= 10;
       if (/preview|prediction|odds|upcoming fixture|next match|tickets|fixture list/i.test(source.title + " " + (source.snippet || ""))) score -= 12;
     }
-    if (taskProfile.kpiRequested) {\n      const kpiEvidence = /kpi|key performance|performance indicator|metric|revenue|profit|margin|conversion|retention|churn|customer acquisition|roi|roas|target|variance|growth rate|benchmark|dashboard|financial result/i.test(haystack);\n      score += kpiEvidence ? 10 : -9;\n    }\n    if (taskProfile.dataAnalysisRequested) {\n      const analysisEvidence = /dataset|data analys|spreadsheet|excel|power bi|sql|python|statistics|forecast|dashboard|financial analys|business intelligence/i.test(haystack);\n      score += analysisEvidence ? 5 : -3;\n    }\n    if (isElectionQuery(query)) {
+    if (taskProfile.kpiRequested) {
+      const kpiEvidence = /kpi|key performance|performance indicator|metric|revenue|profit|margin|conversion|retention|churn|customer acquisition|roi|roas|target|variance|growth rate|benchmark|dashboard|financial result/i.test(haystack);
+      score += kpiEvidence ? 10 : -9;
+    }
+    if (taskProfile.dataAnalysisRequested) {
+      const analysisEvidence = /dataset|data analys|spreadsheet|excel|power bi|sql|python|statistics|forecast|dashboard|financial analys|business intelligence/i.test(haystack);
+      score += analysisEvidence ? 5 : -3;
+    }
+    if (isElectionQuery(query)) {
       let hostname = "";
       try { hostname = new URL(source.url).hostname.toLowerCase().replace(/^www\./, ""); } catch {}
       const officialElectionDomains = ["inecnigeria.org", "electoralcommission.org.uk", "fec.gov", "eac.gov", "results.eci.gov.in", "eci.gov.in"];
@@ -322,7 +330,10 @@ export async function POST(request: NextRequest) {
     if (!query) return NextResponse.json({ error: "Enter a question to search." }, { status: 400 });
     if (query.length > 18000) return NextResponse.json({ error: "Your request is too long. Please keep it under 18,000 characters." }, { status: 400 });
 
-    const taskProfile = classifyXedrionTask(query);\n    const taskInstructions = buildUniversalTaskInstructions(taskProfile);\n    const taskProfileSummary = buildTaskProfileSummary(taskProfile);\n    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const taskProfile = classifyXedrionTask(query);
+    const taskInstructions = buildUniversalTaskInstructions(taskProfile);
+    const taskProfileSummary = buildTaskProfileSummary(taskProfile);
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const needsWebSearch = shouldSearchWeb(query);
     const latestResultQuestion = isLatestResultQuestion(query);
