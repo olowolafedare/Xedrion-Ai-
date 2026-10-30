@@ -49,7 +49,7 @@ function toSources(payload: unknown, provider: string, sport: SportName): Sports
     const snippet = [provider, "Sport: " + String(item.sport ?? "sports"), "Competition: " + league, "Event date: " + date, "Status: " + status, "Score: " + score].join(" | ");
     return [{
       title,
-      url: provider === "SportScore" && item.slug ? "https://sportscore.com/api/widget/match/?sport=" + sport + "&slug=" + encodeURIComponent(String(item.slug)) : provider === "SportScore" ? "https://sportscore.com/" : "https://sportapi.ai/docs",
+      url: provider === "SportScore" && item.slug ? "https://sportscore.com/api/widget/match/?sport=" + sport + "&slug=" + encodeURIComponent(String(item.slug)) : provider === "SportScore" ? "https://sportscore.com/" : item.id !== undefined ? "https://sportapi.ai/api/" + (sport === "basketball" ? "basketball/games/" : "fixtures/") + String(item.id) : "https://sportapi.ai/docs",
       snippet,
       ...(date ? { datePublished: date } : {}),
     }];
