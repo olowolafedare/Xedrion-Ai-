@@ -1,71 +1,67 @@
 # Xedrion AI
 
-Xedrion AI is a worldwide AI search-and-answer application. The web application remains on Vercel, while the language model can run on a separate GPU host configured by Xedruo.
+Xedrion AI is a worldwide AI search-and-answer application. The web application runs on Vercel, Supabase stores the search index, answer cache and feedback, and the model providers are called from server-side API routes.
 
-## Inference architecture
+## AI provider routing
 
-- Preferred model provider: Xedrion-controlled OpenAI-compatible inference endpoint configured with XEDRION_MODEL_BASE_URL (for example, a vLLM server on RunPod or a compatible Hugging Face Inference Endpoint).
-- Temporary migration fallback: Groq, only when XEDRION_MODEL_BASE_URL is not set and GROQ_API_KEY exists.
-- Search and freshness: LangSearch and DuckDuckGo search code remain independent of the language-model host. Moving inference away from Groq does not replace web search.
-- Application/database: Next.js on Vercel; Supabase for the index, cache, and feedback.
+The configured provider order is:
 
-When XEDRION_MODEL_BASE_URL is configured, Xedrion uses that endpoint first and does not automatically fall back to Groq if the self-hosted model fails. This avoids silently continuing to bill Groq after migration. Remove GROQ_API_KEY from production only after the hosted model passes a real end-to-end test.
+1. **Groq** — primary provider.
+2. **Qwen through OpenRouter** — backup provider.
+3. **Gemini** — third provider.
+4. **Optional Xedrion-hosted OpenAI-compatible endpoint** — additional fallback when explicitly configured.
 
-## Deploy the model server
+The application tries the next configured provider when a provider is unavailable, rate-limited, returns an error, or returns an empty response. Paid providers and GPU hosting are not required to use the current architecture. Do not remove the Groq configuration until a replacement has passed end-to-end tests and the owner has approved the change.
 
-A vLLM OpenAI-compatible model-server template is in model-server/. It defaults to Qwen/Qwen3-8B and expects a GPU host with sufficient VRAM; a 24 GB GPU is a practical starting point for a modest context length.
+## Search and answer quality
 
-1. Deploy model-server/Dockerfile to a GPU container host that supports persistent HTTP services, such as a RunPod GPU Pod or compatible custom container endpoint.
-2. Set MODEL_ID=Qwen/Qwen3-8B and XEDRION_MODEL_API_KEY to a long random secret, then expose port 8000 over HTTPS.
-3. Test /v1/models and /v1/chat/completions before connecting the web application.
-4. In Vercel environment variables, set XEDRION_MODEL_BASE_URL to the HTTPS base URL (with or without trailing /v1), XEDRION_MODEL_API_KEY to the same secret, and XEDRION_MODEL_NAME to the model ID actually served.
-5. Redeploy and test a normal question, a current-events question, and feedback evaluation. Check /api/health; it reports self_hosted or groq_fallback.
-6. After all tests pass, remove GROQ_API_KEY and GROQ_MODEL from production environment variables.
+- LangSearch provides the primary web-search integration when `LANGSEARCH_API_KEY` is configured.
+- DuckDuckGo is an independent no-key fallback; it is not treated as a complete substitute for a dedicated search API.
+- Supabase stores the owned web-page index and cached answers.
+- Time-sensitive questions bypass the answer cache and use fresh retrieval.
+- Search candidates are ranked for query relevance; sports-result research favours official competition and club sources and penalises previews and future fixtures.
+- Answers can cite retrieved candidates inline. The UI maps citations to source links and renders Markdown headings, lists, quotations and tables.
+- Search failure must never be represented as a successful live lookup. If current information cannot be verified, the answer must say so.
 
-Hugging Face Inference Endpoints can also host compatible models, but GPU endpoints are billed. Free CPU Spaces are not a realistic always-on host for a responsive 8B chat model; ZeroGPU has quotas and is intended for demos rather than guaranteed production inference.
+## Application architecture
+
+- **Frontend/API:** Next.js 15 on Vercel.
+- **Database/search index/cache:** Supabase.
+- **Primary model:** Groq.
+- **Backup models:** Qwen via OpenRouter, then Gemini.
+- **Optional inference host:** OpenAI-compatible endpoint via `XEDRION_MODEL_BASE_URL`.
 
 ## Environment variables
 
-- XEDRION_MODEL_BASE_URL: preferred OpenAI-compatible model API base URL.
-- XEDRION_MODEL_API_KEY: bearer key used by your model host.
-- XEDRION_MODEL_NAME: model ID served by the host.
-- GROQ_API_KEY and GROQ_MODEL: temporary fallback only when the self-hosted base URL is absent.
-- NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY: Xedrion's Supabase database.
-- XEDRION_CRAWL_SECRET and CRON_SECRET: protect crawler and scheduled evaluation endpoints.
+- `GROQ_API_KEY` and `GROQ_MODEL`: primary model.
+- `OPENROUTER_API_KEY` and `OPENROUTER_BACKUP_MODEL`: Qwen backup.
+- `GEMINI_API_KEY` and `GEMINI_BACKUP_MODEL`: third provider.
+- `LANGSEARCH_API_KEY`: primary web-search integration.
+- `NEXT_PUBLIC_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`: server-side Supabase access.
+- `XEDRION_CRAWL_SECRET` and `CRON_SECRET`: protect crawler and scheduled endpoints.
+- `XEDRION_MODEL_BASE_URL`, `XEDRION_MODEL_API_KEY`, and `XEDRION_MODEL_NAME`: optional hosted-model fallback.
 
-Never expose service-role keys or model-server keys to browser code.
-
-## Current limitations
-
-This change makes the application compatible with self-hosted inference; it does not create a GPU server or provision GPU capacity automatically. A real host URL and secret must be configured before Groq can be removed safely. Model-weight fine-tuning is a separate training pipeline and is not enabled by feedback evaluation alone.
+Never expose service-role keys, model-provider keys, crawl secrets or model-server keys to browser code. Never commit real secrets to Git.
 
 ## Development
 
-    npm install
-    npm run lint
-    npm run build
+```bash
+npm install
+npm run lint
+npm run build
+```
 
+## Quality and safe rollout
 
-## Xedrion AI quality and automation readiness
+The repository includes feedback capture/evaluation, protected automation diagnostics, spreadsheet analysis, document drafting and PDF/Office file generation. Feedback evaluation produces recommendations; it does not retrain model weights or silently change production prompts.
 
-The current application already includes web search, multi-provider inference routing, feedback collection/evaluation, Vercel hosting, and PDF/Office file generation. The feature branch improves conversation context, routes document drafting and spreadsheet analysis through the configured provider fallback list, and keeps generated-file download links visible in the chat for the current browser session.
+Use a preview deployment and verify:
+1. A normal knowledge question.
+2. A current-events question with inline citations.
+3. A latest sports result, including completed-match date and score.
+4. Provider fallback when the primary provider is unavailable.
+5. Markdown headings, lists, tables and citation links.
+6. Document drafting and spreadsheet analysis.
+7. Chat history, authentication, feedback and file downloads.
 
-### Read-only automation diagnostics
-
-A protected endpoint is available at `/api/automation/status`. It requires an `Authorization: Bearer <AUTOMATION_ADMIN_SECRET>` header and returns capability readiness without returning secret values or starting jobs.
-
-Configure `AUTOMATION_ADMIN_SECRET` to use this endpoint. Optional integration credentials recognized by the diagnostic are:
-
-- `GITHUB_AUTOMATION_TOKEN`: dedicated, least-privilege GitHub automation credential.
-- `VERCEL_AUTOMATION_TOKEN`: dedicated Vercel automation credential.
-- `CRON_SECRET`: authorization for scheduled evaluation/crawl jobs.
-- Existing provider and Supabase environment variables for AI and knowledge evaluation.
-
-The endpoint is diagnostic only. It does not claim that autonomous code changes, model retraining, resource provisioning, or production deployment are enabled. The existing feedback evaluator produces recommendations and does not silently change production prompts or model weights. Vercel hosting/scaling remains subject to the configured Vercel plan and platform capabilities.
-
-### Safe rollout
-
-1. Review the feature branch and its pull-request checks.
-2. Verify the PDF download link, document drafting, spreadsheet analysis, conversation context, and provider failover in a preview deployment.
-3. Configure the required secrets in the appropriate hosting environment; never commit secrets to the repository.
-4. Enable production automation only after isolated execution, permissions, budget limits, health checks, and rollback behavior are verified.
+Production releases must pass lint and build checks. Keep changes isolated to this repository; Pay & Play and other Xedruo projects are out of scope.
