@@ -290,3 +290,10 @@ html, body, button, input, textarea, select {
   .answer-list li { margin-bottom: 6px; }
   .answer-code-block { padding: 11px 12px; font-size: 12px; }
 }
+
+.answer-sources { margin-top: 22px; padding-top: 14px; border-top: 1px solid #ededed; }
+.answer-sources > strong { display: block; margin-bottom: 9px; color: #555; font-size: 12px; font-weight: 700; }
+.answer-sources a { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 9px 0; color: #2456a6; text-decoration: none; }
+.answer-sources a:hover span { text-decoration: underline; }
+.answer-sources a span { font-size: 12px; font-weight: 600; line-height: 1.5; }
+.answer-sources a small { display: block; max-width: 100%; color: #777; font-size: 11px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
