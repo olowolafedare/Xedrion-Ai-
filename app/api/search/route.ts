@@ -13,7 +13,7 @@ function cleanAnswerText(value: string) {
   // Preserve intentional headings, bullets, tables, and paragraph breaks.
   // Only remove unsupported inline citation markers and clean excessive whitespace.
   return value
-    .replace(/\bhttps?:\/\/\S+/gi, "")
+    .replace(/(?<!\]\()https?:\/\/\S+/gi, "")
     .replace(/^\s*(?:Sources?|References?)\s*:\s*.*$/gim, "")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n[ \t]+/g, "\n")
