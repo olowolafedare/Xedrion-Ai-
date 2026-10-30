@@ -437,7 +437,7 @@ export async function POST(request: NextRequest) {
 
     // Keep independent candidate sources so the model can compare evidence and cite claims.
 
-    if (needsWebSearch && !sources.length && latestResultQuestion) {
+    if (needsWebSearch && !sources.length && (latestResultQuestion || isElectionQuery(query))) {
       // Never guess live scores/results when every search source failed.
       return NextResponse.json({
         answer: "I couldn't verify the latest result because web search returned no usable sources. Please try again shortly.",
@@ -451,6 +451,8 @@ export async function POST(request: NextRequest) {
     // if search is temporarily unavailable; the prompt explicitly forbids pretending
     // that a web search succeeded or presenting unsupported claims as current.
 
+    const explicitLongForm = /\\b(full report|comprehensive report|in depth|in-depth|detailed analysis|long[- ]form|up to 10,?000 words|10k words|full explanation)\\b/i.test(query);
+    const responseTokenBudget = explicitLongForm ? 12000 : 1800;
     const modelConfigs = getXedrionModelConfigs();
     if (!modelConfigs.length) {
       return NextResponse.json({
@@ -472,7 +474,7 @@ export async function POST(request: NextRequest) {
       ...conversation,
       {
         role: "user",
-        content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query + "\n\nSearch provider: " + searchProvider + "\nCandidate source count: " + String(sources.length) + "\nLatest-result question: " + String(latestResultQuestion) + "\n\nCandidate sources. Citation numbers must match these exact entries:\n" + context + "\n\nCurrent date (UTC): " + todayUtc + "\nFreshness filter: " + (freshness || "none") + "\n\nAnswer the actual question completely. For current or latest facts, rely on the strongest relevant evidence and include event dates. For sports results, identify the latest completed match and include both teams, score, competition, date and outcome when available. Never mistake a fixture or preview for a completed match. Cite factual claims with the matching source numbers [1], [2], etc. Never fabricate citations or details. If the sources do not establish an answer, say what is missing instead of guessing. Use professional, well-structured Markdown. Keep simple answers concise, but provide sufficient depth for complex questions. Do not include raw URLs or a separate source list.",
+        content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query + "\n\nSearch provider: " + searchProvider + "\nCandidate source count: " + String(sources.length) + "\nLatest-result question: " + String(latestResultQuestion) + "\n\nCandidate sources. Citation numbers must match these exact entries:\n" + context + "\n\nCurrent date (UTC): " + todayUtc + "\nFreshness filter: " + (freshness || "none") + "\n\nAnswer the actual question completely. For current or latest facts, rely on the strongest relevant evidence and include event dates. For sports results, identify the latest completed match and include both teams, score, competition, date and outcome when available. Never mistake a fixture or preview for a completed match. For latest-result answers, put the direct result in the first sentence and include a clickable inline citation to the strongest supporting source. Cite factual claims with the matching source numbers [1], [2], etc. Never fabricate citations or details. If the sources do not establish an answer, say what is missing instead of guessing. Use professional, well-structured Markdown. Keep simple answers concise, but provide sufficient depth for complex questions. Do not include raw URLs or a separate source list.",
       },
     ];
 
@@ -491,7 +493,7 @@ export async function POST(request: NextRequest) {
           body: JSON.stringify({
             model: modelConfig.model,
             temperature: 0.2,
-            max_tokens: 6000,
+            max_tokens: responseTokenBudget,
             messages,
           }),
           signal: AbortSignal.timeout(25000),
