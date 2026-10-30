@@ -171,12 +171,11 @@ function rankSourcesForQuery(sources: Source[], query: string, latestResultQuest
     // For latest sports results, the date the match happened outranks the date an
     // article or evergreen results page was published. A page published in June
     // can still contain an October result, while a new article can discuss June.
-    const eventDateBonus = eventDate ? 20 + Math.min(30, Math.max(0, (eventDate - Date.UTC(new Date().getUTCFullYear(), 0, 1)) / 86400000)) / 30 : 0;
+    const eventAgeDays = eventDate ? Math.max(0, (Date.now() - eventDate) / 86400000) : null;
+    const eventDateBonus = eventAgeDays !== null ? Math.max(-10, 30 - Math.min(280, eventAgeDays) * 0.15) : 0;
     return { source, score: score + recencyBonus + eventDateBonus, published, eventDate, index };
   }).sort((a, b) => {
     if (latestResultQuestion && a.eventDate && b.eventDate && a.eventDate !== b.eventDate) return b.eventDate - a.eventDate;
-    if (latestResultQuestion && a.eventDate && !b.eventDate) return -1;
-    if (latestResultQuestion && !a.eventDate && b.eventDate) return 1;
     if (b.score !== a.score) return b.score - a.score;
     if (latestResultQuestion && a.published && b.published && a.published !== b.published) return b.published - a.published;
     if (latestResultQuestion && a.published && !b.published) return -1;
