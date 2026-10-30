@@ -314,17 +314,18 @@ html, body, button, input, textarea, select {
   font-size: 13px;
 }
 .answer-sources strong {
-  font-size: 12px;
+  font-size: 13px;
 }
 .answer-sources a {
   font-size: 13px;
   line-height: 1.55;
 }
 .answer-sources a span {
+  font-size: 14px;
   font-weight: 600;
 }
 .answer-sources a small {
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
 }
 .answer-citation {
@@ -342,7 +343,10 @@ html, body, button, input, textarea, select {
   .answer-sources a {
     font-size: 13px;
   }
+  .answer-sources a span {
+    font-size: 14px;
+  }
   .answer-sources a small {
-    font-size: 12px;
+    font-size: 13px;
   }
 }
