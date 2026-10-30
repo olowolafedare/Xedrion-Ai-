@@ -31,6 +31,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <MonetagLoader />
         {children}
+        <footer style={{ padding: "8px 12px", textAlign: "center", fontSize: "11px", color: "#64748b" }}>
+          <a href="https://sportscore.com/" rel="dofollow" title="Sports data by SportScore" style={{ color: "inherit", textDecoration: "none" }}>Powered by SportScore</a>
+        </footer>
       </body>
     </html>
   );
