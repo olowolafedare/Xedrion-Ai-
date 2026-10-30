@@ -463,7 +463,7 @@ export async function POST(request: NextRequest) {
     const cached = canUseSupabase && !conversation.length && !needsWebSearch ? await getCachedAnswer(cacheQuery) : null;
     if (cached) {
       await incrementCacheHit(cacheQuery);
-      return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: [], cached: true });
+      return NextResponse.json({ answer: responseMode === "code" ? cached.answer : cleanAnswerText(cached.answer), sources: [], cached: true });
     }
 
     // Prefer the supported free web-search API. DuckDuckGo is a limited no-key fallback,
@@ -717,7 +717,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "The configured AI model returned an empty answer. Please try again.", sources }, { status: 502 });
     }
 
-    const finalAnswer = cleanAnswerText(answer);
+    const finalAnswer = responseMode === "code" ? answer.trim() : cleanAnswerText(answer);
     const responseSources: Source[] = mergeSources(sources).slice(0, 8);
     if (canUseSupabase && !needsWebSearch) await saveCachedAnswer(cacheQuery, finalAnswer, responseSources, 12);
     return NextResponse.json({ answer: finalAnswer, sources: [], cached: false, searchProvider, modelProvider: activeProvider });
