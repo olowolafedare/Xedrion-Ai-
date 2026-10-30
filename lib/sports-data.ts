@@ -102,12 +102,21 @@ export async function fetchStructuredSportsData(query: string, teamName?: string
 
   const groups = await Promise.all(tasks);
   const seen = new Set<string>();
-  const teamTerms = query.toLowerCase().match(/[a-z]{3,}/g)?.filter((term) => !new Set(["last", "latest", "recent", "match", "matches", "game", "games", "score", "scores", "result", "results", "fixture", "fixtures", "standings", "table", "today", "yesterday", "current", "live", "football", "soccer", "basketball", "cricket", "tennis", "played", "news", "transfer", "injury", "injuries", "update", "updates"]).has(term)) ?? [];
+  const latestCompletedRequest = /\b(last|latest|most recent|recent)\s+(?:confirmed\s+)?(?:completed\s+)?(?:match|game|result|score)/i.test(query);
+  const teamTerms = query.toLowerCase().match(/[a-z]{3,}/g)?.filter((term) => !new Set(["last", "latest", "recent", "most", "confirmed", "completed", "match", "matches", "game", "games", "score", "scores", "result", "results", "fixture", "fixtures", "standings", "table", "today", "yesterday", "current", "live", "football", "soccer", "basketball", "cricket", "tennis", "played", "news", "transfer", "injury", "injuries", "update", "updates"]).has(term)) ?? [];
   return groups.flat().filter((source) => {
     const key = source.title.toLowerCase() + "|" + source.snippet;
     if (seen.has(key)) return false;
     seen.add(key);
     if (teamTerms.length && !teamTerms.some((term) => (source.title + " " + source.snippet).toLowerCase().includes(term))) return false;
+    if (latestCompletedRequest) {
+      const status = source.snippet.match(/Status:\s*([^|]+)/i)?.[1]?.trim() ?? "";
+      const dateText = source.snippet.match(/Event date:\s*([^|]+)/i)?.[1]?.trim() ?? "";
+      const scoreConfirmed = !/score not available/i.test(source.title + " " + source.snippet);
+      const completed = /\b(FT|AET|PEN|finished|complete|completed|full time|ended|closed)\b/i.test(status);
+      const eventTime = Date.parse(dateText);
+      if (!completed || !scoreConfirmed || !Number.isFinite(eventTime) || eventTime > Date.now()) return false;
+    }
     return true;
   }).slice(0, 50);
 }
