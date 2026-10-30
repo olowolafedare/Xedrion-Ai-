@@ -70,7 +70,7 @@ async function safeJson(url: string, headers?: HeadersInit): Promise<unknown> {
   }
 }
 
-export async function fetchStructuredSportsData(query: string): Promise<SportsDataSource[]> {
+export async function fetchStructuredSportsData(query: string, teamName?: string | null): Promise<SportsDataSource[]> {
   const sport = detectSportsCategory(query);
   if (!sport) return [];
   const latestOrLive = /\b(live|score|scores|result|results|last match|latest match|fixture|fixtures|standings|table|today|yesterday|current|latest|recent)\b/i.test(query);
@@ -79,6 +79,11 @@ export async function fetchStructuredSportsData(query: string): Promise<SportsDa
   const tasks: Array<Promise<SportsDataSource[]>> = [];
   const sportScoreUrl = "https://sportscore.com/api/widget/matches/?sport=" + sport + "&limit=50&src=xedrion-ai.vercel.app";
   tasks.push(safeJson(sportScoreUrl).then((payload) => toSources(payload, "SportScore", sport)));
+  if (teamName) {
+    const teamSlug = teamName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const teamUrl = "https://sportscore.com/api/widget/team/?sport=" + sport + "&slug=" + encodeURIComponent(teamSlug) + "&limit=20&src=xedrion-ai.vercel.app";
+    tasks.push(safeJson(teamUrl).then((payload) => toSources(payload, "SportScore", sport)));
+  }
 
   const apiKey = process.env.SPORT_API_KEY || process.env.SPORTS_API_KEY;
   if (apiKey && (sport === "football" || sport === "basketball")) {
