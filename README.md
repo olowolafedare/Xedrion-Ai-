@@ -51,6 +51,10 @@ npm run lint
 npm run build
 ```
 
+## Supabase runtime schema
+
+The Xedrion AI-specific database objects are provisioned by `20261030071111_xedrion_ai_runtime_support.sql` and `20261030071131_xedrion_chat_privilege_hardening.sql`. These migrations create the answer cache, owned-page search index, persistent crawl queue, feedback/evaluation tables, and account-owned chat history. Chat tables are accessible only to authenticated users and are protected by `auth.uid()` RLS policies; cache, index, crawl and feedback tables are server-only through explicit `service_role` grants. Do not grant `anon` access to private Xedrion data.
+
 ## Quality and safe rollout
 
 The repository includes feedback capture/evaluation, protected automation diagnostics, spreadsheet analysis, document drafting and PDF/Office file generation. Feedback evaluation produces recommendations; it does not retrain model weights or silently change production prompts.
