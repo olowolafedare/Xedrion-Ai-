@@ -96,10 +96,12 @@ export async function fetchStructuredSportsData(query: string): Promise<SportsDa
 
   const groups = await Promise.all(tasks);
   const seen = new Set<string>();
+  const teamTerms = query.toLowerCase().match(/[a-z]{3,}/g)?.filter((term) => !new Set(["last", "latest", "recent", "match", "matches", "game", "games", "score", "scores", "result", "results", "fixture", "fixtures", "standings", "table", "today", "yesterday", "current", "live", "football", "soccer", "basketball", "cricket", "tennis", "played", "news", "transfer", "injury", "injuries", "update", "updates"]).has(term)) ?? [];
   return groups.flat().filter((source) => {
     const key = source.title.toLowerCase() + "|" + source.snippet;
     if (seen.has(key)) return false;
     seen.add(key);
+    if (teamTerms.length && !teamTerms.some((term) => (source.title + " " + source.snippet).toLowerCase().includes(term))) return false;
     return true;
   }).slice(0, 50);
 }
