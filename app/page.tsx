@@ -88,6 +88,7 @@ export default function Home() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [userMenuExpanded, setUserMenuExpanded] = useState(false);
   const [topActionsOpen, setTopActionsOpen] = useState(false);
   const [chatMenuOpenId, setChatMenuOpenId] = useState<string | null>(null);
   const [pinnedChatIds, setPinnedChatIds] = useState<string[]>([]);
@@ -570,7 +571,11 @@ export default function Home() {
       const payload = await pluginRequest("/api/plugins");
       const items = Array.isArray(payload.plugins) ? payload.plugins as PluginConnection[] : [];
       setPlugins(items);
-      if (!selectedPluginId && items.length) setSelectedPluginId(items[0].id);
+      if (items.length) {
+        const selected = items.find((item) => item.id === selectedPluginId) || items[0];
+        setSelectedPluginId(selected.id);
+        if (!selectedPluginTool || !selected.tools?.some((tool) => tool.name === selectedPluginTool)) setSelectedPluginTool(selected.tools?.[0]?.name || "");
+      } else { setSelectedPluginId(""); setSelectedPluginTool(""); }
     } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not load plugins."); }
     finally { setPluginBusy(false); }
   }
@@ -621,16 +626,18 @@ export default function Home() {
   function chooseView(view: string) {
     setActiveView(view);
     setMenuOpen(false);
-    if (view === "Plug-in") void loadPlugins();
+    if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); }
     if (view === "New chat") newChat();
   }
 
   return (
     <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
       <header className="topbar">
-        <div className="brand-area">
-          <Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); setMenuOpen((open) => !open); }} aria-label="Open Xedrion menu">Xedrion</Link>
-          <span className="brand-ai">AI</span>
+        <div className="brand-area brand-area-stacked">
+          <div className="brand-wordmark"><Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); newChat(); }}>Xedrion</Link><span className="brand-ai">AI</span></div>
+          <button type="button" className="nav-toggle-button nav-grid-button" onClick={() => setMenuOpen((open) => !open)} aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen}>
+            <span className="nav-grid-icon" aria-hidden="true"><i /><i /><i /><i /></span>
+          </button>
         </div>
         <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>{authBusy ? "Connecting…" : "Sign in"}</button>}<button type="button" className="top-icon-button" onClick={newChat} aria-label="New chat" title="New chat">✎</button><div className="top-actions-anchor"><button type="button" className="top-icon-button" aria-label="Current chat options" aria-expanded={topActionsOpen} onClick={() => { setTopActionsOpen((open) => !open); setChatMenuOpenId(null); }}>⋯</button>{topActionsOpen && <div className="chat-action-menu top-action-menu" role="menu"><button role="menuitem" onClick={() => void shareChat()}>↗ <span>Share current chat</span></button><button role="menuitem" onClick={() => activeChatId ? togglePin(activeChatId) : setActionNotice("Start and save a chat before pinning it.")}>⌖ <span>{activeChatId && pinnedChatIds.includes(activeChatId) ? "Unpin current chat" : "Pin current chat"}</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat()}>⌫ <span>Delete current chat</span></button></div>}</div></div>
       </header>
@@ -641,19 +648,19 @@ export default function Home() {
         <button className="menu-item primary" onClick={() => chooseView("New chat")}><span className="menu-icon">＋</span> New chat</button>
         <button className={`menu-item ${activeView === "Search" ? "selected" : ""}`} onClick={() => chooseView("Search")}><span className="menu-icon">⌕</span> Search</button>
         <div className="menu-section-label">WORKSPACE</div>
-        <button className="menu-item" onClick={() => chooseView("User")}><span className="menu-icon">♙</span> User <span className="menu-chevron">›</span></button>
-        <button className="menu-item" onClick={() => chooseView("ID")}><span className="menu-icon">▤</span> ID <span className="menu-chevron">›</span></button>
-        {activeView === "ID" && <div className="account-id-panel"><span className="menu-section-label">YOUR USER ID</span><code>{accountId || "Sign in to view your account ID"}</code>{accountId && <button className="history-item" onClick={() => void navigator.clipboard?.writeText(accountId)}>Copy ID</button>}</div>}
-        <button className="menu-item" onClick={() => chooseView("Referral")}><span className="menu-icon">↗</span> Referral <span className="menu-chevron">›</span></button>
-        <button className="menu-item" onClick={() => chooseView("Project")}><span className="menu-icon">▦</span> Project <span className="menu-chevron">›</span></button>
-        <button className="menu-item" onClick={() => chooseView("Plug-in")}><span className="menu-icon">⌘</span> Plug-in <span className="menu-chevron">›</span></button>
-        <button className="menu-item" onClick={() => chooseView("All")}><span className="menu-icon">☷</span> All <span className="menu-chevron">›</span></button>
+        <button className={`menu-item ${userMenuExpanded ? "selected" : ""}`} onClick={() => setUserMenuExpanded((open) => !open)} aria-expanded={userMenuExpanded}><span className="menu-icon">♙</span> User <span className="menu-chevron">{userMenuExpanded ? "⌄" : "›"}</span></button>
+        {userMenuExpanded && <div className="user-submenu">
+          <button className="menu-item nested" onClick={() => { setActiveView("ID"); setMenuOpen(false); }}><span className="menu-icon">▤</span> ID</button>
+          <button className="menu-item nested" onClick={() => { setActiveView("Referral"); setMenuOpen(false); }}><span className="menu-icon">↗</span> Referral</button>
+        </div>}
+        <button className={`menu-item ${activeView === "Project" ? "selected" : ""}`} onClick={() => chooseView("Project")}><span className="menu-icon">▦</span> Project <span className="menu-chevron">›</span></button>
+        <button className={`menu-item ${activeView === "Plug-in" ? "selected" : ""}`} onClick={() => chooseView("Plug-in")}><span className="menu-icon">⌘</span> Plug-in <span className="menu-chevron">›</span></button>
         <div className="menu-divider" />
         <div className="menu-section-label history-heading">CHAT HISTORY</div>
         <div className="history-scroll" aria-label="Scrollable chat history">
           {chats.length ? [...chats].sort((a, b) => Number(pinnedChatIds.includes(b.id)) - Number(pinnedChatIds.includes(a.id)) || new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime()).map((chat) => <div className={`history-row ${chat.id === activeChatId ? "active" : ""}`} key={chat.id}><button className="history-item" onClick={() => void openChat(chat)} title={chat.title}>{pinnedChatIds.includes(chat.id) ? "⌖ " : ""}{chat.title}</button><div className="history-actions"><button type="button" className="history-more" aria-label={`Options for ${chat.title}`} aria-expanded={chatMenuOpenId === chat.id} onClick={() => { setChatMenuOpenId((id) => id === chat.id ? null : chat.id); setTopActionsOpen(false); }}>⋯</button>{chatMenuOpenId === chat.id && <div className="chat-action-menu history-action-menu" role="menu"><button role="menuitem" onClick={() => { setChatMenuOpenId(null); void openChat(chat); }}>↗ <span>View chat</span></button><button role="menuitem" onClick={() => togglePin(chat.id)}>⌖ <span>{pinnedChatIds.includes(chat.id) ? "Unpin chat" : "Pin chat"}</span></button><button role="menuitem" onClick={() => void shareChat(chat)}>⇧ <span>Share chat</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat(chat)}>⌫ <span>Delete chat</span></button></div>}</div></div>) : <p className="empty-history">{accountEmail ? "Your saved chats will appear here." : "Sign in to save and reopen chats."}</p>}
         </div>
-        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "•"}</div><div className="account-summary"><strong>{accountEmail ? "Signed in" : "Guest"}</strong><small>{accountEmail ? "User ID: " + accountId : "Sign in to sync history"}</small>{accountEmail && <div className="account-actions"><button onClick={() => void googleSignIn(true)} disabled={authBusy}>Switch account</button><button onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); setAccountEmail(""); setAccountId(""); setMessages([]); setActiveChatId(null); }}>Sign out</button></div>}</div></div>
+        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "•"}</div><div className="account-summary"><strong>{accountEmail ? "Signed in" : "Guest"}</strong><small>{accountEmail ? "Account active" : "Sign in to sync history"}</small>{accountEmail && <div className="account-actions"><button onClick={() => void googleSignIn(true)} disabled={authBusy}>Switch account</button><button onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); setAccountEmail(""); setAccountId(""); setMessages([]); setActiveChatId(null); }}>Sign out</button></div>}</div></div>
       </aside>
 
       {actionNotice && <div className="action-notice" role="status"><span>{actionNotice}</span><button type="button" aria-label="Dismiss notice" onClick={() => setActionNotice("")}>×</button></div>}
@@ -662,7 +669,7 @@ export default function Home() {
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
-        {activeView === "Plug-in" ? <section className="plugin-workspace">
+        {activeView === "User" || activeView === "ID" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "ID" ? "Your account ID" : activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "You are using Xedrion as a guest."}</p>{activeView !== "Referral" && <div className="account-id-panel"><span className="menu-section-label">YOUR USER ID</span><code>{accountId || "Sign in to view your account ID"}</code>{accountId && <button className="history-item" onClick={() => void navigator.clipboard?.writeText(accountId)}>Copy ID</button>}</div>}{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => void googleSignIn()}>Sign in</button> : <button className="plugin-refresh" onClick={() => void getSupabaseBrowserClient().auth.signOut()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
           <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect MCP-compatible tools to your Xedrion workspace. Each connection belongs to your signed-in account.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div>
           {pluginError && <div className="notice error"><p>{pluginError}</p></div>}
           {pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
@@ -683,7 +690,7 @@ export default function Home() {
                 <div className="plugin-list">{plugins.map((plugin) => <article className="plugin-card" key={plugin.id}>
                   <div className="plugin-card-top"><div><strong>{plugin.name}</strong><small>{plugin.server_url}</small></div><span className={plugin.status === "connected" ? "plugin-status connected" : "plugin-status"}>{plugin.status}</span></div>
                   <p>{plugin.description || "MCP integration"}</p>
-                  <div className="plugin-card-bottom"><span>{plugin.tools?.length || 0} tools discovered</span><div><button type="button" onClick={() => { setSelectedPluginId(plugin.id); setSelectedPluginTool(plugin.tools?.[0]?.name || ""); }} disabled={!plugin.tools?.length}>View tools</button><button type="button" onClick={() => void changePluginStatus(plugin)} disabled={pluginBusy}>{plugin.status === "disabled" ? "Enable" : "Disable"}</button><button type="button" className="plugin-remove" onClick={() => void removePlugin(plugin)} disabled={pluginBusy}>Remove</button></div></div>
+                  <div className="plugin-card-bottom"><span>{plugin.tools?.length || 0} tools discovered</span><div><button type="button" onClick={() => { setSelectedPluginId(plugin.id); setSelectedPluginTool(plugin.tools?.[0]?.name || ""); setPluginToolResult(""); setPluginNotice("Plugin tools are ready to use."); }} disabled={!plugin.tools?.length}>View tools</button><button type="button" onClick={() => void changePluginStatus(plugin)} disabled={pluginBusy}>{plugin.status === "disabled" ? "Enable" : "Disable"}</button><button type="button" className="plugin-remove" onClick={() => void removePlugin(plugin)} disabled={pluginBusy}>Remove</button></div></div>
                   {selectedPluginId === plugin.id && plugin.tools?.length > 0 && <div className="plugin-tool-list"><strong>Available tools</strong>{plugin.tools.map((tool) => <button type="button" key={tool.name} onClick={() => setSelectedPluginTool(tool.name)} className={selectedPluginTool === tool.name ? "active" : ""}>{tool.name}<small>{tool.description || "No description supplied"}</small></button>)}</div>}
                 </article>)}</div>}
             </section>
@@ -709,7 +716,7 @@ export default function Home() {
         {authError && <div className="notice error"><p>{authError}</p></div>}
         <form className="composer" onSubmit={(e) => { e.preventDefault(); submitComposer(); }}>
           <label className="sr-only" htmlFor="query">Message</label>
-          <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
+          <textarea id="query" rows={2} value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!loading && !toolLoading) void submitComposer(); } }} placeholder={toolMode === "image" ? "Describe the image to generate..." : toolMode === "video" ? "Describe the video to create..." : toolMode === "file" ? "Enter the document content or spreadsheet rows..." : "Ask anything..."} />
           <div className="composer-bottom">
             <div className="composer-tools attachment-tools">
               <div className="attachment-anchor">
