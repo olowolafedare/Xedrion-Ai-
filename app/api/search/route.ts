@@ -43,7 +43,8 @@ function shouldSearchWeb(query: string): boolean {
   if (!q) return false;
   const explicitResearch = /\b(search the web|web search|look up|find sources|research|cite sources|with sources|source links|verify online|check online)\b/i.test(q);
   const timeSensitive = /\b(latest|most recent|current|currently|right now|today|tonight|this morning|yesterday|breaking|real[- ]time|live|news|weather|forecast|exchange rate|stock price|market price|open now|traffic|score|scores|last match|last result|standings|league table)\b/i.test(q);
-  return explicitResearch || timeSensitive || /^(please )?(search|browse|research|look up|find online)\b/i.test(q);
+  const sportsResearchIntent = isSportsQuery(q) && /\b(result|score|match|fixture|played|won|lost|draw|versus|vs|table|standings|stats|statistics)\b/i.test(q);
+  return explicitResearch || timeSensitive || sportsResearchIntent || /^(please )?(search|browse|research|look up|find online)\b/i.test(q);
 }
 
 function isSportsQuery(query: string): boolean {
@@ -282,8 +283,9 @@ export async function POST(request: NextRequest) {
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const needsWebSearch = shouldSearchWeb(query);
     const latestResultQuestion = isLatestResultQuestion(query);
+    const explicitHistoricalQuestion = /\b(19[0-9]{2}|20[01][0-9]|202[0-5])\b/.test(query);
     const freshness = needsWebSearch
-      ? (getSearchFreshness(query) || (isSportsQuery(query) && !latestResultQuestion ? "oneWeek" : null))
+      ? (getSearchFreshness(query) || (isSportsQuery(query) && !latestResultQuestion && !explicitHistoricalQuestion ? "oneWeek" : null))
       : null;
     const cacheQuery = "xedrion-capability-first-v6: " + query;
     const canUseSupabase = Boolean(supabaseUrl && serviceKey);
