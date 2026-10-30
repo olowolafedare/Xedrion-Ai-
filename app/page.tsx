@@ -548,7 +548,7 @@ export default function Home() {
   }
 
   return (
-    <main className="app-shell">
+    <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
       <header className="topbar">
         <div className="brand-area">
           <Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); setMenuOpen((open) => !open); }} aria-label="Open Xedrion menu">Xedrion</Link>
@@ -602,19 +602,6 @@ export default function Home() {
                   <button type="button" role="menuitem" onClick={() => { setAttachmentMenuOpen(false); fileInput.current?.click(); }}><span>▤</span> File</button>
                 </div>}
               </div>
-              <label className="response-mode-control">
-                <span className="sr-only">Text response format</span>
-                <select aria-label="Text response format" value={responseMode} onChange={(event) => setResponseMode(event.target.value as ResponseMode)}>
-                  <option value="normal">Text</option>
-                  <option value="essay">Essay</option>
-                  <option value="article">Article</option>
-                  <option value="report">Report</option>
-                  <option value="business_proposal">Business proposal</option>
-                  <option value="professional_letter">Professional letter</option>
-                  <option value="code">Code</option>
-                </select>
-              </label>
-              <span className="search-mode"><span className="online-dot" /> {toolMode === "search" ? "Web search" : toolMode === "image" ? "Image studio" : toolMode === "video" ? "Video studio" : "File creator"}</span>
             </div>
             {toolMode === "file" && <div className="file-options"><input aria-label="File title" value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} placeholder="File title" /><select aria-label="File format" value={fileFormat} onChange={(e) => setFileFormat(e.target.value as FileFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option><option value="docx">Word (.docx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="csv">CSV</option><option value="txt">TXT</option><option value="md">Markdown</option><option value="json">JSON</option></select></div>}<button className="send-button" type="button" onClick={() => { if (toolMode === "search" || toolMode === "image") void submitComposer(); else void runMediaTool(); }} disabled={(!query.trim() && !attachment) || loading || toolLoading} aria-label={toolMode === "search" ? "Send message" : "Generate"}>{loading || toolLoading ? <span className="spinner" /> : <span>↑</span>}</button>
           </div>
