@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getCachedAnswer, incrementCacheHit, saveCachedAnswer } from "@/lib/answer-cache";
 import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provider";
 import { buildTaskProfileSummary, buildUniversalTaskInstructions, classifyXedrionTask } from "@/lib/task-intelligence";
+import { detectSportsCategory, fetchStructuredSportsData } from "@/lib/sports-data";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -382,7 +383,9 @@ export async function POST(request: NextRequest) {
     const taskProfileSummary = buildTaskProfileSummary(taskProfile);
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const needsWebSearch = shouldSearchWeb(query);
+    const structuredSport = detectSportsCategory(query) || (getSportsTeamName(query) ? "football" : null);
+    const structuredSportsIntent = Boolean(structuredSport) && /\b(live|score|scores|result|results|last match|latest match|fixture|fixtures|standings|table|today|yesterday|current|latest|recent|news|transfer|injury|injuries|update|updates)\b/i.test(query);
+    const needsWebSearch = shouldSearchWeb(query) || structuredSportsIntent;
     const latestResultQuestion = isLatestResultQuestion(query);
     const explicitHistoricalQuestion = /\b(19[0-9]{2}|20[01][0-9]|202[0-5])\b/.test(query);
     const freshness = needsWebSearch
@@ -403,6 +406,11 @@ export async function POST(request: NextRequest) {
     const yearUtc = todayUtc.slice(0, 4);
     let sources: Source[] = [];
     let searchProvider = "";
+    const structuredSportsSources = structuredSportsIntent ? await fetchStructuredSportsData(query, getSportsTeamName(query)) : [];
+    if (structuredSportsSources.length) {
+      sources = structuredSportsSources;
+      searchProvider = "sportapi_plus_sportscore";
+    }
 
     if (needsWebSearch) {
     if (latestResultQuestion) {
@@ -430,7 +438,7 @@ export async function POST(request: NextRequest) {
       ]);
       // Dedicated all-competitions results searches are placed first so the model
       // sees the team's current results log before generic articles or league-only pages.
-      sources = mergeSources(teamResultsSearch, teamResultsFallback, officialManCity, officialTeamSearch, officialSearch, primary, expanded, fallbackOfficial, fallbackPrimary, fallbackExpanded).slice(0, 40);
+      sources = mergeSources(structuredSportsSources, teamResultsSearch, teamResultsFallback, officialManCity, officialTeamSearch, officialSearch, primary, expanded, fallbackOfficial, fallbackPrimary, fallbackExpanded).slice(0, 40);
       if (officialManCity.length || officialTeamSearch.length) searchProvider = "official_team_plus_web_search";
       else if (officialSearch.length || primary.length || expanded.length) searchProvider = "langsearch_plus_duckduckgo";
       else if (sources.length) searchProvider = "duckduckgo_web_search";
@@ -459,7 +467,7 @@ export async function POST(request: NextRequest) {
         searchDuckDuckGoWeb(query),
         searchDuckDuckGoWeb(query + " latest developments"),
       ]);
-      sources = mergeSources(primary, expanded, fallbackPrimary, fallbackExpanded).slice(0, 20);
+      sources = mergeSources(structuredSportsSources, primary, expanded, fallbackPrimary, fallbackExpanded).slice(0, 20);
       if (primary.length || expanded.length) searchProvider = "langsearch_plus_duckduckgo";
       else if (sources.length) searchProvider = "duckduckgo_web_search";
     }
