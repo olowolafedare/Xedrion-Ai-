@@ -11,6 +11,7 @@ type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Sour
 type ChatItem = { id: string; title: string; updated_at?: string };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
+type ResponseMode = "normal" | "essay" | "article" | "report" | "business_proposal" | "professional_letter" | "code";
 
 const quickGreeting = /^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.?\s]*$/i;
 
@@ -46,9 +47,26 @@ function cleanAnswerText(content: string) {
     .trim();
 }
 
-function renderAnswer(content: string) {
+function renderAnswer(content: string, documentMode = false, onCopy?: () => void) {
   const cleanText = cleanAnswerText(content);
   const paragraphs = cleanText.split(/\n\s*\n/).map((part) => part.replace(/\n/g, " ").trim()).filter(Boolean);
+  if (documentMode && paragraphs.length > 1) {
+    const title = paragraphs[0].replace(/^[“"']|[”"']$/g, "");
+    return (
+      <article className="document-frame">
+        <header className="document-frame-header">
+          <span className="document-type-label">DOCUMENT</span>
+          <h2>{title}</h2>
+          <button type="button" className="document-copy-button" onClick={onCopy}>Copy full document</button>
+        </header>
+        <div className="document-frame-body">
+          {paragraphs.slice(1).map((paragraph, index) => (
+            <p className="document-paragraph" key={"document-paragraph-" + index}>{paragraph}</p>
+          ))}
+        </div>
+      </article>
+    );
+  }
   return (
     <div className="answer-rich-text">
       {paragraphs.map((paragraph, index) => (
@@ -88,6 +106,7 @@ export default function Home() {
   const [feedbackReason, setFeedbackReason] = useState("incorrect");
   const [feedbackComment, setFeedbackComment] = useState("");
   const [toolMode, setToolMode] = useState<ToolMode>("search");
+  const [responseMode, setResponseMode] = useState<ResponseMode>("normal");
   const [toolLoading, setToolLoading] = useState(false);
   const [toolError, setToolError] = useState("");
   const [generatedImage, setGeneratedImage] = useState("");
@@ -220,7 +239,7 @@ export default function Home() {
       if (quickGreeting.test(q)) {
         data = { answer: /good morning/i.test(q) ? "Good morning! ☀️ How can I help you today?" : "Hello! 👋 What would you like to explore?", sources: [] };
       } else {
-        const response = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, conversation: priorMessages.map((m) => ({ role: m.role, content: m.content })) }) });
+        const response = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, responseMode, conversation: priorMessages.map((m) => ({ role: m.role, content: m.content })) }) });
         const payload = await response.json() as SearchResult & { error?: string };
         data = payload;
         if (!response.ok) throw new Error(payload.error || "I couldn't complete that search. Please try again.");
@@ -582,6 +601,18 @@ export default function Home() {
                   <button type="button" role="menuitem" onClick={() => { setAttachmentMenuOpen(false); fileInput.current?.click(); }}><span>▤</span> File</button>
                 </div>}
               </div>
+              <label className="response-mode-control">
+                <span className="sr-only">Text response format</span>
+                <select aria-label="Text response format" value={responseMode} onChange={(event) => setResponseMode(event.target.value as ResponseMode)}>
+                  <option value="normal">Text</option>
+                  <option value="essay">Essay</option>
+                  <option value="article">Article</option>
+                  <option value="report">Report</option>
+                  <option value="business_proposal">Business proposal</option>
+                  <option value="professional_letter">Professional letter</option>
+                  <option value="code">Code</option>
+                </select>
+              </label>
               <span className="search-mode"><span className="online-dot" /> {toolMode === "search" ? "Web search" : toolMode === "image" ? "Image studio" : toolMode === "video" ? "Video studio" : "File creator"}</span>
             </div>
             {toolMode === "file" && <div className="file-options"><input aria-label="File title" value={fileTitle} onChange={(e) => setFileTitle(e.target.value)} placeholder="File title" /><select aria-label="File format" value={fileFormat} onChange={(e) => setFileFormat(e.target.value as FileFormat)}><option value="pdf">PDF</option><option value="xlsx">Excel (.xlsx)</option><option value="docx">Word (.docx)</option><option value="pptx">PowerPoint (.pptx)</option><option value="csv">CSV</option><option value="txt">TXT</option><option value="md">Markdown</option><option value="json">JSON</option></select></div>}<button className="send-button" type="button" onClick={() => { if (toolMode === "search" || toolMode === "image") void submitComposer(); else void runMediaTool(); }} disabled={(!query.trim() && !attachment) || loading || toolLoading} aria-label={toolMode === "search" ? "Send message" : "Generate"}>{loading || toolLoading ? <span className="spinner" /> : <span>↑</span>}</button>
@@ -598,9 +629,11 @@ export default function Home() {
               ? messages.slice(0, index + 1).filter((item) => item.role === "user").length
               : 0;
             const showConversationAd = message.role === "user" && userQuestionNumber > 0 && userQuestionNumber % 6 === 0;
+            const previousUserPrompt = message.role === "assistant" ? [...messages.slice(0, index)].reverse().find((item) => item.role === "user")?.content || "" : "";
+            const documentResponse = message.role === "assistant" && message.content.length > 500 && /\\b(essay|article|report|proposal|business plan|research paper|formal letter|application letter|speech|memo|assignment|write-up)\\b/i.test(previousUserPrompt);
             return <div className="response-wrap" key={index}>
             {message.role === "user" ? <><div className="user-question"><p>{message.content}</p></div></> :
-            <div className="assistant-response"><div className="response-body"><div className="answer-text">{renderAnswer(message.content)}</div>{message.imageUrl && <div className="generated-media"><img src={message.imageUrl} alt="Image generated by Xedrion AI" /><a className="tool-button" href={message.imageUrl} download="xedrion-image.png">Download image</a></div>}{message.downloadUrl && <div className="generated-media"><a className="tool-button" href={message.downloadUrl} download={message.downloadName || "xedrion-analysis.xlsx"}>Download generated file</a></div>}
+            <div className="assistant-response"><div className="response-body"><div className="answer-text">{renderAnswer(message.content, documentResponse, () => void copyAnswer(message.content))}</div>{message.imageUrl && <div className="generated-media"><img src={message.imageUrl} alt="Image generated by Xedrion AI" /><a className="tool-button" href={message.imageUrl} download="xedrion-image.png">Download image</a></div>}{message.downloadUrl && <div className="generated-media"><a className="tool-button" href={message.downloadUrl} download={message.downloadName || "xedrion-analysis.xlsx"}>Download generated file</a></div>}
               <div className="response-actions"><button onClick={() => void copyAnswer(message.content)} title="Copy clean answer text">Copy</button>{message.feedbackStatus === "helpful" || message.feedbackStatus === "needs_work" ? <span aria-live="polite">Feedback saved</span> : <><button type="button" onClick={() => void sendFeedback(index, "helpful")} disabled={message.feedbackStatus === "saving"} title="This answer was helpful">👍 Helpful</button><button type="button" onClick={() => { setFeedbackForIndex(feedbackForIndex === index ? null : index); setFeedbackReason("incorrect"); setFeedbackComment(""); }} disabled={message.feedbackStatus === "saving"} title="Tell us what went wrong">👎</button></>}</div>{feedbackForIndex === index && <form className="feedback-panel" onSubmit={(event) => { event.preventDefault(); void sendFeedback(index, "needs_work", feedbackComment); }}><strong>What went wrong?</strong><label><input type="radio" name={"feedback-reason-" + index} value="incorrect" checked={feedbackReason === "incorrect"} onChange={() => setFeedbackReason("incorrect")} /> Incorrect answer</label><label><input type="radio" name={"feedback-reason-" + index} value="outdated" checked={feedbackReason === "outdated"} onChange={() => setFeedbackReason("outdated")} /> Outdated information</label><label><input type="radio" name={"feedback-reason-" + index} value="did_not_follow_instructions" checked={feedbackReason === "did_not_follow_instructions"} onChange={() => setFeedbackReason("did_not_follow_instructions")} /> Didn’t follow my instructions</label><label><input type="radio" name={"feedback-reason-" + index} value="poorly_formatted" checked={feedbackReason === "poorly_formatted"} onChange={() => setFeedbackReason("poorly_formatted")} /> Poorly formatted or unclear</label><label><input type="radio" name={"feedback-reason-" + index} value="other" checked={feedbackReason === "other"} onChange={() => setFeedbackReason("other")} /> Other</label><textarea value={feedbackComment} onChange={(event) => setFeedbackComment(event.target.value)} rows={2} maxLength={2000} placeholder="Add details (optional)" /><div><button type="button" onClick={() => setFeedbackForIndex(null)}>Cancel</button><button type="submit">Send feedback</button></div></form>}
             </div></div>}
           </div>;
