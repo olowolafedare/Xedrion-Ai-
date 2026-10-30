@@ -122,7 +122,7 @@ create policy "Users manage their own Xedrion chat messages"
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 revoke all on table public.xedrion_chats, public.xedrion_chat_messages from public, anon, service_role;
-grant usage on schema public to authenticated;
+grant usage on schema public to authenticated, service_role;
 grant select, insert, update, delete on public.xedrion_chats, public.xedrion_chat_messages to authenticated;
 
 create table if not exists public.crawl_queue (
