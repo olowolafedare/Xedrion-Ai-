@@ -633,12 +633,11 @@ export default function Home() {
   return (
     <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
       <header className="topbar">
-        <div className="brand-area">
-          <button type="button" className="nav-toggle-button" onClick={() => setMenuOpen((open) => !open)} aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen}>
-            <span className="nav-toggle-lines" aria-hidden="true"><i /><i /><i /></span>
+        <div className="brand-area brand-area-stacked">
+          <div className="brand-wordmark"><Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); newChat(); }}>Xedrion</Link><span className="brand-ai">AI</span></div>
+          <button type="button" className="nav-toggle-button nav-grid-button" onClick={() => setMenuOpen((open) => !open)} aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={menuOpen}>
+            <span className="nav-grid-icon" aria-hidden="true"><i /><i /><i /><i /></span>
           </button>
-          <Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); newChat(); }}>Xedrion</Link>
-          <span className="brand-ai">AI</span>
         </div>
         <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>{authBusy ? "Connecting…" : "Sign in"}</button>}<button type="button" className="top-icon-button" onClick={newChat} aria-label="New chat" title="New chat">✎</button><div className="top-actions-anchor"><button type="button" className="top-icon-button" aria-label="Current chat options" aria-expanded={topActionsOpen} onClick={() => { setTopActionsOpen((open) => !open); setChatMenuOpenId(null); }}>⋯</button>{topActionsOpen && <div className="chat-action-menu top-action-menu" role="menu"><button role="menuitem" onClick={() => void shareChat()}>↗ <span>Share current chat</span></button><button role="menuitem" onClick={() => activeChatId ? togglePin(activeChatId) : setActionNotice("Start and save a chat before pinning it.")}>⌖ <span>{activeChatId && pinnedChatIds.includes(activeChatId) ? "Unpin current chat" : "Pin current chat"}</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat()}>⌫ <span>Delete current chat</span></button></div>}</div></div>
       </header>
@@ -653,7 +652,6 @@ export default function Home() {
         {userMenuExpanded && <div className="user-submenu">
           <button className="menu-item nested" onClick={() => { setActiveView("ID"); setMenuOpen(false); }}><span className="menu-icon">▤</span> ID</button>
           <button className="menu-item nested" onClick={() => { setActiveView("Referral"); setMenuOpen(false); }}><span className="menu-icon">↗</span> Referral</button>
-          <div className="account-id-panel"><span className="menu-section-label">ACCOUNT ID</span><code>{accountId || "Sign in to view your account ID"}</code>{accountId && <button className="history-item" onClick={() => void navigator.clipboard?.writeText(accountId)}>Copy ID</button>}</div>
         </div>}
         <button className={`menu-item ${activeView === "Project" ? "selected" : ""}`} onClick={() => chooseView("Project")}><span className="menu-icon">▦</span> Project <span className="menu-chevron">›</span></button>
         <button className={`menu-item ${activeView === "Plug-in" ? "selected" : ""}`} onClick={() => chooseView("Plug-in")}><span className="menu-icon">⌘</span> Plug-in <span className="menu-chevron">›</span></button>
@@ -662,7 +660,7 @@ export default function Home() {
         <div className="history-scroll" aria-label="Scrollable chat history">
           {chats.length ? [...chats].sort((a, b) => Number(pinnedChatIds.includes(b.id)) - Number(pinnedChatIds.includes(a.id)) || new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime()).map((chat) => <div className={`history-row ${chat.id === activeChatId ? "active" : ""}`} key={chat.id}><button className="history-item" onClick={() => void openChat(chat)} title={chat.title}>{pinnedChatIds.includes(chat.id) ? "⌖ " : ""}{chat.title}</button><div className="history-actions"><button type="button" className="history-more" aria-label={`Options for ${chat.title}`} aria-expanded={chatMenuOpenId === chat.id} onClick={() => { setChatMenuOpenId((id) => id === chat.id ? null : chat.id); setTopActionsOpen(false); }}>⋯</button>{chatMenuOpenId === chat.id && <div className="chat-action-menu history-action-menu" role="menu"><button role="menuitem" onClick={() => { setChatMenuOpenId(null); void openChat(chat); }}>↗ <span>View chat</span></button><button role="menuitem" onClick={() => togglePin(chat.id)}>⌖ <span>{pinnedChatIds.includes(chat.id) ? "Unpin chat" : "Pin chat"}</span></button><button role="menuitem" onClick={() => void shareChat(chat)}>⇧ <span>Share chat</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat(chat)}>⌫ <span>Delete chat</span></button></div>}</div></div>) : <p className="empty-history">{accountEmail ? "Your saved chats will appear here." : "Sign in to save and reopen chats."}</p>}
         </div>
-        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "•"}</div><div className="account-summary"><strong>{accountEmail ? "Signed in" : "Guest"}</strong><small>{accountEmail ? "User ID: " + accountId : "Sign in to sync history"}</small>{accountEmail && <div className="account-actions"><button onClick={() => void googleSignIn(true)} disabled={authBusy}>Switch account</button><button onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); setAccountEmail(""); setAccountId(""); setMessages([]); setActiveChatId(null); }}>Sign out</button></div>}</div></div>
+        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "•"}</div><div className="account-summary"><strong>{accountEmail ? "Signed in" : "Guest"}</strong><small>{accountEmail ? "Account active" : "Sign in to sync history"}</small>{accountEmail && <div className="account-actions"><button onClick={() => void googleSignIn(true)} disabled={authBusy}>Switch account</button><button onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); setAccountEmail(""); setAccountId(""); setMessages([]); setActiveChatId(null); }}>Sign out</button></div>}</div></div>
       </aside>
 
       {actionNotice && <div className="action-notice" role="status"><span>{actionNotice}</span><button type="button" aria-label="Dismiss notice" onClick={() => setActionNotice("")}>×</button></div>}
