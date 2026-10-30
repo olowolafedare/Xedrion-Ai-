@@ -91,7 +91,7 @@ function rankSourcesForQuery(sources: Source[], query: string, latestResultQuest
     let score = terms.reduce((total, term) => total + (haystack.includes(term) ? 2 : 0), 0);
     if (latestResultQuestion) {
       let hostname = "";
-      try { hostname = new URL(source.url).hostname.toLowerCase().replace(/^www\\./, ""); } catch {}
+      try { hostname = new URL(source.url).hostname.toLowerCase().replace(/^www\./, ""); } catch {}
       if (officialSportsDomains.some((domain) => hostname === domain || hostname.endsWith("." + domain))) score += 8;
       if (/match report|full-time|full time|result|recap|final score|match centre/i.test(source.title + " " + (source.snippet || ""))) score += 4;
       if (/preview|prediction|odds|upcoming fixture|next match|tickets/i.test(source.title + " " + (source.snippet || ""))) score -= 7;
