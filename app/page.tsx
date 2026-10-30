@@ -33,6 +33,7 @@ function cleanAnswerText(content: string) {
     .replace(/^\s{0,3}>\s?/gm, "")
     .replace(/^\s{0,3}[-*+]\s+/gm, "")
     .replace(/^\s*[-*_]{3,}\s*$/gm, "")
+    .replace(/^\s*\/{2,}\s*$/gm, "")
     .replace(/\*\*(.*?)\*\*/g, "$1")
     .replace(/__(.*?)__/g, "$1")
     .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "$1")
