@@ -457,3 +457,13 @@ html, body, button, input, textarea, select {
 .account-workspace h1{font-size:25px;margin:0 0 12px}
 .account-workspace p{color:#666;font-size:14px;line-height:1.6}
 @media(max-width:600px){.nav-toggle-button{width:34px;height:34px;flex-basis:34px}.brand-area{gap:7px}.account-workspace{margin:18px auto;padding:18px}}
+
+
+/* Place the app switcher directly below the Xedrion wordmark */
+.brand-area-stacked{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:5px;height:100%}
+.brand-wordmark{display:flex;align-items:baseline;gap:4px;line-height:1}
+.nav-grid-button{width:29px;height:25px;min-height:25px;flex:0 0 25px;padding:4px;border:0;border-radius:7px;background:transparent}
+.nav-grid-button:hover,.nav-grid-button[aria-expanded="true"]{background:#383838}
+.nav-grid-icon{display:grid;grid-template-columns:repeat(2,6px);grid-template-rows:repeat(2,6px);gap:3px}
+.nav-grid-icon i{display:block;width:6px;height:6px;border:1.5px solid currentColor;border-radius:1.5px}
+@media(max-width:600px){.brand-area-stacked{gap:3px}.nav-grid-button{width:27px;height:23px;min-height:23px;flex-basis:23px}}
