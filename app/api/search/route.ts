@@ -48,7 +48,7 @@ function shouldSearchWeb(query: string): boolean {
 }
 
 function isSportsQuery(query: string): boolean {
-  return /\b(sport|football|soccer|premier league|champions league|manchester city|man city|mancity|aston villa|arsenal|chelsea|liverpool|manchester united|man united|real madrid|barcelona|nba|nfl|tennis|cricket|rugby|match|fixture|league table|standings)\b/i.test(query);
+  return /\b(sport|football|soccer|premier league|champions league|manchester city|man city|mancity|aston villa|arsenal|chelsea|liverpool|manchester united|man united|tottenham|everton|newcastle|west ham|brighton|nottingham forest|brentford|fulham|crystal palace|bournemouth|wolves|wolverhampton|burnley|leeds|sunderland|real madrid|barcelona|atletico madrid|psg|paris saint-germain|bayern|inter milan|juventus|borussia dortmund|nba|nfl|tennis|cricket|rugby|match|fixture|league table|standings)\b/i.test(query);
 }
 
 function isLatestResultQuestion(query: string): boolean {
