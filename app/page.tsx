@@ -24,142 +24,38 @@ function isFileGenerationIntent(prompt: string) {
 }
 
 
-function renderInlineText(text: string, keyPrefix: string, sources: Source[] = []) {
-  const tokenPattern = /(\[\d{1,2}\]|\*\*[^*\n]+\*\*|~~[^~\n]+~~|`[^`\n]+`|\*[^*\n]+\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
-  return text.split(tokenPattern).map((part, index) => {
-    const key = keyPrefix + "-inline-" + index;
-    if (part.startsWith("**") && part.endsWith("**")) return <strong key={key}>{part.slice(2, -2)}</strong>;
-    if (part.startsWith("~~") && part.endsWith("~~")) return <del key={key}>{part.slice(2, -2)}</del>;
-    if (part.startsWith("`") && part.endsWith("`")) return <code className="answer-inline-code" key={key}>{part.slice(1, -1)}</code>;
-    if (part.startsWith("*") && part.endsWith("*")) return <em key={key}>{part.slice(1, -1)}</em>;
-    if (/^\[\d{1,2}\]$/.test(part)) return null;
-    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
-    if (link) {
-      try {
-        const url = new URL(link[2]);
-        if (url.protocol === "https:" || url.protocol === "http:") {
-          return <a className="answer-link" key={key} href={url.toString()} target="_blank" rel="noopener noreferrer">{link[1]}</a>;
-        }
-      } catch { /* render malformed links as plain text */ }
-    }
-    return part;
-  });
+function cleanAnswerText(content: string) {
+  return content
+    .replace(/\r\n?/g, "\n")
+    .replace(/^\s*\x60{3}[^\n]*$/gm, "")
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, "$1")
+    .replace(/^\s{0,3}#{1,6}\s*/gm, "")
+    .replace(/^\s{0,3}>\s?/gm, "")
+    .replace(/^\s{0,3}[-*+]\s+/gm, "")
+    .replace(/^\s*[-*_]{3,}\s*$/gm, "")
+    .replace(/\*\*(.*?)\*\*/g, "$1")
+    .replace(/__(.*?)__/g, "$1")
+    .replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "$1")
+    .replace(/(?<!_)_([^_\n]+)_(?!_)/g, "$1")
+    .replace(/~~(.*?)~~/g, "$1")
+    .replace(/\x60([^\x60\n]+)\x60/g, "$1")
+    .replace(/\[(\d{1,2})\]/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
-function parseTableCells(line: string) {
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+function renderAnswer(content: string) {
+  const cleanText = cleanAnswerText(content);
+  const paragraphs = cleanText.split(/\n\s*\n/).map((part) => part.replace(/\n/g, " ").trim()).filter(Boolean);
+  return (
+    <div className="answer-rich-text">
+      {paragraphs.map((paragraph, index) => (
+        <p className="answer-paragraph" key={"answer-paragraph-" + index}>{paragraph}</p>
+      ))}
+    </div>
+  );
 }
-
-function renderAnswer(content: string, sources: Source[] = []) {
-  const lines = content.replace(/\r\n/g, "\n").split("\n");
-  const nodes: React.ReactNode[] = [];
-  const isBlockStart = (value: string) =>
-    /^(#{1,4}\s+|[-*•]\s+|\d{1,3}[.)]\s+|>\s?|\x60{3}|[-*_]{3,}$)/.test(value.trim());
-
-  let index = 0;
-  while (index < lines.length) {
-    const line = lines[index].trim();
-    const key = "answer-block-" + index;
-    if (!line) { index += 1; continue; }
-
-    if (line.startsWith("```")) {
-      const language = line.slice(3).trim().toLowerCase();
-      const codeLines: string[] = [];
-      index += 1;
-      while (index < lines.length && !lines[index].trim().startsWith("```")) {
-        codeLines.push(lines[index]);
-        index += 1;
-      }
-      if (index < lines.length) index += 1;
-      nodes.push(<pre className="answer-code-block" key={key}><code data-language={language || undefined}>{codeLines.join("\n")}</code></pre>);
-      continue;
-    }
-
-    const nextLine = lines[index + 1]?.trim() || "";
-    const isTableSeparator = /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(nextLine);
-    if (line.includes("|") && isTableSeparator) {
-      const headers = parseTableCells(line);
-      const rows: string[][] = [];
-      index += 2;
-      while (index < lines.length && lines[index].trim().includes("|")) {
-        rows.push(parseTableCells(lines[index]));
-        index += 1;
-      }
-      nodes.push(<div className="answer-table-wrap" key={key}><table className="answer-table">
-        <thead><tr>{headers.map((cell, cellIndex) => <th key={cellIndex}>{renderInlineText(cell, key + "-h-" + cellIndex, sources)}</th>)}</tr></thead>
-        <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex}>{headers.map((_, cellIndex) => <td key={cellIndex}>{renderInlineText(row[cellIndex] || "—", key + "-r-" + rowIndex + "-" + cellIndex, sources)}</td>)}</tr>)}</tbody>
-      </table></div>);
-      continue;
-    }
-
-    const heading = line.match(/^(#{1,4})\s+(.+)$/);
-    if (heading) {
-      const Heading = heading[1].length === 1 ? "h2" : heading[1].length === 2 ? "h3" : "h4";
-      nodes.push(<Heading className="answer-heading" key={key}>{renderInlineText(heading[2], key, sources)}</Heading>);
-      index += 1;
-      continue;
-    }
-
-    const numbered = line.match(/^(\d{1,3})[.)]\s+(.+)$/);
-    if (numbered) {
-      const items: string[] = [numbered[2]];
-      index += 1;
-      while (index < lines.length) {
-        const match = lines[index].trim().match(/^\d{1,3}[.)]\s+(.+)$/);
-        if (!match) break;
-        items.push(match[1]);
-        index += 1;
-      }
-      nodes.push(<ol className="answer-list answer-ordered-list" start={Number(numbered[1])} key={key}>
-        {items.map((item, itemIndex) => <li key={itemIndex}>{renderInlineText(item, key + "-item-" + itemIndex, sources)}</li>)}
-      </ol>);
-      continue;
-    }
-
-    const bullet = line.match(/^[-*•]\s+(.+)$/);
-    if (bullet) {
-      const items: string[] = [bullet[1]];
-      index += 1;
-      while (index < lines.length) {
-        const match = lines[index].trim().match(/^[-*•]\s+(.+)$/);
-        if (!match) break;
-        items.push(match[1]);
-        index += 1;
-      }
-      nodes.push(<ul className="answer-list answer-bullet-list" key={key}>
-        {items.map((item, itemIndex) => <li key={itemIndex}>{renderInlineText(item, key + "-item-" + itemIndex, sources)}</li>)}
-      </ul>);
-      continue;
-    }
-
-    if (line.startsWith(">")) {
-      const quoteLines: string[] = [];
-      while (index < lines.length && lines[index].trim().startsWith(">")) {
-        quoteLines.push(lines[index].trim().replace(/^>\s?/, ""));
-        index += 1;
-      }
-      nodes.push(<blockquote className="answer-quote" key={key}>{renderInlineText(quoteLines.join(" "), key, sources)}</blockquote>);
-      continue;
-    }
-
-    if (/^[-*_]{3,}$/.test(line)) {
-      nodes.push(<hr className="answer-divider" key={key} />);
-      index += 1;
-      continue;
-    }
-
-    const paragraphLines = [line];
-    index += 1;
-    while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index]) &&
-      !(lines[index].includes("|") && /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(lines[index + 1]?.trim() || ""))) {
-      paragraphLines.push(lines[index].trim());
-      index += 1;
-    }
-    nodes.push(<p className="answer-paragraph" key={key}>{renderInlineText(paragraphLines.join(" "), key, sources)}</p>);
-  }
-  return <div className="answer-rich-text">{nodes}</div>;
-}
-
 export default function Home() {
   const [query, setQuery] = useState("");
   const [promptCount, setPromptCount] = useState(0);
@@ -337,6 +233,28 @@ export default function Home() {
     } finally { setLoading(false); }
   }
 
+  async function copyAnswer(content: string) {
+    const cleanText = cleanAnswerText(content);
+    try {
+      await navigator.clipboard.writeText(cleanText);
+      setActionNotice("Answer copied.");
+    } catch {
+      try {
+        const field = document.createElement("textarea");
+        field.value = cleanText;
+        field.setAttribute("readonly", "");
+        field.style.position = "fixed";
+        field.style.opacity = "0";
+        document.body.appendChild(field);
+        field.select();
+        const copied = document.execCommand("copy");
+        field.remove();
+        setActionNotice(copied ? "Answer copied." : "Copy is not available in this browser.");
+      } catch {
+        setActionNotice("Copy is not available in this browser.");
+      }
+    }
+  }
   async function sendFeedback(index: number, rating: "helpful" | "needs_work", feedbackNote = "") {
     const message = messages[index];
     if (!message || message.role !== "assistant" || message.feedbackStatus) return;
@@ -656,8 +574,8 @@ export default function Home() {
           <div className="composer-bottom">
             <div className="composer-tools attachment-tools">
               <div className="attachment-anchor">
-                <button type="button" className="plus-button" aria-label="Add attachment" aria-expanded={attachmentMenuOpen} onClick={() => setAttachmentMenuOpen((open) => !open)}>＋</button>
-                {attachmentMenuOpen && <div className="attachment-menu" role="menu">
+                <button type="button" className="plus-button" aria-label="Add attachment" aria-haspopup="menu" aria-controls="attachment-menu" aria-expanded={attachmentMenuOpen} onClick={() => setAttachmentMenuOpen((open) => !open)}>＋</button>
+                {attachmentMenuOpen && <div id="attachment-menu" className="attachment-menu" role="menu">
                   <button type="button" role="menuitem" onClick={() => { setAttachmentMenuOpen(false); cameraInput.current?.click(); }}> <span>◉</span> Upload from camera</button>
                   <button type="button" role="menuitem" onClick={() => { setAttachmentMenuOpen(false); photoInput.current?.click(); }}><span>▧</span> Photo</button>
                   <button type="button" role="menuitem" onClick={() => { setAttachmentMenuOpen(false); fileInput.current?.click(); }}><span>▤</span> File</button>
@@ -681,8 +599,8 @@ export default function Home() {
             const showConversationAd = message.role === "user" && userQuestionNumber > 0 && userQuestionNumber % 6 === 0;
             return <div className="response-wrap" key={index}>
             {message.role === "user" ? <><div className="user-question"><p>{message.content}</p></div></> :
-            <div className="assistant-response"><div className="response-body"><div className="answer-text">{renderAnswer(message.content, message.sources || [])}</div>{message.imageUrl && <div className="generated-media"><img src={message.imageUrl} alt="Image generated by Xedrion AI" /><a className="tool-button" href={message.imageUrl} download="xedrion-image.png">Download image</a></div>}{message.downloadUrl && <div className="generated-media"><a className="tool-button" href={message.downloadUrl} download={message.downloadName || "xedrion-analysis.xlsx"}>Download generated file</a></div>}
-              <div className="response-actions"><button onClick={() => { void navigator.clipboard?.writeText(message.content); }} title="Copy answer">Copy</button>{message.feedbackStatus === "helpful" || message.feedbackStatus === "needs_work" ? <span aria-live="polite">Feedback saved</span> : <><button type="button" onClick={() => void sendFeedback(index, "helpful")} disabled={message.feedbackStatus === "saving"} title="This answer was helpful">👍 Helpful</button><button type="button" onClick={() => { setFeedbackForIndex(feedbackForIndex === index ? null : index); setFeedbackReason("incorrect"); setFeedbackComment(""); }} disabled={message.feedbackStatus === "saving"} title="Tell us what went wrong">👎</button></>}</div>{feedbackForIndex === index && <form className="feedback-panel" onSubmit={(event) => { event.preventDefault(); void sendFeedback(index, "needs_work", feedbackComment); }}><strong>What went wrong?</strong><label><input type="radio" name={"feedback-reason-" + index} value="incorrect" checked={feedbackReason === "incorrect"} onChange={() => setFeedbackReason("incorrect")} /> Incorrect answer</label><label><input type="radio" name={"feedback-reason-" + index} value="outdated" checked={feedbackReason === "outdated"} onChange={() => setFeedbackReason("outdated")} /> Outdated information</label><label><input type="radio" name={"feedback-reason-" + index} value="did_not_follow_instructions" checked={feedbackReason === "did_not_follow_instructions"} onChange={() => setFeedbackReason("did_not_follow_instructions")} /> Didn’t follow my instructions</label><label><input type="radio" name={"feedback-reason-" + index} value="poorly_formatted" checked={feedbackReason === "poorly_formatted"} onChange={() => setFeedbackReason("poorly_formatted")} /> Poorly formatted or unclear</label><label><input type="radio" name={"feedback-reason-" + index} value="other" checked={feedbackReason === "other"} onChange={() => setFeedbackReason("other")} /> Other</label><textarea value={feedbackComment} onChange={(event) => setFeedbackComment(event.target.value)} rows={2} maxLength={2000} placeholder="Add details (optional)" /><div><button type="button" onClick={() => setFeedbackForIndex(null)}>Cancel</button><button type="submit">Send feedback</button></div></form>}
+            <div className="assistant-response"><div className="response-body"><div className="answer-text">{renderAnswer(message.content)}</div>{message.imageUrl && <div className="generated-media"><img src={message.imageUrl} alt="Image generated by Xedrion AI" /><a className="tool-button" href={message.imageUrl} download="xedrion-image.png">Download image</a></div>}{message.downloadUrl && <div className="generated-media"><a className="tool-button" href={message.downloadUrl} download={message.downloadName || "xedrion-analysis.xlsx"}>Download generated file</a></div>}
+              <div className="response-actions"><button onClick={() => void copyAnswer(message.content)} title="Copy clean answer text">Copy</button>{message.feedbackStatus === "helpful" || message.feedbackStatus === "needs_work" ? <span aria-live="polite">Feedback saved</span> : <><button type="button" onClick={() => void sendFeedback(index, "helpful")} disabled={message.feedbackStatus === "saving"} title="This answer was helpful">👍 Helpful</button><button type="button" onClick={() => { setFeedbackForIndex(feedbackForIndex === index ? null : index); setFeedbackReason("incorrect"); setFeedbackComment(""); }} disabled={message.feedbackStatus === "saving"} title="Tell us what went wrong">👎</button></>}</div>{feedbackForIndex === index && <form className="feedback-panel" onSubmit={(event) => { event.preventDefault(); void sendFeedback(index, "needs_work", feedbackComment); }}><strong>What went wrong?</strong><label><input type="radio" name={"feedback-reason-" + index} value="incorrect" checked={feedbackReason === "incorrect"} onChange={() => setFeedbackReason("incorrect")} /> Incorrect answer</label><label><input type="radio" name={"feedback-reason-" + index} value="outdated" checked={feedbackReason === "outdated"} onChange={() => setFeedbackReason("outdated")} /> Outdated information</label><label><input type="radio" name={"feedback-reason-" + index} value="did_not_follow_instructions" checked={feedbackReason === "did_not_follow_instructions"} onChange={() => setFeedbackReason("did_not_follow_instructions")} /> Didn’t follow my instructions</label><label><input type="radio" name={"feedback-reason-" + index} value="poorly_formatted" checked={feedbackReason === "poorly_formatted"} onChange={() => setFeedbackReason("poorly_formatted")} /> Poorly formatted or unclear</label><label><input type="radio" name={"feedback-reason-" + index} value="other" checked={feedbackReason === "other"} onChange={() => setFeedbackReason("other")} /> Other</label><textarea value={feedbackComment} onChange={(event) => setFeedbackComment(event.target.value)} rows={2} maxLength={2000} placeholder="Add details (optional)" /><div><button type="button" onClick={() => setFeedbackForIndex(null)}>Cancel</button><button type="submit">Send feedback</button></div></form>}
             </div></div>}
           </div>;
           })}
