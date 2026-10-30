@@ -383,7 +383,8 @@ export async function POST(request: NextRequest) {
     const taskProfileSummary = buildTaskProfileSummary(taskProfile);
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const structuredSportsIntent = Boolean(detectSportsCategory(query)) && /\\b(live|score|scores|result|results|last match|latest match|fixture|fixtures|standings|table|today|yesterday|current|latest|recent|news|transfer|injury|injuries|update|updates)\\b/i.test(query);
+    const structuredSport = detectSportsCategory(query) || (getSportsTeamName(query) ? "football" : null);
+    const structuredSportsIntent = Boolean(structuredSport) && /\b(live|score|scores|result|results|last match|latest match|fixture|fixtures|standings|table|today|yesterday|current|latest|recent|news|transfer|injury|injuries|update|updates)\b/i.test(query);
     const needsWebSearch = shouldSearchWeb(query) || structuredSportsIntent;
     const latestResultQuestion = isLatestResultQuestion(query);
     const explicitHistoricalQuestion = /\b(19[0-9]{2}|20[01][0-9]|202[0-5])\b/.test(query);
