@@ -476,6 +476,24 @@ export async function POST(request: NextRequest) {
     }
 
     sources = rankSourcesForQuery(sources, query, latestResultQuestion, taskProfile);
+    if (taskProfile.kpiRequested && needsWebSearch) {
+      // For KPI research, exclude generic search hits when they contain no relevant
+      // metric, target, performance or financial evidence.
+      sources = sources.filter((source) =>
+        /kpi|key performance|performance indicator|metric|revenue|profit|margin|conversion|retention|churn|customer acquisition|roi|roas|target|variance|growth rate|benchmark|dashboard|financial result/i.test(
+          source.title + " " + (source.snippet || ""),
+        ),
+      );
+      if (!sources.length) {
+        return NextResponse.json({
+          answer: "I couldn't find sufficiently relevant KPI evidence for this request. Please refine the metric, organisation, industry or reporting period so I can verify the right information.",
+          sources: [],
+          cached: false,
+          answerMode: "insufficient_kpi_evidence",
+          searchProvider: searchProvider || "no_relevant_kpi_sources",
+        });
+      }
+    }
     const context = sources.slice(0, 8).map((source, index) =>
       "[" + (index + 1) + "] " + source.title.slice(0, 180) + (source.datePublished ? "\nPublished: " + source.datePublished : "") + "\nURL: " + source.url + "\n" + (source.snippet || "").slice(0, 700)
     ).join("\n\n");
