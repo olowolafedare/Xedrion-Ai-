@@ -55,6 +55,23 @@ function isSportsQuery(query: string): boolean {
   return /\b(sport|football|soccer|premier league|champions league|manchester city|man city|mancity|aston villa|arsenal|chelsea|liverpool|manchester united|man united|tottenham|everton|newcastle|west ham|brighton|nottingham forest|brentford|fulham|crystal palace|bournemouth|wolves|wolverhampton|burnley|leeds|sunderland|real madrid|barcelona|atletico madrid|psg|paris saint-germain|bayern|inter milan|juventus|borussia dortmund|nba|nfl|tennis|cricket|rugby|match|fixture|league table|standings)\b/i.test(query);
 }
 
+function getSportsTeamName(query: string): string | null {
+  const teams: Array<[RegExp, string]> = [
+    [/\barsenal\b/i, "Arsenal"], [/\bchelsea\b/i, "Chelsea"], [/\bliverpool\b/i, "Liverpool"],
+    [/\b(man(?:chester)?\s*city|mancity)\b/i, "Manchester City"],
+    [/\b(man(?:chester)?\s*united|manutd)\b/i, "Manchester United"],
+    [/\b(tottenham|spurs)\b/i, "Tottenham"], [/\beverton\b/i, "Everton"],
+    [/\bnewcastle\b/i, "Newcastle United"], [/\baston villa\b/i, "Aston Villa"],
+    [/\bwest ham\b/i, "West Ham"], [/\bbrighton\b/i, "Brighton"],
+    [/\bnottingham forest\b/i, "Nottingham Forest"], [/\bbrentford\b/i, "Brentford"],
+    [/\bfulham\b/i, "Fulham"], [/\bcrystal palace\b/i, "Crystal Palace"],
+    [/\bbarcelona\b/i, "Barcelona"], [/\breal madrid\b/i, "Real Madrid"],
+    [/\bbayern(?: munich)?\b/i, "Bayern Munich"], [/\bjuventus\b/i, "Juventus"],
+    [/\binter milan\b/i, "Inter Milan"], [/\bparis saint-germain\b|\bpsg\b/i, "Paris Saint-Germain"],
+  ];
+  return teams.find(([pattern]) => pattern.test(query))?.[1] || null;
+}
+
 function getOfficialSportsDomain(query: string): string | null {
   const teams: Array<[RegExp, string]> = [
     [/\bchelsea\b/i, "chelseafc.com"],
@@ -395,7 +412,11 @@ export async function POST(request: NextRequest) {
       const officialDomainQuery = officialDomain
         ? "site:" + officialDomain + " fixtures results " + yearUtc + " all competitions latest completed match score opponent date"
         : query + " official team fixtures results " + yearUtc + " all competitions latest completed match opponent score event date";
-      const [primary, expanded, officialSearch, officialTeamSearch, officialManCity, fallbackPrimary, fallbackExpanded, fallbackOfficial] = await Promise.all([
+      const teamName = getSportsTeamName(query);
+      const teamResultsQuery = teamName
+        ? '"' + teamName + '" fixtures results all competitions latest completed match ' + yearUtc + ' score date'
+        : query + " team fixtures results all competitions latest completed match " + yearUtc + " score date";
+      const [primary, expanded, officialSearch, officialTeamSearch, officialManCity, fallbackPrimary, fallbackExpanded, fallbackOfficial, teamResultsSearch, teamResultsFallback] = await Promise.all([
         searchLangSearch(query, freshness, 10),
         searchLangSearch(query + " latest completed match result final score opponent competition event date " + yearUtc + " as of " + todayUtc, freshness, 10),
         searchLangSearch(query + " official club fixtures results " + yearUtc + " latest completed match result score event date", null, 10),
@@ -404,8 +425,12 @@ export async function POST(request: NextRequest) {
         searchDuckDuckGoWeb(query),
         searchDuckDuckGoWeb(query + " latest completed match result score " + yearUtc),
         searchDuckDuckGoWeb(officialDomainQuery),
+        searchLangSearch(teamResultsQuery, null, 12),
+        searchDuckDuckGoWeb(teamResultsQuery),
       ]);
-      sources = mergeSources(officialManCity, officialTeamSearch, officialSearch, primary, expanded, fallbackOfficial, fallbackPrimary, fallbackExpanded).slice(0, 32);
+      // Dedicated all-competitions results searches are placed first so the model
+      // sees the team's current results log before generic articles or league-only pages.
+      sources = mergeSources(teamResultsSearch, teamResultsFallback, officialManCity, officialTeamSearch, officialSearch, primary, expanded, fallbackOfficial, fallbackPrimary, fallbackExpanded).slice(0, 40);
       if (officialManCity.length || officialTeamSearch.length) searchProvider = "official_team_plus_web_search";
       else if (officialSearch.length || primary.length || expanded.length) searchProvider = "langsearch_plus_duckduckgo";
       else if (sources.length) searchProvider = "duckduckgo_web_search";
