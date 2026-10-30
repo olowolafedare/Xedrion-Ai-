@@ -1,5 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { lookup } from "node:dns/promises";
+function isPrivateAddress(address: string) {
+  const ip = address.toLowerCase();
+  if (ip.includes(":")) {
+    if (ip.startsWith("::ffff:")) return isPrivateAddress(ip.slice(7));
+    return ip === "::" || ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") || /^fe[89ab]/.test(ip);
+  }
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
+  const [a, b] = parts;
+  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+async function assertPublicHost(url: URL) {
+  const records = await lookup(url.hostname, { all: true, verbatim: true });
+  if (!records.length || records.some((record) => isPrivateAddress(record.address))) throw new Error("MCP server host resolves to a private or reserved network address.");
+}
+
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -84,6 +102,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const url = validateServerUrl(body.serverUrl);
+    await assertPublicHost(url);
     const sessionId = await initialize(url);
     const listed = await rpc(url, "tools/list", {}, sessionId || undefined);
     const discoveredTools: unknown[] = Array.isArray(listed.result.tools) ? listed.result.tools.slice(0, 100) as unknown[] : [];
