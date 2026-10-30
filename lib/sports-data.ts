@@ -29,7 +29,9 @@ function toSources(payload: unknown, provider: string): SportsDataSource[] {
   const root = payload as Record<string, unknown>;
   const raw = Array.isArray(root.fixtures) ? root.fixtures
     : Array.isArray(root.matches) ? root.matches
-    : Array.isArray(root.data) ? root.data : [];
+    : Array.isArray(root.data) ? root.data
+    : Array.isArray((root.data as Record<string, unknown> | undefined)?.matches) ? ((root.data as Record<string, unknown>).matches as unknown[])
+    : [];
   return raw.slice(0, 100).flatMap((entry: unknown) => {
     if (!entry || typeof entry !== "object") return [];
     const item = entry as Record<string, unknown>;
@@ -47,7 +49,7 @@ function toSources(payload: unknown, provider: string): SportsDataSource[] {
     const snippet = [provider, "Sport: " + String(item.sport ?? "sports"), "Competition: " + league, "Event date: " + date, "Status: " + status, "Score: " + score].join(" | ");
     return [{
       title,
-      url: "https://sportscore.com/api/widget/matches/?sport=" + sport + "&limit=30&src=xedrion-ai.vercel.app&match=" + encodeURIComponent(String(item.slug ?? item.id ?? home + "-vs-" + away)),
+      url: provider === "SportScore" ? "https://sportscore.com/" : "https://sportapi.ai/docs",
       snippet,
       ...(date ? { datePublished: date } : {}),
     }];
@@ -75,7 +77,7 @@ export async function fetchStructuredSportsData(query: string): Promise<SportsDa
   if (!latestOrLive) return [];
 
   const tasks: Array<Promise<SportsDataSource[]>> = [];
-  const sportScoreUrl = "https://sportscore.com/api/widget/matches/?sport=" + sport + "&limit=30&src=xedrion-ai.vercel.app";
+  const sportScoreUrl = "https://sportscore.com/api/widget/matches/?sport=" + sport + "&limit=50&src=xedrion-ai.vercel.app";
   tasks.push(safeJson(sportScoreUrl).then((payload) => toSources(payload, "SportScore")));
 
   const apiKey = process.env.SPORT_API_KEY || process.env.SPORTS_API_KEY;
