@@ -57,17 +57,17 @@ function isSportsQuery(query: string): boolean {
 
 function getSportsTeamName(query: string): string | null {
   const teams: Array<[RegExp, string]> = [
-    [/\\barsenal\\b/i, "Arsenal"], [/\\bchelsea\\b/i, "Chelsea"], [/\\bliverpool\\b/i, "Liverpool"],
-    [/\\b(man(?:chester)?\\s*city|mancity)\\b/i, "Manchester City"],
-    [/\\b(man(?:chester)?\\s*united|manutd)\\b/i, "Manchester United"],
-    [/\\b(tottenham|spurs)\\b/i, "Tottenham"], [/\\beverton\\b/i, "Everton"],
-    [/\\bnewcastle\\b/i, "Newcastle United"], [/\\baston villa\\b/i, "Aston Villa"],
-    [/\\bwest ham\\b/i, "West Ham"], [/\\bbrighton\\b/i, "Brighton"],
-    [/\\bnottingham forest\\b/i, "Nottingham Forest"], [/\\bbrentford\\b/i, "Brentford"],
-    [/\\bfulham\\b/i, "Fulham"], [/\\bcrystal palace\\b/i, "Crystal Palace"],
-    [/\\bbarcelona\\b/i, "Barcelona"], [/\\breal madrid\\b/i, "Real Madrid"],
-    [/\\bbayern(?: munich)?\\b/i, "Bayern Munich"], [/\\bjuventus\\b/i, "Juventus"],
-    [/\\binter milan\\b/i, "Inter Milan"], [/\\bparis saint-germain|\\bpsg\\b/i, "Paris Saint-Germain"],
+    [/\barsenal\b/i, "Arsenal"], [/\bchelsea\b/i, "Chelsea"], [/\bliverpool\b/i, "Liverpool"],
+    [/\b(man(?:chester)?\s*city|mancity)\b/i, "Manchester City"],
+    [/\b(man(?:chester)?\s*united|manutd)\b/i, "Manchester United"],
+    [/\b(tottenham|spurs)\b/i, "Tottenham"], [/\beverton\b/i, "Everton"],
+    [/\bnewcastle\b/i, "Newcastle United"], [/\baston villa\b/i, "Aston Villa"],
+    [/\bwest ham\b/i, "West Ham"], [/\bbrighton\b/i, "Brighton"],
+    [/\bnottingham forest\b/i, "Nottingham Forest"], [/\bbrentford\b/i, "Brentford"],
+    [/\bfulham\b/i, "Fulham"], [/\bcrystal palace\b/i, "Crystal Palace"],
+    [/\bbarcelona\b/i, "Barcelona"], [/\breal madrid\b/i, "Real Madrid"],
+    [/\bbayern(?: munich)?\b/i, "Bayern Munich"], [/\bjuventus\b/i, "Juventus"],
+    [/\binter milan\b/i, "Inter Milan"], [/\bparis saint-germain\b|\bpsg\b/i, "Paris Saint-Germain"],
   ];
   return teams.find(([pattern]) => pattern.test(query))?.[1] || null;
 }
