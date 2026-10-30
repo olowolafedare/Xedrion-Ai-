@@ -8,10 +8,10 @@ export type SportsDataSource = {
 type SportName = "football" | "basketball" | "cricket" | "tennis";
 
 const SPORT_PATTERNS: Array<[RegExp, SportName]> = [
-  [/\\b(football|soccer|premier league|champions league|la liga|serie a|bundesliga|ligue 1|fifa|uefa|afcon|caf)\\b/i, "football"],
-  [/\\b(basketball|nba|wnba|euroleague|ncaa basketball)\\b/i, "basketball"],
-  [/\\b(cricket|ipl|test match|t20|odi|ashes)\\b/i, "cricket"],
-  [/\\b(tennis|atp|wta|grand slam|wimbledon|roland garros|us open|australian open)\\b/i, "tennis"],
+  [/\b(football|soccer|premier league|champions league|la liga|serie a|bundesliga|ligue 1|fifa|uefa|afcon|caf)\b/i, "football"],
+  [/\b(basketball|nba|wnba|euroleague|ncaa basketball)\b/i, "basketball"],
+  [/\b(cricket|ipl|test match|t20|odi|ashes)\b/i, "cricket"],
+  [/\b(tennis|atp|wta|grand slam|wimbledon|roland garros|us open|australian open)\b/i, "tennis"],
 ];
 
 export function detectSportsCategory(query: string): SportName | null {
@@ -24,7 +24,7 @@ function dateString(offsetDays = 0): string {
   return date.toISOString().slice(0, 10);
 }
 
-function toSources(payload: unknown, provider: string): SportsDataSource[] {
+function toSources(payload: unknown, provider: string, sport: SportName): SportsDataSource[] {
   if (!payload || typeof payload !== "object") return [];
   const root = payload as Record<string, unknown>;
   const raw = Array.isArray(root.fixtures) ? root.fixtures
@@ -40,7 +40,7 @@ function toSources(payload: unknown, provider: string): SportsDataSource[] {
     const homeScore = item.home_score ?? (item.home as Record<string, unknown> | undefined)?.score;
     const awayScore = item.away_score ?? (item.away as Record<string, unknown> | undefined)?.score;
     const status = String(item.status ?? item.status_text ?? "status unavailable");
-    const date = String(item.date ?? item.datetime ?? item.time ?? item.kickoff_utc ?? "");
+    const date = String(item.date ?? item.datetime ?? item.start ?? item.time ?? item.kickoff_utc ?? "");
     const league = String(item.league_name ?? (item.league as Record<string, unknown> | undefined)?.name ?? "Competition unavailable");
     if (!home || !away) return [];
     const score = homeScore !== null && homeScore !== undefined && awayScore !== null && awayScore !== undefined
@@ -49,7 +49,7 @@ function toSources(payload: unknown, provider: string): SportsDataSource[] {
     const snippet = [provider, "Sport: " + String(item.sport ?? "sports"), "Competition: " + league, "Event date: " + date, "Status: " + status, "Score: " + score].join(" | ");
     return [{
       title,
-      url: provider === "SportScore" ? "https://sportscore.com/" : "https://sportapi.ai/docs",
+      url: provider === "SportScore" && item.slug ? "https://sportscore.com/api/widget/match/?sport=" + sport + "&slug=" + encodeURIComponent(String(item.slug)) : provider === "SportScore" ? "https://sportscore.com/" : "https://sportapi.ai/docs",
       snippet,
       ...(date ? { datePublished: date } : {}),
     }];
@@ -73,12 +73,12 @@ async function safeJson(url: string, headers?: HeadersInit): Promise<unknown> {
 export async function fetchStructuredSportsData(query: string): Promise<SportsDataSource[]> {
   const sport = detectSportsCategory(query);
   if (!sport) return [];
-  const latestOrLive = /\\b(live|score|scores|result|results|last match|latest match|fixture|fixtures|standings|table|today|yesterday|current|latest|recent)\\b/i.test(query);
+  const latestOrLive = /\b(live|score|scores|result|results|last match|latest match|fixture|fixtures|standings|table|today|yesterday|current|latest|recent)\b/i.test(query);
   if (!latestOrLive) return [];
 
   const tasks: Array<Promise<SportsDataSource[]>> = [];
   const sportScoreUrl = "https://sportscore.com/api/widget/matches/?sport=" + sport + "&limit=50&src=xedrion-ai.vercel.app";
-  tasks.push(safeJson(sportScoreUrl).then((payload) => toSources(payload, "SportScore")));
+  tasks.push(safeJson(sportScoreUrl).then((payload) => toSources(payload, "SportScore", sport)));
 
   const apiKey = process.env.SPORT_API_KEY || process.env.SPORTS_API_KEY;
   if (apiKey && (sport === "football" || sport === "basketball")) {
@@ -86,7 +86,7 @@ export async function fetchStructuredSportsData(query: string): Promise<SportsDa
     if (sport === "football") {
       tasks.push(Promise.all(dates.map((date) =>
         safeJson("https://sportapi.ai/api/fixtures/date/" + date, { "X-Api-Key": apiKey })
-      )).then((payloads) => payloads.flatMap((payload) => toSources(payload, "SportAPI"))));
+      )).then((payloads) => payloads.flatMap((payload) => toSources(payload, "SportAPI", sport))));
     } else {
       tasks.push(Promise.all(dates.map((date) =>
         safeJson("https://sportapi.ai/api/basketball/games/date/" + date, { "X-Api-Key": apiKey })
