@@ -12,17 +12,29 @@ type Source = { title: string; url: string; snippet?: string; datePublished?: st
 type ConversationTurn = { role: "user" | "assistant"; content: string };
 
 function cleanAnswerText(value: string) {
-  // Preserve intentional headings, bullets, tables, and paragraph breaks.
-  // Only remove unsupported inline citation markers and clean excessive whitespace.
+  // Convert common Markdown presentation artifacts into clean, selectable prose.
   return value
-    .replace(/(?<!\]\()https?:\/\/\S+/gi, "")
-    .replace(/^\s*(?:Sources?|References?|Citations?)\s*:\s*.*$/gim, "")
-    .replace(/\[(\d{1,2})\]/g, "")
-    .replace(/\[([^\]]+)\]\(https?:\/\/[^)\s]+\)/g, "$1")
-    .replace(/[ \t]+\n/g, "\n")
-    .replace(/\n[ \t]+/g, "\n")
-    .replace(/[ \t]{2,}/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
+    .replace(/\\r\\n?/g, "\\n")
+    .replace(/^\\s*`{3}[^\\n]*$/gm, "")
+    .replace(/^\\s*[-*_]{3,}\\s*$/gm, "")
+    .replace(/^\\s*\\/{2,}\\s*$/gm, "")
+    .replace(/^\\s{0,3}#{1,6}\\s*/gm, "")
+    .replace(/^\\s{0,3}>\\s?/gm, "")
+    .replace(/^\\s{0,3}[-*+]\\s+/gm, "")
+    .replace(/\\*\\*(.*?)\\*\\*/g, "$1")
+    .replace(/__(.*?)__/g, "$1")
+    .replace(/(?<!\\*)\\*([^*\\n]+)\\*(?!\\*)/g, "$1")
+    .replace(/(?<!_)_([^_\\n]+)_(?!_)/g, "$1")
+    .replace(/~~(.*?)~~/g, "$1")
+    .replace(/`([^`\\n]+)`/g, "$1")
+    .replace(/\\[([^\\]]+)\\]\\(https?:\\/\\/[^)\\s]+\\)/g, "$1")
+    .replace(/(?<!\\]\\()https?:\\/\\/\\S+/gi, "")
+    .replace(/^\\s*(?:Sources?|References?|Citations?)\\s*:\\s*.*$/gim, "")
+    .replace(/\\[(\\d{1,2})\\]/g, "")
+    .replace(/[ \\t]+\\n/g, "\\n")
+    .replace(/\\n[ \\t]+/g, "\\n")
+    .replace(/[ \\t]{2,}/g, " ")
+    .replace(/\\n{3,}/g, "\\n\\n")
     .trim();
 }
 
@@ -622,7 +634,7 @@ export async function POST(request: NextRequest) {
       ...conversation,
       {
         role: "user",
-        content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query + "\n\n" + taskProfileSummary + "\n\nSearch provider: " + searchProvider + "\nCandidate source count: " + String(sources.length) + "\nLatest-result question: " + String(latestResultQuestion) + "\n\nRetrieved evidence for internal fact-checking only. Do not cite, link, list or name these sources in the user-facing answer:\n" + context + "\n\nCurrent date (UTC): " + todayUtc + "\nFreshness filter: " + (freshness || "none") + "\n\nAnswer the actual question completely. For current or latest facts, rely on the strongest relevant evidence and include event dates. For sports results, identify the latest completed match and include both teams, score, competition, date and outcome when available. Never mistake a fixture or preview for a completed match. For latest-result answers, put the verified result in the first sentence. Never display citation numbers, source links, or source lists. Never fabricate facts or details. If the sources do not establish an answer, say what is missing instead of guessing. Use professional, well-structured Markdown. Keep simple answers concise, but provide sufficient depth for complex questions. Do not include raw URLs or a separate source list.",
+        content: "Use the previous conversation for context and answer the latest user message. Latest question: " + query + "\n\n" + taskProfileSummary + "\n\nSearch provider: " + searchProvider + "\nCandidate source count: " + String(sources.length) + "\nLatest-result question: " + String(latestResultQuestion) + "\n\nRetrieved evidence for internal fact-checking only. Do not cite, link, list or name these sources in the user-facing answer:\n" + context + "\n\nCurrent date (UTC): " + todayUtc + "\nFreshness filter: " + (freshness || "none") + "\n\nAnswer the actual question completely. For current or latest facts, rely on the strongest relevant evidence and include event dates. For sports results, identify the latest completed match and include both teams, score, competition, date and outcome when available. Never mistake a fixture or preview for a completed match. For latest-result answers, put the verified result in the first sentence. Never display citation numbers, source links, or source lists. Never fabricate facts or details. If the sources do not establish an answer, say what is missing instead of guessing. Use clean professional plain text with natural paragraphs. Do not output Markdown markers, heading hashes, asterisks, backticks, decorative slash lines, citation numbers, source links or source lists. Preserve meaningful punctuation, operators and ordinary slash characters. Keep simple answers concise, but provide sufficient depth for complex questions.",
       },
     ];
 
