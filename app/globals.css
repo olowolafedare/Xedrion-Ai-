@@ -393,3 +393,52 @@ html, body, button, input, textarea, select {
 
 /* Collapse the prompt composer completely while the Xedruo navigation menu is open. */
 .app-shell.menu-open .composer{display:none!important;visibility:hidden;pointer-events:none}
+
+
+/* Xedrion plugin marketplace */
+.plugin-workspace{width:100%;max-width:1040px;margin:0 auto;padding:28px 22px 64px;display:flex;flex-direction:column;gap:18px;color:#171717}
+.plugin-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.plugin-eyebrow{font-size:10px;letter-spacing:1.5px;font-weight:800;color:#777}
+.plugin-heading h1{font-size:clamp(25px,4vw,34px);line-height:1.15;margin:8px 0;color:#111;font-weight:750}
+.plugin-heading p,.plugin-panel>p{font-size:13px;line-height:1.65;color:#666;margin:0;max-width:720px}
+.plugin-refresh{border:1px solid #ddd;border-radius:10px;padding:9px 13px;background:#fff;color:#222;font-weight:650;cursor:pointer}
+.plugin-layout{display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr);gap:16px;align-items:start}
+.plugin-panel{border:1px solid #e8e8e8;border-radius:16px;padding:19px;background:#fff;box-shadow:0 5px 20px #00000005;min-width:0}
+.plugin-panel h2{font-size:16px;font-weight:750;margin:0 0 8px;color:#171717}
+.plugin-connect-form{display:flex;flex-direction:column;gap:12px;margin-top:16px}
+.plugin-connect-form label{display:flex;flex-direction:column;gap:7px;color:#333;font-size:12px;font-weight:650}
+.plugin-connect-form input,.plugin-connect-form select,.plugin-connect-form textarea{width:100%;min-width:0;border:1px solid #ddd;border-radius:10px;padding:11px 12px;background:#fff;color:#171717;font:13px/1.5 inherit;outline:none}
+.plugin-connect-form input:focus,.plugin-connect-form select:focus,.plugin-connect-form textarea:focus{border-color:#777;box-shadow:0 0 0 3px #0000000b}
+.plugin-connect-form button{align-self:flex-start;border:0;border-radius:10px;background:#111;color:#fff;padding:11px 15px;font-size:12px;font-weight:700;cursor:pointer}
+.plugin-connect-form button:disabled,.plugin-refresh:disabled{opacity:.45;cursor:not-allowed}
+.plugin-security-note{display:block;margin-top:12px;color:#777;font-size:11px;line-height:1.55}
+.plugin-panel-title{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.plugin-panel-title span{font-size:11px;color:#777}
+.plugin-empty{font-size:13px;color:#777;padding:24px 4px;margin:0}
+.plugin-list{display:flex;flex-direction:column;gap:10px;margin-top:14px}
+.plugin-card{border:1px solid #e9e9e9;border-radius:12px;padding:13px;min-width:0}
+.plugin-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.plugin-card-top strong{display:block;font-size:13px}
+.plugin-card-top small{display:block;max-width:100%;overflow-wrap:anywhere;color:#888;font-size:10px;margin-top:4px}
+.plugin-card>p{font-size:11px;color:#777;margin:9px 0}
+.plugin-status{font-size:10px;text-transform:capitalize;color:#777;border-radius:20px;background:#f2f2f2;padding:4px 8px;white-space:nowrap}
+.plugin-status.connected{background:#eaf6ee;color:#176c35}
+.plugin-card-bottom{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.plugin-card-bottom>span{font-size:10px;color:#777}
+.plugin-card-bottom>div{display:flex;gap:6px;flex-wrap:wrap}
+.plugin-card-bottom button{border:1px solid #e3e3e3;border-radius:8px;background:#fff;color:#333;padding:6px 8px;font-size:10px;cursor:pointer}
+.plugin-card-bottom button.plugin-remove{color:#a22}
+.plugin-tool-list{display:flex;flex-direction:column;gap:5px;margin-top:12px;padding-top:10px;border-top:1px solid #eee}
+.plugin-tool-list>strong{font-size:11px;margin-bottom:3px}
+.plugin-tool-list button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;border:1px solid #eee;border-radius:8px;background:#fff;padding:8px;text-align:left;font-size:11px}
+.plugin-tool-list button.active{border-color:#555;background:#f8f8f8}
+.plugin-tool-list small{font-size:10px;color:#888;overflow-wrap:anywhere}
+.plugin-runner>p,.plugin-catalog>p{font-size:12px}
+.plugin-tool-result{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f7f7;border:1px solid #e8e8e8;border-radius:10px;padding:12px;font-size:11px;line-height:1.6;margin:14px 0 0}
+.plugin-catalog-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:14px}
+.plugin-catalog-grid>div{display:flex;flex-direction:column;gap:6px;border:1px solid #eee;border-radius:11px;padding:12px;min-width:0}
+.plugin-catalog-grid strong{font-size:12px}
+.plugin-catalog-grid small{font-size:10px;color:#777;line-height:1.45;flex:1}
+.plugin-catalog-grid span{font-size:9px;color:#777;background:#f4f4f4;border-radius:20px;padding:4px 7px;align-self:flex-start}
+.plugin-notice{padding:10px 12px;border-radius:10px;background:#f3f6f3;color:#275b32;font-size:12px}
+@media(max-width:760px){.plugin-workspace{padding:22px 14px 48px}.plugin-layout{grid-template-columns:1fr}.plugin-catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.plugin-panel{padding:15px}}
