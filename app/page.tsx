@@ -25,19 +25,19 @@ function isFileGenerationIntent(prompt: string) {
 
 
 function renderInlineText(text: string, keyPrefix: string, sources: Source[] = []) {
-  const tokenPattern = /(\\[\\d{1,2}\\]|\\*\\*[^*\\n]+\\*\\*|~~[^~\\n]+~~|`[^`\\n]+`|\\*[^*\\n]+\\*|\\[[^\\]]+\\]\\(https?:\\/\\/[^)\\s]+\\))/g;
+  const tokenPattern = /(\[\d{1,2}\]|\*\*[^*\n]+\*\*|~~[^~\n]+~~|`[^`\n]+`|\*[^*\n]+\*|\[[^\]]+\]\(https?:\/\/[^)\s]+\))/g;
   return text.split(tokenPattern).map((part, index) => {
     const key = keyPrefix + "-inline-" + index;
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={key}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("~~") && part.endsWith("~~")) return <del key={key}>{part.slice(2, -2)}</del>;
     if (part.startsWith("`") && part.endsWith("`")) return <code className="answer-inline-code" key={key}>{part.slice(1, -1)}</code>;
     if (part.startsWith("*") && part.endsWith("*")) return <em key={key}>{part.slice(1, -1)}</em>;
-    const citation = part.match(/^\\[(\\d{1,2})\\]$/);
+    const citation = part.match(/^\[(\d{1,2})\]$/);
     if (citation) {
       const source = sources[Number(citation[1]) - 1];
       if (source) return <a className="answer-citation" key={key} href={source.url} target="_blank" rel="noopener noreferrer" title={source.title}>[{citation[1]}]</a>;
     }
-    const link = part.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/);
+    const link = part.match(/^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/);
     if (link) {
       try {
         const url = new URL(link[2]);
@@ -51,14 +51,14 @@ function renderInlineText(text: string, keyPrefix: string, sources: Source[] = [
 }
 
 function parseTableCells(line: string) {
-  return line.trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map((cell) => cell.trim());
+  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
 }
 
 function renderAnswer(content: string, sources: Source[] = []) {
-  const lines = content.replace(/\\r\\n/g, "\\n").split("\\n");
+  const lines = content.replace(/\r\n/g, "\n").split("\n");
   const nodes: React.ReactNode[] = [];
   const isBlockStart = (value: string) =>
-    /^(#{1,4}\\s+|[-*•]\\s+|\\d{1,3}[.)]\\s+|>\\s?|\\x60{3}|[-*_]{3,}$)/.test(value.trim());
+    /^(#{1,4}\s+|[-*•]\s+|\d{1,3}[.)]\s+|>\s?|\x60{3}|[-*_]{3,}$)/.test(value.trim());
 
   let index = 0;
   while (index < lines.length) {
@@ -75,12 +75,12 @@ function renderAnswer(content: string, sources: Source[] = []) {
         index += 1;
       }
       if (index < lines.length) index += 1;
-      nodes.push(<pre className="answer-code-block" key={key}><code data-language={language || undefined}>{codeLines.join("\\n")}</code></pre>);
+      nodes.push(<pre className="answer-code-block" key={key}><code data-language={language || undefined}>{codeLines.join("\n")}</code></pre>);
       continue;
     }
 
     const nextLine = lines[index + 1]?.trim() || "";
-    const isTableSeparator = /^\\|?\\s*:?-{3,}:?\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|?$/.test(nextLine);
+    const isTableSeparator = /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(nextLine);
     if (line.includes("|") && isTableSeparator) {
       const headers = parseTableCells(line);
       const rows: string[][] = [];
@@ -96,7 +96,7 @@ function renderAnswer(content: string, sources: Source[] = []) {
       continue;
     }
 
-    const heading = line.match(/^(#{1,4})\\s+(.+)$/);
+    const heading = line.match(/^(#{1,4})\s+(.+)$/);
     if (heading) {
       const Heading = heading[1].length === 1 ? "h2" : heading[1].length === 2 ? "h3" : "h4";
       nodes.push(<Heading className="answer-heading" key={key}>{renderInlineText(heading[2], key, sources)}</Heading>);
@@ -104,12 +104,12 @@ function renderAnswer(content: string, sources: Source[] = []) {
       continue;
     }
 
-    const numbered = line.match(/^(\\d{1,3})[.)]\\s+(.+)$/);
+    const numbered = line.match(/^(\d{1,3})[.)]\s+(.+)$/);
     if (numbered) {
       const items: string[] = [numbered[2]];
       index += 1;
       while (index < lines.length) {
-        const match = lines[index].trim().match(/^\\d{1,3}[.)]\\s+(.+)$/);
+        const match = lines[index].trim().match(/^\d{1,3}[.)]\s+(.+)$/);
         if (!match) break;
         items.push(match[1]);
         index += 1;
@@ -120,12 +120,12 @@ function renderAnswer(content: string, sources: Source[] = []) {
       continue;
     }
 
-    const bullet = line.match(/^[-*•]\\s+(.+)$/);
+    const bullet = line.match(/^[-*•]\s+(.+)$/);
     if (bullet) {
       const items: string[] = [bullet[1]];
       index += 1;
       while (index < lines.length) {
-        const match = lines[index].trim().match(/^[-*•]\\s+(.+)$/);
+        const match = lines[index].trim().match(/^[-*•]\s+(.+)$/);
         if (!match) break;
         items.push(match[1]);
         index += 1;
@@ -139,7 +139,7 @@ function renderAnswer(content: string, sources: Source[] = []) {
     if (line.startsWith(">")) {
       const quoteLines: string[] = [];
       while (index < lines.length && lines[index].trim().startsWith(">")) {
-        quoteLines.push(lines[index].trim().replace(/^>\\s?/, ""));
+        quoteLines.push(lines[index].trim().replace(/^>\s?/, ""));
         index += 1;
       }
       nodes.push(<blockquote className="answer-quote" key={key}>{renderInlineText(quoteLines.join(" "), key, sources)}</blockquote>);
@@ -155,7 +155,7 @@ function renderAnswer(content: string, sources: Source[] = []) {
     const paragraphLines = [line];
     index += 1;
     while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index]) &&
-      !(lines[index].includes("|") && /^\\|?\\s*:?-{3,}:?\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|?$/.test(lines[index + 1]?.trim() || ""))) {
+      !(lines[index].includes("|") && /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(lines[index + 1]?.trim() || ""))) {
       paragraphLines.push(lines[index].trim());
       index += 1;
     }
