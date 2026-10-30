@@ -42,13 +42,18 @@ export async function GET() {
     const db = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const [pages, feedback, evaluations] = await Promise.all([
+    const [pages, cache, chats, messages, crawlQueue, feedback, evaluations] = await Promise.all([
       db.from("web_pages").select("url", { count: "exact", head: true }),
+      db.from("answer_cache").select("query_key", { count: "exact", head: true }),
+      db.from("xedrion_chats").select("id", { count: "exact", head: true }),
+      db.from("xedrion_chat_messages").select("id", { count: "exact", head: true }),
+      db.from("crawl_queue").select("id", { count: "exact", head: true }),
       db.from("xedrion_ai_feedback").select("id", { count: "exact", head: true }),
       db.from("xedrion_ai_feedback_evaluations").select("id", { count: "exact", head: true }),
     ]);
 
-    const databaseOk = !pages.error && !feedback.error && !evaluations.error;
+    const databaseOk = !pages.error && !cache.error && !chats.error && !messages.error &&
+      !crawlQueue.error && !feedback.error && !evaluations.error;
     const status = databaseOk && aiConfigured ? "ok" : "degraded";
 
     return NextResponse.json({
@@ -61,9 +66,16 @@ export async function GET() {
         webSearchConfigured: langSearchConfigured,
         database: databaseOk ? "ok" : "error",
         feedbackLoopConfigured: !feedback.error && !evaluations.error,
+        answerCache: cache.error ? "error" : "ok",
+        chatHistory: chats.error || messages.error ? "error" : "ok",
+        crawlQueue: crawlQueue.error ? "error" : "ok",
       },
       metrics: {
         indexedPages: pages.count ?? null,
+        cachedAnswers: cache.count ?? null,
+        savedChats: chats.count ?? null,
+        savedMessages: messages.count ?? null,
+        crawlQueueItems: crawlQueue.count ?? null,
         feedbackItems: feedback.count ?? null,
         evaluationReports: evaluations.count ?? null,
       },
