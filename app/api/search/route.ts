@@ -106,6 +106,27 @@ function sourceTimestamp(source: Source): number {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+function sourceEventTimestamp(source: Source): number {
+  const text = source.title + " " + (source.snippet || "") + " " + source.url;
+  const candidates: number[] = [];
+  const isoDates = text.match(/\\b20\\d{2}-\\d{2}-\\d{2}\\b/g) || [];
+  for (const value of isoDates) {
+    const timestamp = Date.parse(value + "T12:00:00Z");
+    if (Number.isFinite(timestamp) && timestamp <= Date.now()) candidates.push(timestamp);
+  }
+  const namedDatePattern = /\\b(\\d{1,2})\\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+(20\\d{2})\\b/gi;
+  for (const match of text.matchAll(namedDatePattern)) {
+    const timestamp = Date.parse(match[1] + " " + match[2] + " " + match[3] + " 12:00:00 UTC");
+    if (Number.isFinite(timestamp) && timestamp <= Date.now()) candidates.push(timestamp);
+  }
+  const usDatePattern = /\\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+(\\d{1,2}),?\\s+(20\\d{2})\\b/gi;
+  for (const match of text.matchAll(usDatePattern)) {
+    const timestamp = Date.parse(match[1] + " " + match[2] + " " + match[3] + " 12:00:00 UTC");
+    if (Number.isFinite(timestamp) && timestamp <= Date.now()) candidates.push(timestamp);
+  }
+  return candidates.length ? Math.max(...candidates) : 0;
+}
+
 function rankSourcesForQuery(sources: Source[], query: string, latestResultQuestion: boolean, taskProfile: ReturnType<typeof classifyXedrionTask>): Source[] {
   const stopWords = new Set(["the", "and", "for", "with", "from", "that", "this", "what", "when", "where", "who", "how", "was", "were", "are", "is", "latest", "most", "recent", "result", "results"]);
   const terms = query.toLowerCase().match(/[a-z0-9]{3,}/g)?.filter((term) => !stopWords.has(term)) ?? [];
@@ -144,10 +165,18 @@ function rankSourcesForQuery(sources: Source[], query: string, latestResultQuest
       if (/official|electoral commission|certified|final results|results portal/i.test(source.title + " " + (source.snippet || ""))) score += 5;
     }
     const published = sourceTimestamp(source);
+    const eventDate = latestResultQuestion ? sourceEventTimestamp(source) : 0;
     const ageDays = published ? Math.max(0, (Date.now() - published) / 86400000) : null;
     const recencyBonus = published ? Math.max(-14, 14 - Math.min(28, ageDays as number) * 0.8) : 0;
-    return { source, score: score + recencyBonus, published, index };
+    // For latest sports results, the date the match happened outranks the date an
+    // article or evergreen results page was published. A page published in June
+    // can still contain an October result, while a new article can discuss June.
+    const eventDateBonus = eventDate ? 20 + Math.min(30, Math.max(0, (eventDate - Date.UTC(new Date().getUTCFullYear(), 0, 1)) / 86400000)) / 30 : 0;
+    return { source, score: score + recencyBonus + eventDateBonus, published, eventDate, index };
   }).sort((a, b) => {
+    if (latestResultQuestion && a.eventDate && b.eventDate && a.eventDate !== b.eventDate) return b.eventDate - a.eventDate;
+    if (latestResultQuestion && a.eventDate && !b.eventDate) return -1;
+    if (latestResultQuestion && !a.eventDate && b.eventDate) return 1;
     if (b.score !== a.score) return b.score - a.score;
     if (latestResultQuestion && a.published && b.published && a.published !== b.published) return b.published - a.published;
     if (latestResultQuestion && a.published && !b.published) return -1;
@@ -365,13 +394,13 @@ export async function POST(request: NextRequest) {
       // an old popular result instead of the newest completed fixture.
       const officialDomain = getOfficialSportsDomain(query);
       const officialDomainQuery = officialDomain
-        ? "site:" + officialDomain + " latest completed match result score match report " + yearUtc
-        : query + " official team results latest completed match";
+        ? "site:" + officialDomain + " fixtures results " + yearUtc + " all competitions latest completed match score opponent date"
+        : query + " official team fixtures results " + yearUtc + " all competitions latest completed match opponent score event date";
       const [primary, expanded, officialSearch, officialTeamSearch, officialManCity, fallbackPrimary, fallbackExpanded, fallbackOfficial] = await Promise.all([
         searchLangSearch(query, freshness, 10),
         searchLangSearch(query + " latest completed match result final score opponent competition event date " + yearUtc + " as of " + todayUtc, freshness, 10),
-        searchLangSearch(query + " official club website match report result score date", null, 8),
-        searchLangSearch(officialDomainQuery, null, 10),
+        searchLangSearch(query + " official club fixtures results " + yearUtc + " latest completed match result score event date", null, 10),
+        searchLangSearch(officialDomainQuery, null, 12),
         searchOfficialManCityResults(query),
         searchDuckDuckGoWeb(query),
         searchDuckDuckGoWeb(query + " latest completed match result score " + yearUtc),
@@ -451,7 +480,7 @@ export async function POST(request: NextRequest) {
 
     }
 
-    // Keep independent candidate sources so the model can compare evidence and cite claims.
+    // Keep independent candidate sources for internal verification; never expose source material in the answer.
 
     if (needsWebSearch && !sources.length && (latestResultQuestion || isElectionQuery(query))) {
       // Never guess live scores/results when every search source failed.
