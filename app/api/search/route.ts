@@ -109,17 +109,17 @@ function sourceTimestamp(source: Source): number {
 function sourceEventTimestamp(source: Source): number {
   const text = source.title + " " + (source.snippet || "") + " " + source.url;
   const candidates: number[] = [];
-  const isoDates = text.match(/\\b20\\d{2}-\\d{2}-\\d{2}\\b/g) || [];
+  const isoDates = text.match(/\b20\d{2}-\d{2}-\d{2}\b/g) || [];
   for (const value of isoDates) {
     const timestamp = Date.parse(value + "T12:00:00Z");
     if (Number.isFinite(timestamp) && timestamp <= Date.now()) candidates.push(timestamp);
   }
-  const namedDatePattern = /\\b(\\d{1,2})\\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+(20\\d{2})\\b/gi;
+  const namedDatePattern = /\b(\d{1,2})\s+(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(20\d{2})\b/gi;
   for (const match of text.matchAll(namedDatePattern)) {
     const timestamp = Date.parse(match[1] + " " + match[2] + " " + match[3] + " 12:00:00 UTC");
     if (Number.isFinite(timestamp) && timestamp <= Date.now()) candidates.push(timestamp);
   }
-  const usDatePattern = /\\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\\s+(\\d{1,2}),?\\s+(20\\d{2})\\b/gi;
+  const usDatePattern = /\b(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:tember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+(\d{1,2}),?\s+(20\d{2})\b/gi;
   for (const match of text.matchAll(usDatePattern)) {
     const timestamp = Date.parse(match[1] + " " + match[2] + " " + match[3] + " 12:00:00 UTC");
     if (Number.isFinite(timestamp) && timestamp <= Date.now()) candidates.push(timestamp);
