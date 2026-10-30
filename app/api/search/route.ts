@@ -30,7 +30,7 @@ function getSearchFreshness(query: string): SearchFreshness {
   if (/\b(19[0-9]{2}|20[01][0-9]|202[0-5])\b/.test(q)) return null;
   if (/\b(today|this morning|tonight|live score|right now|as of now)\b/.test(q)) return "oneDay";
   if (/\b(yesterday|latest|most recent|recent|this week|current|currently|breaking|latest news|last match|last game|last result|last results|latest result|latest results|last score|standings|league table)\b/.test(q)) {
-    return /\b(last match|last game|last result|last results)\b/.test(q) ? "oneMonth" : "oneWeek";
+    return /\b(last match|last game|last result|last results|latest match|latest game|latest result|most recent match|most recent game|most recent result|last score)\b/.test(q) ? "oneMonth" : "oneWeek";
   }
   return null;
 }
@@ -366,8 +366,7 @@ export async function POST(request: NextRequest) {
 
     }
 
-    // Keep multiple independent candidates for the AI to compare. Only the final response
-    // exposes one source, chosen from the citation the AI makes after comparing evidence.
+    // Keep independent candidate sources so the model can compare evidence and cite claims.
 
     if (needsWebSearch && !sources.length && latestResultQuestion) {
       // Never guess live scores/results when every search source failed.
@@ -393,8 +392,8 @@ export async function POST(request: NextRequest) {
 
     sources = rankSourcesForQuery(sources, query, latestResultQuestion);
     const context = sources.slice(0, 8).map((source, index) =>
-      "[" + (index + 1) + "] " + source.title.slice(0, 180) + (source.datePublished ? "\\nPublished: " + source.datePublished : "") + "\\nURL: " + source.url + "\\n" + (source.snippet || "").slice(0, 700)
-    ).join("\\n\\n");
+      "[" + (index + 1) + "] " + source.title.slice(0, 180) + (source.datePublished ? "\nPublished: " + source.datePublished : "") + "\nURL: " + source.url + "\n" + (source.snippet || "").slice(0, 700)
+    ).join("\n\n");
 
     const messages = [
       {
