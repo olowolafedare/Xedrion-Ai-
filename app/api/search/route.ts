@@ -29,9 +29,12 @@ function getSearchFreshness(query: string): SearchFreshness {
   // Explicit historical questions should not be forced into a recent date window.
   if (/\b(19[0-9]{2}|20[01][0-9]|202[0-5])\b/.test(q)) return null;
   if (/\b(today|this morning|tonight|live score|right now|as of now)\b/.test(q)) return "oneDay";
-  if (/\b(yesterday|latest|most recent|recent|this week|current|currently|breaking|latest news|last match|last game|last result|last results|latest result|latest results|last score|standings|league table)\b/.test(q)) {
-    return /\b(last match|last game|last result|last results|latest match|latest game|latest result|most recent match|most recent game|most recent result|last score)\b/.test(q) ? "oneMonth" : "oneWeek";
+  if (/\b(last match|last game|last result|last results|latest match|latest game|latest result|most recent match|most recent game|most recent result|last score)\b/.test(q)) {
+    // "Last completed result" means the most recent match, even during a long off-season.
+    // Do not impose a 30-day cutoff that could hide the actual last game.
+    return null;
   }
+  if (/\b(yesterday|latest|most recent|recent|this week|current|currently|breaking|latest news|standings|league table)\b/.test(q)) return "oneWeek";
   return null;
 }
 
@@ -80,6 +83,8 @@ function rankSourcesForQuery(sources: Source[], query: string, latestResultQuest
     "premierleague.com", "uefa.com", "fifa.com", "thefa.com", "efl.com",
     "chelseafc.com", "liverpoolfc.com", "mancity.com", "arsenal.com",
     "manutd.com", "tottenhamhotspur.com", "evertonfc.com",
+    "newcastleunited.com", "avfc.co.uk", "whufc.com", "brightonandhovealbion.com",
+    "nottinghamforest.co.uk", "brentfordfc.com", "fulhamfc.com", "cpfc.co.uk",
   ];
   return mergeSources(sources).map((source, index) => {
     const haystack = (source.title + " " + (source.snippet || "") + " " + source.url).toLowerCase();
