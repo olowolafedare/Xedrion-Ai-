@@ -47,7 +47,7 @@ function toSources(payload: unknown, provider: string): SportsDataSource[] {
     const snippet = [provider, "Sport: " + String(item.sport ?? "sports"), "Competition: " + league, "Event date: " + date, "Status: " + status, "Score: " + score].join(" | ");
     return [{
       title,
-      url: "https://sportscore.com/",
+      url: "https://sportscore.com/api/widget/matches/?sport=" + sport + "&limit=30&src=xedrion-ai.vercel.app&match=" + encodeURIComponent(String(item.slug ?? item.id ?? home + "-vs-" + away)),
       snippet,
       ...(date ? { datePublished: date } : {}),
     }];
