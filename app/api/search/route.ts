@@ -13,7 +13,7 @@ function cleanAnswerText(value: string) {
   // Preserve intentional headings, bullets, tables, and paragraph breaks.
   // Only remove unsupported inline citation markers and clean excessive whitespace.
   return value
-    .replace(/\bhttps?:\/\/\S+/gi, "")
+    .replace(/(?<!\]\()https?:\/\/\S+/gi, "")
     .replace(/^\s*(?:Sources?|References?)\s*:\s*.*$/gim, "")
     .replace(/[ \t]+\n/g, "\n")
     .replace(/\n[ \t]+/g, "\n")
@@ -29,9 +29,12 @@ function getSearchFreshness(query: string): SearchFreshness {
   // Explicit historical questions should not be forced into a recent date window.
   if (/\b(19[0-9]{2}|20[01][0-9]|202[0-5])\b/.test(q)) return null;
   if (/\b(today|this morning|tonight|live score|right now|as of now)\b/.test(q)) return "oneDay";
-  if (/\b(yesterday|latest|most recent|recent|this week|current|currently|breaking|latest news|last match|last game|last result|last results|latest result|latest results|last score|standings|league table)\b/.test(q)) {
-    return /\b(last match|last game|last result|last results|latest match|latest game|latest result|most recent match|most recent game|most recent result|last score)\b/.test(q) ? "oneMonth" : "oneWeek";
+  if (/\b(last match|last game|last result|last results|latest match|latest game|latest result|most recent match|most recent game|most recent result|last score)\b/.test(q)) {
+    // "Last completed result" means the most recent match, even during a long off-season.
+    // Do not impose a 30-day cutoff that could hide the actual last game.
+    return null;
   }
+  if (/\b(yesterday|latest|most recent|recent|this week|current|currently|breaking|latest news|standings|league table)\b/.test(q)) return "oneWeek";
   return null;
 }
 
@@ -40,11 +43,12 @@ function shouldSearchWeb(query: string): boolean {
   if (!q) return false;
   const explicitResearch = /\b(search the web|web search|look up|find sources|research|cite sources|with sources|source links|verify online|check online)\b/i.test(q);
   const timeSensitive = /\b(latest|most recent|current|currently|right now|today|tonight|this morning|yesterday|breaking|real[- ]time|live|news|weather|forecast|exchange rate|stock price|market price|open now|traffic|score|scores|last match|last result|standings|league table)\b/i.test(q);
-  return explicitResearch || timeSensitive || /^(please )?(search|browse|research|look up|find online)\b/i.test(q);
+  const sportsResearchIntent = isSportsQuery(q) && /\b(result|score|match|fixture|played|won|lost|draw|versus|vs|table|standings|stats|statistics)\b/i.test(q);
+  return explicitResearch || timeSensitive || sportsResearchIntent || /^(please )?(search|browse|research|look up|find online)\b/i.test(q);
 }
 
 function isSportsQuery(query: string): boolean {
-  return /\b(sport|football|soccer|premier league|champions league|manchester city|man city|mancity|aston villa|arsenal|chelsea|liverpool|manchester united|man united|real madrid|barcelona|nba|nfl|tennis|cricket|rugby|match|fixture|league table|standings)\b/i.test(query);
+  return /\b(sport|football|soccer|premier league|champions league|manchester city|man city|mancity|aston villa|arsenal|chelsea|liverpool|manchester united|man united|tottenham|everton|newcastle|west ham|brighton|nottingham forest|brentford|fulham|crystal palace|bournemouth|wolves|wolverhampton|burnley|leeds|sunderland|real madrid|barcelona|atletico madrid|psg|paris saint-germain|bayern|inter milan|juventus|borussia dortmund|nba|nfl|tennis|cricket|rugby|match|fixture|league table|standings)\b/i.test(query);
 }
 
 function isLatestResultQuestion(query: string): boolean {
@@ -80,12 +84,16 @@ function rankSourcesForQuery(sources: Source[], query: string, latestResultQuest
     "premierleague.com", "uefa.com", "fifa.com", "thefa.com", "efl.com",
     "chelseafc.com", "liverpoolfc.com", "mancity.com", "arsenal.com",
     "manutd.com", "tottenhamhotspur.com", "evertonfc.com",
+    "newcastleunited.com", "avfc.co.uk", "whufc.com", "brightonandhovealbion.com",
+    "nottinghamforest.co.uk", "brentfordfc.com", "fulhamfc.com", "cpfc.co.uk",
   ];
   return mergeSources(sources).map((source, index) => {
     const haystack = (source.title + " " + (source.snippet || "") + " " + source.url).toLowerCase();
     let score = terms.reduce((total, term) => total + (haystack.includes(term) ? 2 : 0), 0);
     if (latestResultQuestion) {
-      if (officialSportsDomains.some((domain) => source.url.toLowerCase().includes(domain))) score += 8;
+      let hostname = "";
+      try { hostname = new URL(source.url).hostname.toLowerCase().replace(/^www\./, ""); } catch {}
+      if (officialSportsDomains.some((domain) => hostname === domain || hostname.endsWith("." + domain))) score += 8;
       if (/match report|full-time|full time|result|recap|final score|match centre/i.test(source.title + " " + (source.snippet || ""))) score += 4;
       if (/preview|prediction|odds|upcoming fixture|next match|tickets/i.test(source.title + " " + (source.snippet || ""))) score -= 7;
     }
@@ -274,11 +282,15 @@ export async function POST(request: NextRequest) {
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const needsWebSearch = shouldSearchWeb(query);
-    const freshness = needsWebSearch ? (getSearchFreshness(query) || (isSportsQuery(query) ? "oneWeek" : null)) : null;
+    const latestResultQuestion = isLatestResultQuestion(query);
+    const explicitHistoricalQuestion = /\b(19[0-9]{2}|20[01][0-9]|202[0-5])\b/.test(query);
+    const freshness = needsWebSearch
+      ? (getSearchFreshness(query) || (isSportsQuery(query) && !latestResultQuestion && !explicitHistoricalQuestion ? "oneWeek" : null))
+      : null;
     const cacheQuery = "xedrion-capability-first-v6: " + query;
     const canUseSupabase = Boolean(supabaseUrl && serviceKey);
     // Never answer time-sensitive questions from a saved response: retrieve fresh sources every time.
-    const cached = canUseSupabase && !conversation.length && !freshness ? await getCachedAnswer(cacheQuery) : null;
+    const cached = canUseSupabase && !conversation.length && !needsWebSearch ? await getCachedAnswer(cacheQuery) : null;
     if (cached) {
       await incrementCacheHit(cacheQuery);
       return NextResponse.json({ answer: cleanAnswerText(cached.answer), sources: cached.sources || [], cached: true });
@@ -286,7 +298,6 @@ export async function POST(request: NextRequest) {
 
     // Prefer the supported free web-search API. DuckDuckGo is a limited no-key fallback,
     // not a full web-search API; Xedrion's own permitted index is also queried when configured.
-    const latestResultQuestion = isLatestResultQuestion(query);
     const todayUtc = new Date().toISOString().slice(0, 10);
     const yearUtc = todayUtc.slice(0, 4);
     let sources: Source[] = [];
@@ -298,16 +309,17 @@ export async function POST(request: NextRequest) {
       // freshness-filtered searches and merge their distinct sources before answering.
       // Always query an independent no-key web-search fallback as well as LangSearch.
       // This avoids a single provider's outage, rate limit, or poor results breaking answers.
-      const [primary, expanded, officialManCity, fallbackPrimary, fallbackExpanded] = await Promise.all([
-        searchLangSearch(query, freshness || "oneMonth", 10),
-        searchLangSearch(query + " latest completed match result score event date " + yearUtc + " as of " + todayUtc, freshness || "oneMonth", 10),
+      const [primary, expanded, officialSearch, officialManCity, fallbackPrimary, fallbackExpanded] = await Promise.all([
+        searchLangSearch(query, freshness, 10),
+        searchLangSearch(query + " latest completed match result final score opponent competition event date " + yearUtc + " as of " + todayUtc, freshness, 10),
+        searchLangSearch(query + " official club website match report result score date", null, 8),
         searchOfficialManCityResults(query),
         searchDuckDuckGoWeb(query),
         searchDuckDuckGoWeb(query + " latest completed match result score " + yearUtc),
       ]);
-      sources = mergeSources(officialManCity, primary, expanded, fallbackPrimary, fallbackExpanded).slice(0, 20);
+      sources = mergeSources(officialManCity, officialSearch, primary, expanded, fallbackPrimary, fallbackExpanded).slice(0, 24);
       if (officialManCity.length) searchProvider = "official_mancity_results";
-      else if (primary.length || expanded.length) searchProvider = "langsearch_plus_duckduckgo";
+      else if (officialSearch.length || primary.length || expanded.length) searchProvider = "langsearch_plus_duckduckgo";
       else if (sources.length) searchProvider = "duckduckgo_web_search";
     } else {
       // Gather up to 20 distinct article headers/snippets using two related searches.
@@ -477,7 +489,7 @@ export async function POST(request: NextRequest) {
 
     const finalAnswer = cleanAnswerText(answer);
     const responseSources: Source[] = mergeSources(sources).slice(0, 8);
-    if (canUseSupabase && !freshness) await saveCachedAnswer(cacheQuery, finalAnswer, responseSources, 12);
+    if (canUseSupabase && !needsWebSearch) await saveCachedAnswer(cacheQuery, finalAnswer, responseSources, 12);
     return NextResponse.json({ answer: finalAnswer, sources: responseSources, cached: false, searchProvider, modelProvider: activeProvider });
   } catch (error) {
     console.error("Xedrion search API error:", error);

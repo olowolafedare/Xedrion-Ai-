@@ -42,13 +42,17 @@ export async function GET() {
     const db = createClient(supabaseUrl, serviceKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const [pages, feedback, evaluations] = await Promise.all([
+    const [pages, cache, crawlQueue, feedback, evaluations] = await Promise.all([
       db.from("web_pages").select("url", { count: "exact", head: true }),
+      db.from("answer_cache").select("query_key", { count: "exact", head: true }),
+      db.from("crawl_queue").select("id", { count: "exact", head: true }),
       db.from("xedrion_ai_feedback").select("id", { count: "exact", head: true }),
       db.from("xedrion_ai_feedback_evaluations").select("id", { count: "exact", head: true }),
     ]);
 
-    const databaseOk = !pages.error && !feedback.error && !evaluations.error;
+    // Chat tables intentionally deny service-role access; browser sessions use owner-scoped RLS.
+    const databaseOk = !pages.error && !cache.error && !crawlQueue.error &&
+      !feedback.error && !evaluations.error;
     const status = databaseOk && aiConfigured ? "ok" : "degraded";
 
     return NextResponse.json({
@@ -61,9 +65,14 @@ export async function GET() {
         webSearchConfigured: langSearchConfigured,
         database: databaseOk ? "ok" : "error",
         feedbackLoopConfigured: !feedback.error && !evaluations.error,
+        answerCache: cache.error ? "error" : "ok",
+        chatHistory: "owner_scoped",
+        crawlQueue: crawlQueue.error ? "error" : "ok",
       },
       metrics: {
         indexedPages: pages.count ?? null,
+        cachedAnswers: cache.count ?? null,
+        crawlQueueItems: crawlQueue.count ?? null,
         feedbackItems: feedback.count ?? null,
         evaluationReports: evaluations.count ?? null,
       },

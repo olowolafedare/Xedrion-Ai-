@@ -272,3 +272,28 @@ html, body, button, input, textarea, select {
   .answer-table { font-size: 12px; }
   .answer-table th, .answer-table td { padding: 8px 9px; }
 }
+
+
+/* Final response typography and Markdown primitives */
+.answer-rich-text { color: #242424; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+.answer-heading { color: #171717; font-weight: 700; letter-spacing: -0.02em; }
+.answer-list { margin: 2px 0 15px; padding-left: 1.55rem; }
+.answer-list li { padding-left: .28rem; margin: 0 0 7px; line-height: 1.72; }
+.answer-list li::marker { color: #666; font-weight: 600; }
+.answer-inline-code { display: inline-block; padding: 1px 5px; border: 1px solid #e5e5e5; border-radius: 5px; background: #f5f5f5; color: #333; font: .9em ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.answer-code-block { width: 100%; overflow-x: auto; margin: 9px 0 17px; padding: 14px 16px; border: 1px solid #e5e5e5; border-radius: 10px; background: #f7f7f7; color: #242424; white-space: pre; }
+.answer-code-block code { font: 12.5px/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.answer-link { color: #2456a6; text-decoration: underline; text-decoration-color: #b8c8e8; text-underline-offset: 2px; }
+.answer-link:hover { text-decoration-color: currentColor; }
+.answer-paragraph { overflow-wrap: anywhere; }
+@media (max-width: 600px) {
+  .answer-list li { margin-bottom: 6px; }
+  .answer-code-block { padding: 11px 12px; font-size: 12px; }
+}
+
+.answer-sources { margin-top: 22px; padding-top: 14px; border-top: 1px solid #ededed; }
+.answer-sources > strong { display: block; margin-bottom: 9px; color: #555; font-size: 12px; font-weight: 700; }
+.answer-sources a { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 9px 0; color: #2456a6; text-decoration: none; }
+.answer-sources a:hover span { text-decoration: underline; }
+.answer-sources a span { font-size: 12px; font-weight: 600; line-height: 1.5; }
+.answer-sources a small { display: block; max-width: 100%; color: #777; font-size: 11px; font-weight: 400; line-height: 1.5; overflow-wrap: anywhere; }
