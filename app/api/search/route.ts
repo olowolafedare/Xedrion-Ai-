@@ -250,6 +250,49 @@ async function searchLangSearch(query: string, freshness: SearchFreshness, count
   }
 }
 
+function isNewsQuery(query: string): boolean {
+  return /\\b(news|headlines|breaking|latest updates|news update|current affairs)\\b/i.test(query);
+}
+
+async function searchNewsApi(query: string): Promise<Source[]> {
+  const apiKey = process.env.NEWS_API_KEY;
+  if (!apiKey) return [];
+  try {
+    const params = new URLSearchParams({
+      q: query,
+      language: "en",
+      sortBy: "publishedAt",
+      pageSize: "10",
+    });
+    const response = await fetch("https://newsapi.org/v2/everything?" + params.toString(), {
+      headers: { "X-Api-Key": apiKey, Accept: "application/json" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(12000),
+    });
+    if (!response.ok) {
+      console.error("NewsAPI request failed", JSON.stringify({ status: response.status }));
+      return [];
+    }
+    const payload: unknown = await response.json();
+    if (!payload || typeof payload !== "object") return [];
+    const data = payload as { status?: unknown; articles?: unknown };
+    if (data.status !== "ok" || !Array.isArray(data.articles)) return [];
+    return data.articles.flatMap((value): Source[] => {
+      if (!value || typeof value !== "object") return [];
+      const article = value as Record<string, unknown>;
+      if (typeof article.url !== "string" || !/^https?:\\/\\//i.test(article.url)) return [];
+      const title = typeof article.title === "string" ? article.title : article.url;
+      const snippet = typeof article.description === "string" ? article.description : typeof article.content === "string" ? article.content : "";
+      const datePublished = typeof article.publishedAt === "string" ? article.publishedAt : undefined;
+      if (!title || title === "[Removed]") return [];
+      return [{ title: title.slice(0, 300), url: article.url, snippet: snippet.slice(0, 1500), ...(datePublished ? { datePublished } : {}) }];
+    });
+  } catch (error) {
+    console.error("NewsAPI request error:", error instanceof Error ? error.message : "Request failed");
+    return [];
+  }
+}
+
 function decodeHtml(value: string): string {
   return value
     .replace(/&amp;/g, "&")
@@ -441,6 +484,16 @@ export async function POST(request: NextRequest) {
       sources = mergeSources(structuredSportsSources, teamResultsSearch, teamResultsFallback, officialManCity, officialTeamSearch, officialSearch, primary, expanded, fallbackOfficial, fallbackPrimary, fallbackExpanded).slice(0, 40);
       if (officialManCity.length || officialTeamSearch.length) searchProvider = "official_team_plus_web_search";
       else if (officialSearch.length || primary.length || expanded.length) searchProvider = "langsearch_plus_duckduckgo";
+      else if (sources.length) searchProvider = "duckduckgo_web_search";
+    } else if (isNewsQuery(query)) {
+      const [newsApiSources, searchSources, fallbackSources] = await Promise.all([
+        searchNewsApi(query),
+        searchLangSearch(query, freshness, 10),
+        searchDuckDuckGoWeb(query),
+      ]);
+      sources = mergeSources(newsApiSources, searchSources, fallbackSources).slice(0, 24);
+      if (newsApiSources.length) searchProvider = "newsapi_plus_web_search";
+      else if (searchSources.length) searchProvider = "langsearch_plus_duckduckgo";
       else if (sources.length) searchProvider = "duckduckgo_web_search";
     } else if (isElectionQuery(query)) {
       const electionQueries = [
