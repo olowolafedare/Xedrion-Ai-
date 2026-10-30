@@ -29,7 +29,7 @@ function getSearchFreshness(query: string): SearchFreshness {
   // Explicit historical questions should not be forced into a recent date window.
   if (/\b(19[0-9]{2}|20[01][0-9]|202[0-5])\b/.test(q)) return null;
   if (/\b(today|this morning|tonight|live score|right now|as of now)\b/.test(q)) return "oneDay";
-  if (/\b(last match|last game|last result|last results|latest match|latest game|latest result|most recent match|most recent game|most recent result|last score)\b/.test(q)) {
+  if (/\b(?:(?:last|latest|most recent)\s+(?:completed\s+)?(?:match|game|result|fixture|score)s?|last results)\b/.test(q)) {
     // "Last completed result" means the most recent match, even during a long off-season.
     // Do not impose a 30-day cutoff that could hide the actual last game.
     return null;
