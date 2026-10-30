@@ -120,7 +120,7 @@ function rankSourcesForQuery(sources: Source[], query: string, latestResultQuest
       let hostname = "";
       try { hostname = new URL(source.url).hostname.toLowerCase().replace(/^www\./, ""); } catch {}
       if (officialSportsDomains.some((domain) => hostname === domain || hostname.endsWith("." + domain))) score += 8;
-      const resultEvidence = /match report|full[- ]time|final score|match centre|match center|\\bresult\\b|\\brecap\\b|\\b[0-9]{1,2}\\s*[-–:]\\s*[0-9]{1,2}\\b/i.test(source.title + " " + (source.snippet || ""));
+      const resultEvidence = /match report|full[- ]time|final score|match centre|match center|\bresult\b|\brecap\b|\b[0-9]{1,2}\s*[-–:]\s*[0-9]{1,2}\b/i.test(source.title + " " + (source.snippet || ""));
       if (resultEvidence) score += 9;
       else score -= 10;
       if (/preview|prediction|odds|upcoming fixture|next match|tickets|fixture list/i.test(source.title + " " + (source.snippet || ""))) score -= 12;
