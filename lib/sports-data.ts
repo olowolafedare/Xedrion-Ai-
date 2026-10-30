@@ -87,7 +87,8 @@ export async function fetchStructuredSportsData(query: string, teamName?: string
 
   const apiKey = process.env.SPORT_API_KEY || process.env.SPORTS_API_KEY;
   if (apiKey && (sport === "football" || sport === "basketball")) {
-    const dates = [0, -1, -2].map(dateString);
+    const lookbackDays = /\b(last|latest|most recent|recent)\s+(completed\s+)?(match|game|result|score)/i.test(query) ? 14 : 2;
+    const dates = Array.from({ length: lookbackDays + 1 }, (_, index) => dateString(-index));
     if (sport === "football") {
       tasks.push(Promise.all(dates.map((date) =>
         safeJson("https://sportapi.ai/api/fixtures/date/" + date, { "X-Api-Key": apiKey })
