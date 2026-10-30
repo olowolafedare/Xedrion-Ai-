@@ -89,7 +89,7 @@ export async function GET(request: NextRequest) {
               },
               {
                 role: "user",
-                content: "Evaluate these approved feedback examples. These are for offline quality review only; do not claim the model was retrained.\\n" + JSON.stringify(examples)
+                content: "Evaluate these approved feedback examples. These are for offline quality review only; do not claim the model was retrained.\n" + JSON.stringify(examples)
               }
             ],
           }),
