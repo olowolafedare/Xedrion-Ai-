@@ -35,7 +35,7 @@ function validateServerUrl(raw: unknown): URL {
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) throw new Error("Private, local, and IP-address hosts are not allowed.");
   return url;
 }
-function parseRpc(text: string): any {
+function parseRpc(text: string): Record<string, unknown> {
   const trimmed = text.trim();
   if (!trimmed) return {};
   try { return JSON.parse(trimmed); } catch {}
@@ -59,8 +59,10 @@ async function rpc(url: URL, method: string, params: Record<string, unknown> = {
   if (response.status >= 300 && response.status < 400) throw new Error("MCP server redirects are not allowed.");
   if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
   const payload = parseRpc(await response.text());
-  if (payload.error) throw new Error(String(payload.error.message || "MCP request failed."));
-  return { result: payload.result || {}, sessionId: response.headers.get("mcp-session-id") || sessionId };
+  const rpcError = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : null;
+  if (rpcError) throw new Error(String(rpcError.message || "MCP request failed."));
+  const rpcResult = payload.result && typeof payload.result === "object" ? payload.result as Record<string, unknown> : {};
+  return { result: rpcResult, sessionId: response.headers.get("mcp-session-id") || sessionId };
 }
 async function initialize(url: URL) {
   const init = await rpc(url, "initialize", {
@@ -84,11 +86,12 @@ export async function POST(request: NextRequest) {
     const url = validateServerUrl(body.serverUrl);
     const sessionId = await initialize(url);
     const listed = await rpc(url, "tools/list", {}, sessionId || undefined);
-    const tools = Array.isArray(listed.result.tools) ? listed.result.tools.slice(0, 100).map((tool: any) => ({
-      name: String(tool.name || "").slice(0, 100),
-      description: String(tool.description || "").slice(0, 1000),
-      inputSchema: tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : { type: "object", properties: {} },
-    })).filter((tool: any) => tool.name) : [];
+    const discoveredTools: unknown[] = Array.isArray(listed.result.tools) ? listed.result.tools.slice(0, 100) as unknown[] : [];
+    const tools = discoveredTools.map((entry: unknown) => {
+      const tool = entry && typeof entry === "object" ? entry as Record<string, unknown> : {};
+      const schema = tool.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema as Record<string, unknown> : { type: "object", properties: {} };
+      return { name: String(tool.name || "").slice(0, 100), description: String(tool.description || "").slice(0, 1000), inputSchema: schema };
+    }).filter((tool) => tool.name.length > 0);
     const name = String(body.name || url.hostname).trim().slice(0, 100);
     const { data, error } = await a.admin.from("xedrion_plugin_connections").upsert({
       user_id: a.userId, name, server_url: url.toString(), description: String(body.description || "").slice(0, 500),
