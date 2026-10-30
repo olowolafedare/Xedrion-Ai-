@@ -406,7 +406,7 @@ export async function POST(request: NextRequest) {
     const yearUtc = todayUtc.slice(0, 4);
     let sources: Source[] = [];
     let searchProvider = "";
-    const structuredSportsSources = structuredSportsIntent ? await fetchStructuredSportsData(query) : [];
+    const structuredSportsSources = structuredSportsIntent ? await fetchStructuredSportsData(query, getSportsTeamName(query)) : [];
     if (structuredSportsSources.length) {
       sources = structuredSportsSources;
       searchProvider = "sportapi_plus_sportscore";
