@@ -451,7 +451,7 @@ export async function POST(request: NextRequest) {
     // if search is temporarily unavailable; the prompt explicitly forbids pretending
     // that a web search succeeded or presenting unsupported claims as current.
 
-    const explicitLongForm = /\\b(full report|comprehensive report|in depth|in-depth|detailed analysis|long[- ]form|up to 10,?000 words|10k words|full explanation)\\b/i.test(query);
+    const explicitLongForm = /\b(full report|comprehensive report|in depth|in-depth|detailed analysis|long[- ]form|up to 10,?000 words|10k words|full explanation)\b/i.test(query);
     const responseTokenBudget = explicitLongForm ? 12000 : 1800;
     const modelConfigs = getXedrionModelConfigs();
     if (!modelConfigs.length) {
