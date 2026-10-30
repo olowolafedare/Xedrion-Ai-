@@ -427,6 +427,17 @@ export async function POST(request: NextRequest) {
     if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     const input = body as Record<string, unknown>;
     const query = typeof input.query === "string" ? input.query.trim() : "";
+    const requestedMode = typeof input.responseMode === "string" ? input.responseMode : "normal";
+    const allowedModes = new Set(["normal", "essay", "article", "report", "business_proposal", "professional_letter", "code"]);
+    const responseMode = allowedModes.has(requestedMode) ? requestedMode : "normal";
+    const responseModeInstructions: Record<string, string> = {
+      essay: "RESPONSE FORMAT: Write a complete essay with a suitable title, introduction, logically developed body paragraphs, and conclusion. Use coherent prose rather than an outline or bullet list unless requested.",
+      article: "RESPONSE FORMAT: Write a polished article with a compelling title, engaging opening, clear section structure, developed explanations, and a strong ending appropriate to the audience.",
+      report: "RESPONSE FORMAT: Write a professional report with a clear title, executive summary where useful, organised sections, evidence-based findings, recommendations where relevant, and a conclusion.",
+      business_proposal: "RESPONSE FORMAT: Write a professional business proposal with an appropriate title, problem/opportunity, proposed solution, implementation, resources or budget when known, expected outcomes, risks and next steps. Never invent financial figures.",
+      professional_letter: "RESPONSE FORMAT: Write a complete professional letter with an appropriate salutation, clear purpose, well-developed body, courteous closing and placeholders only for genuinely missing names or details.",
+      code: "RESPONSE FORMAT: Prioritise correct, usable code. Include the language, complete implementation where requested, and concise usage or integration notes. Preserve code syntax in fenced code blocks.",
+    };
     const conversation: ConversationTurn[] = Array.isArray(input.conversation)
       ? input.conversation.filter(isConversationTurn).slice(-12).map((m) => ({ role: m.role, content: m.content.slice(0, 2500) }))
       : [];
@@ -434,7 +445,7 @@ export async function POST(request: NextRequest) {
     if (query.length > 18000) return NextResponse.json({ error: "Your request is too long. Please keep it under 18,000 characters." }, { status: 400 });
 
     const taskProfile = classifyXedrionTask(query);
-    const taskInstructions = buildUniversalTaskInstructions(taskProfile);
+    const taskInstructions = [buildUniversalTaskInstructions(taskProfile), responseModeInstructions[responseMode] || ""].filter(Boolean).join("\n\n");
     const taskProfileSummary = buildTaskProfileSummary(taskProfile);
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -446,7 +457,7 @@ export async function POST(request: NextRequest) {
     const freshness = needsWebSearch
       ? (getSearchFreshness(query) || (isSportsQuery(query) && !latestResultQuestion && !explicitHistoricalQuestion ? "oneWeek" : null))
       : null;
-    const cacheQuery = "xedrion-answer-only-v8: " + query;
+    const cacheQuery = "xedrion-answer-only-v8:" + responseMode + ": " + query;
     const canUseSupabase = Boolean(supabaseUrl && serviceKey);
     // Never answer time-sensitive questions from a saved response: retrieve fresh sources every time.
     const cached = canUseSupabase && !conversation.length && !needsWebSearch ? await getCachedAnswer(cacheQuery) : null;
