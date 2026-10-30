@@ -263,7 +263,7 @@ async function searchLangSearch(query: string, freshness: SearchFreshness, count
 }
 
 function isNewsQuery(query: string): boolean {
-  return /\\b(news|headlines|breaking|latest updates|news update|current affairs)\\b/i.test(query);
+  return /\b(news|headlines?|breaking|latest updates|news update|current affairs|top stories|latest headlines)\b/i.test(query);
 }
 
 async function searchNewsApi(query: string): Promise<Source[]> {
