@@ -95,7 +95,7 @@ export async function fetchStructuredSportsData(query: string, teamName?: string
     } else {
       tasks.push(Promise.all(dates.map((date) =>
         safeJson("https://sportapi.ai/api/basketball/games/date/" + date, { "X-Api-Key": apiKey })
-      )).then((payloads) => payloads.flatMap((payload) => toSources(payload, "SportAPI"))));
+      )).then((payloads) => payloads.flatMap((payload) => toSources(payload, "SportAPI", sport))));
     }
   }
 
