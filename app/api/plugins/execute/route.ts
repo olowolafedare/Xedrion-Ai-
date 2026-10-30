@@ -12,7 +12,7 @@ function validateUrl(raw: string) {
       /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) throw new Error("This MCP host is not allowed.");
   return url;
 }
-function parseRpc(text: string): any {
+function parseRpc(text: string): Record<string, unknown> {
   try { return JSON.parse(text.trim()); } catch {}
   const lines = text.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim());
   for (const line of lines.reverse()) { try { return JSON.parse(line); } catch {} }
@@ -27,8 +27,10 @@ async function rpc(url: URL, method: string, params: Record<string, unknown>, se
   if (response.status >= 300 && response.status < 400) throw new Error("MCP server redirects are blocked.");
   if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
   const payload = parseRpc(await response.text());
-  if (payload.error) throw new Error(String(payload.error.message || "MCP tool failed."));
-  return { result: payload.result || {}, sessionId: response.headers.get("mcp-session-id") || sessionId };
+  const rpcError = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : null;
+  if (rpcError) throw new Error(String(rpcError.message || "MCP tool failed."));
+  const rpcResult = payload.result && typeof payload.result === "object" ? payload.result as Record<string, unknown> : {};
+  return { result: rpcResult, sessionId: response.headers.get("mcp-session-id") || sessionId };
 }
 export async function POST(request: NextRequest) {
   const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
@@ -46,7 +48,8 @@ export async function POST(request: NextRequest) {
     const admin = createClient(urlEnv, service, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: plugin, error } = await admin.from("xedrion_plugin_connections").select("server_url,status,tools").eq("id", body.pluginId).eq("user_id", authData.user.id).single();
     if (error || !plugin || plugin.status !== "connected") throw new Error("This plugin is not connected.");
-    const tool = (Array.isArray(plugin.tools) ? plugin.tools : []).find((item: any) => item.name === body.toolName);
+    const availableTools: unknown[] = Array.isArray(plugin.tools) ? plugin.tools as unknown[] : [];
+    const tool = availableTools.find((item: unknown) => item && typeof item === "object" && (item as Record<string, unknown>).name === body.toolName);
     if (!tool) throw new Error("This tool is not registered for this plugin.");
     const args = body.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments) ? body.arguments : {};
     const url = validateUrl(plugin.server_url);
