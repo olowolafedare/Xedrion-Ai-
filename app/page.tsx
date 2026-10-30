@@ -25,39 +25,62 @@ function isFileGenerationIntent(prompt: string) {
 
 
 function renderInlineText(text: string, keyPrefix: string, sources: Source[] = []) {
-  return text.split(/(\*\*[^*]+\*\*|\[\d{1,2}\])/g).map((part, index) => {
-    if (part.startsWith("**") && part.endsWith("**")) {
-      return <strong key={keyPrefix + "-strong-" + index}>{part.slice(2, -2)}</strong>;
-    }
-    const citation = part.match(/^\[(\d{1,2})\]$/);
+  const tokenPattern = /(\\[\\d{1,2}\\]|\\*\\*[^*\\n]+\\*\\*|~~[^~\\n]+~~|`[^`\\n]+`|\\*[^*\\n]+\\*|\\[[^\\]]+\\]\\(https?:\\/\\/[^)\\s]+\\))/g;
+  return text.split(tokenPattern).map((part, index) => {
+    const key = keyPrefix + "-inline-" + index;
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={key}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("~~") && part.endsWith("~~")) return <del key={key}>{part.slice(2, -2)}</del>;
+    if (part.startsWith("`") && part.endsWith("`")) return <code className="answer-inline-code" key={key}>{part.slice(1, -1)}</code>;
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={key}>{part.slice(1, -1)}</em>;
+    const citation = part.match(/^\\[(\\d{1,2})\\]$/);
     if (citation) {
       const source = sources[Number(citation[1]) - 1];
-      if (source) {
-        return <a className="answer-citation" key={keyPrefix + "-cite-" + index} href={source.url} target="_blank" rel="noreferrer" title={source.title}>[{citation[1]}]</a>;
-      }
+      if (source) return <a className="answer-citation" key={key} href={source.url} target="_blank" rel="noopener noreferrer" title={source.title}>[{citation[1]}]</a>;
+    }
+    const link = part.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/);
+    if (link) {
+      try {
+        const url = new URL(link[2]);
+        if (url.protocol === "https:" || url.protocol === "http:") {
+          return <a className="answer-link" key={key} href={url.toString()} target="_blank" rel="noopener noreferrer">{link[1]}</a>;
+        }
+      } catch { /* render malformed links as plain text */ }
     }
     return part;
   });
 }
 
 function parseTableCells(line: string) {
-  return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((cell) => cell.trim());
+  return line.trim().replace(/^\\|/, "").replace(/\\|$/, "").split("|").map((cell) => cell.trim());
 }
 
 function renderAnswer(content: string, sources: Source[] = []) {
-  const lines = content.split(/\r?\n/);
+  const lines = content.replace(/\\r\\n/g, "\\n").split("\\n");
   const nodes: React.ReactNode[] = [];
+  const isBlockStart = (value: string) =>
+    /^(#{1,4}\\s+|[-*•]\\s+|\\d{1,3}[.)]\\s+|>\\s?|\\x60{3}|[-*_]{3,}$)/.test(value.trim());
+
   let index = 0;
   while (index < lines.length) {
     const line = lines[index].trim();
-    const key = "answer-line-" + index;
-    if (!line) {
-      nodes.push(<div className="answer-spacer" key={key} aria-hidden="true" />);
+    const key = "answer-block-" + index;
+    if (!line) { index += 1; continue; }
+
+    if (line.startsWith("```")) {
+      const language = line.slice(3).trim().toLowerCase();
+      const codeLines: string[] = [];
       index += 1;
+      while (index < lines.length && !lines[index].trim().startsWith("```")) {
+        codeLines.push(lines[index]);
+        index += 1;
+      }
+      if (index < lines.length) index += 1;
+      nodes.push(<pre className="answer-code-block" key={key}><code data-language={language || undefined}>{codeLines.join("\\n")}</code></pre>);
       continue;
     }
+
     const nextLine = lines[index + 1]?.trim() || "";
-    const isTableSeparator = /^\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?$/.test(nextLine);
+    const isTableSeparator = /^\\|?\\s*:?-{3,}:?\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|?$/.test(nextLine);
     if (line.includes("|") && isTableSeparator) {
       const headers = parseTableCells(line);
       const rows: string[][] = [];
@@ -66,50 +89,80 @@ function renderAnswer(content: string, sources: Source[] = []) {
         rows.push(parseTableCells(lines[index]));
         index += 1;
       }
-      nodes.push(
-        <div className="answer-table-wrap" key={key}>
-          <table className="answer-table">
-            <thead><tr>{headers.map((cell, cellIndex) => <th key={cellIndex}>{renderInlineText(cell, key + "-h-" + cellIndex, sources)}</th>)}</tr></thead>
-            <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex}>{headers.map((_, cellIndex) => <td key={cellIndex}>{renderInlineText(row[cellIndex] || "—", key + "-r-" + rowIndex + "-" + cellIndex, sources)}</td>)}</tr>)}</tbody>
-          </table>
-        </div>
-      );
+      nodes.push(<div className="answer-table-wrap" key={key}><table className="answer-table">
+        <thead><tr>{headers.map((cell, cellIndex) => <th key={cellIndex}>{renderInlineText(cell, key + "-h-" + cellIndex, sources)}</th>)}</tr></thead>
+        <tbody>{rows.map((row, rowIndex) => <tr key={rowIndex}>{headers.map((_, cellIndex) => <td key={cellIndex}>{renderInlineText(row[cellIndex] || "—", key + "-r-" + rowIndex + "-" + cellIndex, sources)}</td>)}</tr>)}</tbody>
+      </table></div>);
       continue;
     }
-    const heading = line.match(/^(#{1,4})\s+(.+)$/);
+
+    const heading = line.match(/^(#{1,4})\\s+(.+)$/);
     if (heading) {
-      nodes.push(<h3 className="answer-heading" key={key}>{renderInlineText(heading[2], key, sources)}</h3>);
+      const Heading = heading[1].length === 1 ? "h2" : heading[1].length === 2 ? "h3" : "h4";
+      nodes.push(<Heading className="answer-heading" key={key}>{renderInlineText(heading[2], key, sources)}</Heading>);
       index += 1;
       continue;
     }
-    const numbered = line.match(/^(\d{1,3})[.)]\s+(.+)$/);
+
+    const numbered = line.match(/^(\\d{1,3})[.)]\\s+(.+)$/);
     if (numbered) {
-      nodes.push(<div className="answer-numbered" key={key}><span className="answer-number">{numbered[1]}</span><div>{renderInlineText(numbered[2], key, sources)}</div></div>);
+      const items: string[] = [numbered[2]];
       index += 1;
+      while (index < lines.length) {
+        const match = lines[index].trim().match(/^\\d{1,3}[.)]\\s+(.+)$/);
+        if (!match) break;
+        items.push(match[1]);
+        index += 1;
+      }
+      nodes.push(<ol className="answer-list answer-ordered-list" start={Number(numbered[1])} key={key}>
+        {items.map((item, itemIndex) => <li key={itemIndex}>{renderInlineText(item, key + "-item-" + itemIndex, sources)}</li>)}
+      </ol>);
       continue;
     }
-    const bullet = line.match(/^[-*•]\s+(.+)$/);
+
+    const bullet = line.match(/^[-*•]\\s+(.+)$/);
     if (bullet) {
-      nodes.push(<div className="answer-bullet" key={key}><span aria-hidden="true">•</span><div>{renderInlineText(bullet[1], key, sources)}</div></div>);
+      const items: string[] = [bullet[1]];
       index += 1;
+      while (index < lines.length) {
+        const match = lines[index].trim().match(/^[-*•]\\s+(.+)$/);
+        if (!match) break;
+        items.push(match[1]);
+        index += 1;
+      }
+      nodes.push(<ul className="answer-list answer-bullet-list" key={key}>
+        {items.map((item, itemIndex) => <li key={itemIndex}>{renderInlineText(item, key + "-item-" + itemIndex, sources)}</li>)}
+      </ul>);
       continue;
     }
-    if (line.startsWith("> ")) {
-      nodes.push(<blockquote className="answer-quote" key={key}>{renderInlineText(line.slice(2), key, sources)}</blockquote>);
-      index += 1;
+
+    if (line.startsWith(">")) {
+      const quoteLines: string[] = [];
+      while (index < lines.length && lines[index].trim().startsWith(">")) {
+        quoteLines.push(lines[index].trim().replace(/^>\\s?/, ""));
+        index += 1;
+      }
+      nodes.push(<blockquote className="answer-quote" key={key}>{renderInlineText(quoteLines.join(" "), key, sources)}</blockquote>);
       continue;
     }
+
     if (/^[-*_]{3,}$/.test(line)) {
       nodes.push(<hr className="answer-divider" key={key} />);
       index += 1;
       continue;
     }
-    nodes.push(<p className="answer-paragraph" key={key}>{renderInlineText(line, key, sources)}</p>);
+
+    const paragraphLines = [line];
     index += 1;
+    while (index < lines.length && lines[index].trim() && !isBlockStart(lines[index]) &&
+      !(lines[index].includes("|") && /^\\|?\\s*:?-{3,}:?\\s*(?:\\|\\s*:?-{3,}:?\\s*)+\\|?$/.test(lines[index + 1]?.trim() || ""))) {
+      paragraphLines.push(lines[index].trim());
+      index += 1;
+    }
+    nodes.push(<p className="answer-paragraph" key={key}>{renderInlineText(paragraphLines.join(" "), key, sources)}</p>);
   }
   return <div className="answer-rich-text">{nodes}</div>;
 }
-
 
 export default function Home() {
   const [query, setQuery] = useState("");
