@@ -20,7 +20,11 @@ export default function TabLayout() {
         options={{
           title: 'Tab One',
           tabBarIcon: ({ color }) => (
-            <Ionicons name="code-slash" color={color} size={28} />
+            <Ionicons
+              name="code-slash"
+              color={typeof color === 'string' ? color : Colors[colorScheme].tint}
+              size={28}
+            />
           ),
           headerRight: () => (
             <Link href="/modal" asChild>
@@ -43,7 +47,11 @@ export default function TabLayout() {
         options={{
           title: 'Tab Two',
           tabBarIcon: ({ color }) => (
-            <Ionicons name="code-slash" color={color} size={28} />
+            <Ionicons
+              name="code-slash"
+              color={typeof color === 'string' ? color : Colors[colorScheme].tint}
+              size={28}
+            />
           ),
         }}
       />
