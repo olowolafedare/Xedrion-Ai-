@@ -1,10 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Link, Tabs } from 'expo-router';
-import { Platform, Pressable } from 'react-native';
-
-import Colors from '@/constants/Colors';
-import { useColorScheme } from '@/components/useColorScheme';
-import { useClientOnlyValue } from '@/components/useClientOnlyValue';
+import { Tabs } from 'expo-router';
 
 const COLORS = {
   background: '#09090B',
@@ -44,7 +39,7 @@ export default function TabLayout() {
             <Ionicons
               name={focused ? 'chatbubble' : 'chatbubble-outline'}
               size={size}
-              color={color}
+              color={color ?? COLORS.muted}
             />
           ),
         }}
@@ -55,7 +50,7 @@ export default function TabLayout() {
         options={{
           title: 'History',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="time-outline" size={size} color={color} />
+            <Ionicons name="time-outline" size={size} color={color ?? COLORS.muted} />
           ),
         }}
       />
@@ -65,7 +60,7 @@ export default function TabLayout() {
         options={{
           title: 'Explore',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="compass-outline" size={size} color={color} />
+            <Ionicons name="compass-outline" size={size} color={color ?? COLORS.muted} />
           ),
         }}
       />
@@ -75,7 +70,7 @@ export default function TabLayout() {
         options={{
           title: 'Profile',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-circle-outline" size={size} color={color} />
+            <Ionicons name="person-circle-outline" size={size} color={color ?? COLORS.muted} />
           ),
         }}
       />
