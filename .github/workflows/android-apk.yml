@@ -36,6 +36,8 @@ jobs:
           java-version: "17"
       - name: Install dependencies
         run: npm ci
+      - name: Align Expo SDK package versions
+        run: npx expo install --fix
       - name: Validate Expo project
         run: npx expo-doctor
       - name: Generate Android native project
