@@ -93,7 +93,7 @@ async function initialize(url: URL) {
 }
 export async function GET(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
-  const { data, error } = await a.admin.from("xedrion_plugin_connections").select("id,name,server_url,description,status,server_info,tools,last_checked_at,last_error,created_at").eq("user_id", a.userId).order("created_at", { ascending: false });
+  const { data, error } = await a.admin.from("xedrion_plugin_connections").select("id,name,server_url,description,status,server_info,tools,last_checked_at,last_error,created_at").eq("account_id", a.userId).order("created_at", { ascending: false });
   if (error) return NextResponse.json({ error: "Could not load plugin connections." }, { status: 500 });
   return NextResponse.json({ plugins: data || [] });
 }
@@ -113,9 +113,9 @@ export async function POST(request: NextRequest) {
     }).filter((tool) => tool.name.length > 0);
     const name = String(body.name || url.hostname).trim().slice(0, 100);
     const { data, error } = await a.admin.from("xedrion_plugin_connections").upsert({
-      user_id: a.userId, name, server_url: url.toString(), description: String(body.description || "").slice(0, 500),
+      account_id: a.userId, name, server_url: url.toString(), description: String(body.description || "").slice(0, 500),
       status: "connected", server_info: listed.result.serverInfo || {}, tools, last_checked_at: new Date().toISOString(), last_error: null,
-    }, { onConflict: "user_id,server_url" }).select("id,name,server_url,description,status,server_info,tools,last_checked_at,last_error,created_at").single();
+    }, { onConflict: "account_id,server_url" }).select("id,name,server_url,description,status,server_info,tools,last_checked_at,last_error,created_at").single();
     if (error) throw new Error("Could not save this plugin connection.");
     return NextResponse.json({ plugin: data, message: "MCP server connected and tools discovered." });
   } catch (error) {
@@ -127,7 +127,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
     if (typeof body.id !== "string" || !["connected", "disabled"].includes(body.status)) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
-    const { data, error } = await a.admin.from("xedrion_plugin_connections").update({ status: body.status, updated_at: new Date().toISOString() }).eq("id", body.id).eq("user_id", a.userId).select("id,status").single();
+    const { data, error } = await a.admin.from("xedrion_plugin_connections").update({ status: body.status, updated_at: new Date().toISOString() }).eq("id", body.id).eq("account_id", a.userId).select("id,status").single();
     if (error || !data) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
     return NextResponse.json({ plugin: data });
   } catch { return NextResponse.json({ error: "Could not update plugin." }, { status: 400 }); }
@@ -136,7 +136,7 @@ export async function DELETE(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Plugin ID is required." }, { status: 400 });
-  const { error, count } = await a.admin.from("xedrion_plugin_connections").delete({ count: "exact" }).eq("id", id).eq("user_id", a.userId);
+  const { error, count } = await a.admin.from("xedrion_plugin_connections").delete({ count: "exact" }).eq("id", id).eq("account_id", a.userId);
   if (error || count === 0) return NextResponse.json({ error: "Plugin connection could not be removed." }, { status: 404 });
   return NextResponse.json({ success: true });
 }
