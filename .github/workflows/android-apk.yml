@@ -35,7 +35,7 @@ jobs:
           distribution: temurin
           java-version: "17"
       - name: Install dependencies
-        run: npm ci
+        run: npm install
       - name: Align Expo SDK package versions
         run: npx expo install --fix
       - name: Validate Expo project
@@ -51,6 +51,11 @@ jobs:
         run: |
           test -s android/app/build/outputs/apk/release/app-release.apk
           unzip -l android/app/build/outputs/apk/release/app-release.apk | grep -q 'assets/index.android.bundle'
+      - name: Publish Android OTA update
+        if: github.event_name == 'push' && env.EXPO_TOKEN != ''
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx eas-cli update --branch production --message "Android app update ${{ github.sha }}" --non-interactive
       - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
