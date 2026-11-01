@@ -52,7 +52,7 @@ jobs:
           test -s android/app/build/outputs/apk/release/app-release.apk
           unzip -l android/app/build/outputs/apk/release/app-release.apk | grep -q 'assets/index.android.bundle'
       - name: Publish Android OTA update
-        if: github.event_name == 'push' && env.EXPO_TOKEN != ''
+        if: github.event_name == 'push' && secrets.EXPO_TOKEN != ''
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
         run: npx eas-cli update --branch production --message "Android app update ${{ github.sha }}" --non-interactive
