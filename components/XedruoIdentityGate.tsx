@@ -1,19 +1,20 @@
 "use client";
-import {useEffect,useState} from "react";
+import {useEffect,useState,type FormEvent} from "react";
+import type {User} from "@supabase/supabase-js";
 import {getSupabaseBrowserClient} from "@/lib/supabase-browser";
 import {completeXedruoIdentity} from "@/lib/xedruo-identity";
 
 type Country={country_code:string;calling_code:string};
 type Identity={xedruo_id:string;country_code:string;phone_e164:string|null}|null;
 export default function XedruoIdentityGate(){
- const [user,setUser]=useState<any>(null),[identity,setIdentity]=useState<Identity>(null),[countries,setCountries]=useState<Country[]>([]);
+ const [user,setUser]=useState<User|null>(null),[identity,setIdentity]=useState<Identity>(null),[countries,setCountries]=useState<Country[]>([]);
  const [country,setCountry]=useState(""),[phone,setPhone]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[googleMissing,setGoogleMissing]=useState(false),[complete,setComplete]=useState(false),[checking,setChecking]=useState(true);
  const load=async()=>{
   const supabase=getSupabaseBrowserClient();setChecking(true);setError("");
   try{
    const {data:{user:current},error:userError}=await supabase.auth.getUser();if(userError)throw userError;
    setUser(current||null);if(!current){setComplete(false);setIdentity(null);setGoogleMissing(false);return;}
-   const hasGoogle=(current.identities||[]).some((x:any)=>x.provider==="google");
+   const hasGoogle=(current.identities||[]).some(x=>x.provider==="google");
    setGoogleMissing(!hasGoogle);if(!hasGoogle){setComplete(false);return;}
    const [{data:existing,error:identityError},{data:rows,error:countryError}]=await Promise.all([
     supabase.from("xedruo_identity").select("xedruo_id,country_code,phone_e164").eq("user_id",current.id).maybeSingle(),
@@ -32,7 +33,7 @@ export default function XedruoIdentityGate(){
   finally{setChecking(false);}
  };
  useEffect(()=>{void load();const supabase=getSupabaseBrowserClient();const {data:{subscription}}=supabase.auth.onAuthStateChange(()=>{void load();});return()=>subscription.unsubscribe();},[]);
- async function submit(e:any){
+ async function submit(e:FormEvent<HTMLFormElement>){
   e.preventDefault();setBusy(true);setError("");
   try{
    const selected=identity?.country_code?.trim()||country;const row=countries.find(x=>x.country_code.trim()===selected);
@@ -42,12 +43,12 @@ export default function XedruoIdentityGate(){
    const e164=row.calling_code+digits;
    await completeXedruoIdentity({supabase:getSupabaseBrowserClient(),companySlug:"xedrion-ai",countryCode:selected,phoneE164:e164,callingCode:row.calling_code,displayName:user?.user_metadata?.full_name||user?.user_metadata?.name||user?.email});
    await load();
-  }catch(e:any){setError(e?.message||"Could not save your Xedruo identity.");}
+  }catch(e:unknown){setError(e instanceof Error?e.message:"Could not save your Xedruo identity.");}
   finally{setBusy(false);}
  }
  if(!user||complete||checking)return null;
  const supabase=getSupabaseBrowserClient();
- const switchGoogle=async()=>{setBusy(true);setError("");try{await supabase.auth.signOut({scope:"local"});const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin,queryParams:{prompt:"select_account"}}});if(error)throw error;}catch(e:any){setError(e?.message||"Google sign-in could not start.");setBusy(false);}};
+ const switchGoogle=async()=>{setBusy(true);setError("");try{await supabase.auth.signOut({scope:"local"});const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin,queryParams:{prompt:"select_account"}}});if(error)throw error;}catch(e:unknown){setError(e instanceof Error?e.message:"Google sign-in could not start.");setBusy(false);}};
  const shell:any={position:"fixed",inset:0,zIndex:99999,background:"rgba(4,9,20,.92)",display:"grid",placeItems:"center",padding:20,overflowY:"auto"};
  const panel:any={width:"min(100%,520px)",background:"#101827",color:"#fff",border:"1px solid #344256",borderRadius:20,padding:24,boxShadow:"0 24px 80px rgba(0,0,0,.45)"};
  const field:any={width:"100%",padding:"12px 14px",marginTop:8,borderRadius:10,border:"1px solid #45546b",background:"#0b1220",color:"#fff"};
