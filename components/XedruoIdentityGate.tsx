@@ -48,7 +48,7 @@ export default function XedruoIdentityGate(){
  }
  if(!user||complete||checking)return null;
  const supabase=getSupabaseBrowserClient();
- const switchGoogle=async()=>{setBusy(true);setError("");try{await supabase.auth.signOut({scope:"local"});const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin,queryParams:{prompt:"select_account"}}});if(error)throw error;}catch(e:unknown){setError(e instanceof Error?e.message:"Google sign-in could not start.");setBusy(false);}};
+ const switchGoogle=async()=>{setBusy(true);setError("");try{const {error}=await supabase.auth.linkIdentity({provider:"google",options:{redirectTo:window.location.href,queryParams:{prompt:"select_account"}}});if(error)throw error;}catch(e:unknown){setError(e instanceof Error?e.message:"Google account connection failed.");setBusy(false);}};
  const shell:CSSProperties={position:"fixed",inset:0,zIndex:99999,background:"rgba(4,9,20,.92)",display:"grid",placeItems:"center",padding:20,overflowY:"auto"};
  const panel:CSSProperties={width:"min(100%,520px)",background:"#101827",color:"#fff",border:"1px solid #344256",borderRadius:20,padding:24,boxShadow:"0 24px 80px rgba(0,0,0,.45)"};
  const field:CSSProperties={width:"100%",padding:"12px 14px",marginTop:8,borderRadius:10,border:"1px solid #45546b",background:"#0b1220",color:"#fff"};
