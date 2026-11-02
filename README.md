@@ -83,3 +83,12 @@ All user-facing AI routes share the task contract in `lib/task-intelligence.ts`.
 - KPI answers should define relevant measures, show formulas, calculate from supplied data where possible, state units/periods, compare targets only when provided, explain variance and identify missing inputs. Never invent targets or benchmark values.
 
 Release checks should cover ordinary knowledge, coding, writing, calculations, uploaded spreadsheet analysis, KPI calculations, financial analysis, current research, election information, sports results, provider fallback and source citations. Do not claim 100% accuracy; verify real production behaviour with representative prompts and real uploaded files.
+
+
+## Production release workflow
+
+- Keep this repository as the single source of truth for Xedrion AI web and API code.
+- Merge reviewed changes into `main`; do not deploy from unrelated or unreviewed contributor commits.
+- Vercel production deployments must be created by an authorized Xedruo team member and must pass the repository's lint and build checks.
+- Keep secrets in Vercel environment variables and Supabase secret storage; never commit credentials.
+- Verify the production URL, authentication, Supabase connectivity, model-provider fallback, search freshness, and file workflows after each release.
