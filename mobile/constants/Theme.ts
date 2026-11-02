@@ -11,20 +11,10 @@ const Theme = {
     muted: '#71717A',
     success: '#34D399',
     danger: '#F87171',
+    link: '#93C5FD',
   },
-  spacing: {
-    xs: 4,
-    sm: 8,
-    md: 16,
-    lg: 24,
-    xl: 32,
-  },
-  radius: {
-    sm: 8,
-    md: 14,
-    lg: 20,
-    full: 999,
-  },
+  spacing: { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 },
+  radius: { sm: 8, md: 14, lg: 20, full: 999 },
 };
 
 export default Theme;

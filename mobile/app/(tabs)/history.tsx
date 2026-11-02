@@ -1,258 +1,138 @@
-
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  StatusBar,
-} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useState } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import Theme from '@/constants/Theme';
+import { useAuth } from '@/lib/auth';
+import { deleteChat, listChats, loadMessages } from '@/lib/chats';
+import { useChat } from '@/lib/chat-context';
+import type { ChatItem } from '@/lib/types';
+
+const c = Theme.colors;
+
+function when(iso?: string) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days} days ago`;
+  return d.toLocaleDateString();
+}
 
 export default function HistoryScreen() {
+  const { user } = useAuth();
   const router = useRouter();
+  const { setMessages, setActiveChatId, activeChatId, reset } = useChat();
+  const [chats, setChats] = useState<ChatItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [search, setSearch] = useState('');
 
+  const refresh = useCallback(async () => {
+    if (!user) { setChats([]); return; }
+    setLoading(true); setError('');
+    try { setChats(await listChats(user.id)); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not load your chats.'); }
+    finally { setLoading(false); }
+  }, [user]);
+
+  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
+
+  const open = async (chat: ChatItem) => {
+    try {
+      setMessages(await loadMessages(chat.id));
+      setActiveChatId(chat.id);
+      router.navigate('/');
+    } catch (e) {
+      Alert.alert('Couldn’t open chat', e instanceof Error ? e.message : 'Please try again.');
+    }
+  };
+
+  const remove = (chat: ChatItem) =>
+    Alert.alert('Delete this chat?', `“${chat.title}” will be removed permanently.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete', style: 'destructive',
+        onPress: async () => {
+          if (!user) return;
+          try {
+            await deleteChat(user.id, chat.id);
+            setChats((l) => l.filter((x) => x.id !== chat.id));
+            if (activeChatId === chat.id) reset();
+          } catch (e) {
+            Alert.alert('Chat not deleted', e instanceof Error ? e.message : 'Please try again.');
+          }
+        },
+      },
+    ]);
+
+  const filtered = useMemo(() => chats.filter((x) => x.title.toLowerCase().includes(search.toLowerCase())), [chats, search]);
+
   return (
-    <View style={styles.container}>
-      <StatusBar barStyle="light-content" />
-
-      {/* Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.brand}>XEDRION</Text>
-          <Text style={styles.title}>Your History</Text>
-          <Text style={styles.subtitle}>
-            Revisit your conversations and ideas.
-          </Text>
+    <SafeAreaView style={styles.safe} edges={['top']}>
+      <Text style={styles.title}>History</Text>
+      {!user ? (
+        <View style={styles.center}>
+          <Ionicons name="time-outline" size={36} color={c.muted} />
+          <Text style={styles.emptyTitle}>Sign in to keep your chats</Text>
+          <Text style={styles.emptyText}>Saved chats sync across your devices.</Text>
+          <Pressable style={styles.cta} onPress={() => router.navigate('/profile')} accessibilityRole="button">
+            <Text style={styles.ctaText}>Go to Profile</Text>
+          </Pressable>
         </View>
-
-        <View style={styles.headerIcon}>
-          <Ionicons name="time-outline" size={23} color="#A99AFF" />
-        </View>
-      </View>
-
-      {/* Search */}
-      <View style={styles.searchContainer}>
-        <Ionicons name="search-outline" size={20} color="#777D8B" />
-
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search conversations..."
-          placeholderTextColor="#777D8B"
-          value={search}
-          onChangeText={setSearch}
-        />
-
-        {search.length > 0 && (
-          <TouchableOpacity onPress={() => setSearch('')}>
-            <Ionicons name="close-circle" size={19} color="#777D8B" />
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* History content */}
-      <ScrollView
-        style={styles.content}
-        contentContainerStyle={styles.contentInner}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.sectionHeader}>
-          <Text style={styles.sectionTitle}>RECENT CONVERSATIONS</Text>
-          <Text style={styles.count}>0 CHATS</Text>
-        </View>
-
-        <View style={styles.emptyState}>
-          <View style={styles.emptyIcon}>
-            <Ionicons
-              name="chatbubbles-outline"
-              size={39}
-              color="#A99AFF"
-            />
+      ) : (
+        <>
+          <View style={styles.searchBox}>
+            <Ionicons name="search" size={16} color={c.muted} />
+            <TextInput style={styles.searchInput} placeholder="Search chats" placeholderTextColor={c.muted} value={search} onChangeText={setSearch} />
           </View>
-
-          <Text style={styles.emptyTitle}>
-            {search ? 'No matching conversations' : 'Your story starts here'}
-          </Text>
-
-          <Text style={styles.emptyDescription}>
-            {search
-              ? 'No conversations match your search. Try another keyword.'
-              : 'Your conversations with Xedrion AI will appear here. Start exploring ideas and your history will grow.'}
-          </Text>
-
-          {!search && (
-            <TouchableOpacity
-              style={styles.startButton}
-              onPress={() => router.push('/')}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="add"
-                size={19}
-                color="#FFFFFF"
-              />
-              <Text style={styles.startButtonText}>Start a conversation</Text>
-            </TouchableOpacity>
+          {loading && !chats.length ? (
+            <View style={styles.center}><ActivityIndicator color={c.primary} /></View>
+          ) : error ? (
+            <View style={styles.center}>
+              <Text style={styles.emptyText}>{error}</Text>
+              <Pressable style={styles.cta} onPress={refresh}><Text style={styles.ctaText}>Try again</Text></Pressable>
+            </View>
+          ) : (
+            <FlatList
+              data={filtered}
+              keyExtractor={(x) => x.id}
+              refreshing={loading}
+              onRefresh={refresh}
+              contentContainerStyle={{ padding: 16, gap: 10 }}
+              ListEmptyComponent={<Text style={[styles.emptyText, { textAlign: 'center', marginTop: 40 }]}>{search ? 'No chats match your search.' : 'Your saved chats will appear here.'}</Text>}
+              renderItem={({ item }) => (
+                <Pressable style={styles.row} onPress={() => void open(item)} onLongPress={() => remove(item)} accessibilityRole="button" accessibilityHint="Long press to delete">
+                  <View style={{ flex: 1 }}>
+                    <Text numberOfLines={1} style={styles.rowTitle}>{item.title}</Text>
+                    <Text style={styles.rowMeta}>{when(item.updated_at)}</Text>
+                  </View>
+                  <Pressable hitSlop={10} onPress={() => remove(item)} accessibilityRole="button" accessibilityLabel={`Delete ${item.title}`}>
+                    <Ionicons name="trash-outline" size={18} color={c.muted} />
+                  </Pressable>
+                </Pressable>
+              )}
+            />
           )}
-        </View>
-      </ScrollView>
-
-      {/* Footer */}
-      <View style={styles.footer}>
-        <Ionicons name="shield-checkmark-outline" size={14} color="#777D8B" />
-        <Text style={styles.footerText}>
-          Your chat is Private
-        </Text>
-      </View>
-    </View>
+        </>
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#090B10',
-  },
-  header: {
-    paddingHorizontal: 22,
-    paddingTop: 25,
-    paddingBottom: 25,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  brand: {
-    color: '#A99AFF',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 2.5,
-    marginBottom: 9,
-  },
-  title: {
-    color: '#FFFFFF',
-    fontSize: 29,
-    fontWeight: '800',
-    letterSpacing: -0.7,
-  },
-  subtitle: {
-    color: '#858B9A',
-    fontSize: 13,
-    marginTop: 7,
-  },
-  headerIcon: {
-    width: 47,
-    height: 47,
-    borderRadius: 15,
-    backgroundColor: '#211C40',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#40366E',
-  },
-  searchContainer: {
-    height: 53,
-    marginHorizontal: 20,
-    paddingHorizontal: 15,
-    backgroundColor: '#171A24',
-    borderWidth: 1,
-    borderColor: '#292D3B',
-    borderRadius: 14,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 11,
-  },
-  searchInput: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 13,
-  },
-  content: {
-    flex: 1,
-  },
-  contentInner: {
-    flexGrow: 1,
-    paddingHorizontal: 21,
-    paddingTop: 30,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  sectionTitle: {
-    color: '#858B9A',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.4,
-  },
-  count: {
-    color: '#777D8B',
-    fontSize: 9,
-    fontWeight: '700',
-  },
-  emptyState: {
-    flex: 1,
-    minHeight: 390,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 15,
-  },
-  emptyIcon: {
-    width: 85,
-    height: 85,
-    borderRadius: 27,
-    backgroundColor: '#211C40',
-    borderWidth: 1,
-    borderColor: '#40366E',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 25,
-  },
-  emptyTitle: {
-    color: '#FFFFFF',
-    fontSize: 20,
-    fontWeight: '800',
-    textAlign: 'center',
-  },
-  emptyDescription: {
-    color: '#858B9A',
-    fontSize: 13,
-    lineHeight: 22,
-    textAlign: 'center',
-    maxWidth: 285,
-    marginTop: 12,
-  },
-  startButton: {
-    marginTop: 25,
-    height: 49,
-    paddingHorizontal: 20,
-    borderRadius: 13,
-    backgroundColor: '#7560EA',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  startButtonText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  footer: {
-    height: 52,
-    borderTopWidth: 1,
-    borderTopColor: '#20232D',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-  },
-  footerText: {
-    color: '#777D8B',
-    fontSize: 10,
-  },
+  safe: { flex: 1, backgroundColor: c.background },
+  title: { color: c.text, fontSize: 26, fontWeight: '800', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 8 },
+  emptyTitle: { color: c.text, fontSize: 17, fontWeight: '700', marginTop: 8 },
+  emptyText: { color: c.secondaryText, fontSize: 14.5, lineHeight: 21 },
+  cta: { marginTop: 12, backgroundColor: c.primaryDark, borderRadius: Theme.radius.full, paddingHorizontal: 20, paddingVertical: 11 },
+  ctaText: { color: '#fff', fontWeight: '700', fontSize: 14.5 },
+  searchBox: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, paddingHorizontal: 12, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: Theme.radius.md },
+  searchInput: { flex: 1, color: c.text, fontSize: 15, paddingVertical: 10 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: Theme.radius.md, padding: 14 },
+  rowTitle: { color: c.text, fontSize: 15, fontWeight: '600' },
+  rowMeta: { color: c.muted, fontSize: 12.5, marginTop: 3 },
 });
