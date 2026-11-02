@@ -1,5 +1,5 @@
 "use client";
-import {useEffect,useState,type FormEvent} from "react";
+import {useEffect,useState,type CSSProperties,type FormEvent} from "react";
 import type {User} from "@supabase/supabase-js";
 import {getSupabaseBrowserClient} from "@/lib/supabase-browser";
 import {completeXedruoIdentity} from "@/lib/xedruo-identity";
@@ -29,7 +29,7 @@ export default function XedruoIdentityGate(){
     const {error:profileError}=await supabase.rpc("ensure_xedruo_company_profile",{p_company_slug:"xedrion-ai",p_display_name:current.user_metadata?.full_name||current.user_metadata?.name||current.email||null});
     if(profileError)throw profileError;setComplete(true);
    }else setComplete(false);
-  }catch(e:any){setError(e?.message||"Could not check your Xedruo identity.");}
+  }catch(e:unknown){setError(e instanceof Error?e.message:"Could not check your Xedruo identity.");}
   finally{setChecking(false);}
  };
  useEffect(()=>{void load();const supabase=getSupabaseBrowserClient();const {data:{subscription}}=supabase.auth.onAuthStateChange(()=>{void load();});return()=>subscription.unsubscribe();},[]);
@@ -49,9 +49,9 @@ export default function XedruoIdentityGate(){
  if(!user||complete||checking)return null;
  const supabase=getSupabaseBrowserClient();
  const switchGoogle=async()=>{setBusy(true);setError("");try{await supabase.auth.signOut({scope:"local"});const {error}=await supabase.auth.signInWithOAuth({provider:"google",options:{redirectTo:window.location.origin,queryParams:{prompt:"select_account"}}});if(error)throw error;}catch(e:unknown){setError(e instanceof Error?e.message:"Google sign-in could not start.");setBusy(false);}};
- const shell:any={position:"fixed",inset:0,zIndex:99999,background:"rgba(4,9,20,.92)",display:"grid",placeItems:"center",padding:20,overflowY:"auto"};
- const panel:any={width:"min(100%,520px)",background:"#101827",color:"#fff",border:"1px solid #344256",borderRadius:20,padding:24,boxShadow:"0 24px 80px rgba(0,0,0,.45)"};
- const field:any={width:"100%",padding:"12px 14px",marginTop:8,borderRadius:10,border:"1px solid #45546b",background:"#0b1220",color:"#fff"};
+ const shell:CSSProperties={position:"fixed",inset:0,zIndex:99999,background:"rgba(4,9,20,.92)",display:"grid",placeItems:"center",padding:20,overflowY:"auto"};
+ const panel:CSSProperties={width:"min(100%,520px)",background:"#101827",color:"#fff",border:"1px solid #344256",borderRadius:20,padding:24,boxShadow:"0 24px 80px rgba(0,0,0,.45)"};
+ const field:CSSProperties={width:"100%",padding:"12px 14px",marginTop:8,borderRadius:10,border:"1px solid #45546b",background:"#0b1220",color:"#fff"};
  return <div style={shell}><section style={panel}><div style={{fontSize:11,letterSpacing:2,textTransform:"uppercase",color:"#91b9ff",fontWeight:800}}>Unified Xedruo identity</div><h2 style={{fontSize:25,fontWeight:800,margin:"12px 0 8px"}}>{googleMissing?"Connect Google to Xedruo":"Complete your Xedruo ID"}</h2><p style={{color:"#aab7ca",fontSize:14,lineHeight:1.6}}> {googleMissing?"Your Xedruo account uses Google sign-in together with your phone number.":"Your Google account is connected. Select your issuing country and add your phone number to activate Xedrion AI. Your Xedruo ID works across the ecosystem."}</p>
  {identity?.xedruo_id&&<div style={{marginTop:16,padding:14,borderRadius:12,background:"#1a2638"}}><small style={{color:"#aab7ca"}}>Your Xedruo ID</small><div style={{fontSize:18,fontWeight:800,marginTop:4}}>{identity.xedruo_id}</div></div>}
  {error&&<p role="alert" style={{marginTop:14,padding:12,borderRadius:10,background:"#4a1f2a",color:"#ffd5dc",fontSize:13}}>{error}</p>}
