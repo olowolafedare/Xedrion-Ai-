@@ -42,7 +42,7 @@ export default function HistoryScreen() {
 
   const open = async (chat: ChatItem) => {
     try {
-      setMessages(await loadMessages(chat.id));
+      setMessages(await loadMessages(user!.id, chat.id));
       setActiveChatId(chat.id);
       router.navigate('/');
     } catch (e) {

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import XedruoIdentityGate from "@/components/XedruoIdentityGate";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import * as XLSX from "xlsx";
@@ -632,6 +633,7 @@ export default function Home() {
 
   return (
     <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
+      <XedruoIdentityGate />
       <header className="topbar">
         <div className="brand-area brand-area-stacked">
           <div className="brand-wordmark"><Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); newChat(); }}>Xedrion</Link><span className="brand-ai">AI</span></div>

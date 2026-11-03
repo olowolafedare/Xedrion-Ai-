@@ -1,7 +1,8 @@
 {
   "expo": {
     "name": "Xedrion AI",
-    "slug": "xedrion-ai",
+    "slug": "xedrion",
+    "owner": "xedruo-xedrion-ai",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
@@ -64,7 +65,7 @@
     "description": "AI search with sourced answers, writing help, code and image creation.",
     "extra": {
       "eas": {
-        "projectId": "REPLACE_WITH_EAS_PROJECT_ID"
+        "projectId": "c8e18f22-6d02-45e3-8e6e-ae3dbac79248"
       }
     },
     "runtimeVersion": {
