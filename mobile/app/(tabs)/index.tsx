@@ -169,7 +169,7 @@ export default function ChatScreen() {
                 onRetry={item.error ? retry : undefined}
               />
             )}
-            ListFooterComponent={busy ? <TypingIndicator label={mode === 'image' ? 'Creating your image…' : undefined} /> : null}
+            ListFooterComponent={busy ? <TypingIndicator label={mode === 'image' ? 'Creating your image…' : undefined} /> : undefined}
           />
         )}
 
