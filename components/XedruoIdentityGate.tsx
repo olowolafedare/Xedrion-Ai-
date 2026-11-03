@@ -5,13 +5,13 @@ import {getSupabaseBrowserClient} from "@/lib/supabase-browser";
 import {completeXedruoIdentity} from "@/lib/xedruo-identity";
 
 type Country={country_code:string;calling_code:string};
-type Identity={xedruo_id:string;country_code:string;phone_e164:string|null}|null;
+type Identity={xedruo_id:string;country_code:string;phone_e164:string|null;phone_verified_at:string|null}|null;
 const regionNames = new Intl.DisplayNames(["en"],{type:"region"});
 function countryName(code:string){return regionNames.of(code.trim().toUpperCase())||code.trim().toUpperCase();}
 function countryFlag(code:string){return [...code.trim().toUpperCase()].map(ch=>String.fromCodePoint(127397+ch.charCodeAt(0))).join("");}
 export default function XedruoIdentityGate(){
  const [user,setUser]=useState<User|null>(null),[identity,setIdentity]=useState<Identity>(null),[countries,setCountries]=useState<Country[]>([]);
- const [country,setCountry]=useState(""),[countrySearch,setCountrySearch]=useState(""),[phone,setPhone]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[googleMissing,setGoogleMissing]=useState(false),[complete,setComplete]=useState(false),[checking,setChecking]=useState(true);
+ const [country,setCountry]=useState(""),[countrySearch,setCountrySearch]=useState(""),[phone,setPhone]=useState(""),[pendingPhone,setPendingPhone]=useState(""),[otp,setOtp]=useState(""),[step,setStep]=useState<"phone"|"otp">("phone"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[googleMissing,setGoogleMissing]=useState(false),[complete,setComplete]=useState(false),[checking,setChecking]=useState(true);
  const load=async()=>{
   const supabase=getSupabaseBrowserClient();setChecking(true);setError("");
   try{
@@ -20,7 +20,7 @@ export default function XedruoIdentityGate(){
    const hasGoogle=(current.identities||[]).some(x=>x.provider==="google");
    setGoogleMissing(!hasGoogle);if(!hasGoogle){setComplete(false);return;}
    const [{data:existing,error:identityError},{data:rows,error:countryError}]=await Promise.all([
-    supabase.from("xedruo_identity").select("xedruo_id,country_code,phone_e164").eq("user_id",current.id).maybeSingle(),
+    supabase.from("xedruo_identity").select("xedruo_id,country_code,phone_e164,phone_verified_at").eq("user_id",current.id).maybeSingle(),
     supabase.from("xedruo_country_calling_codes").select("country_code,calling_code").order("country_code")
    ]);
    if(identityError)throw identityError;if(countryError)throw countryError;
@@ -28,7 +28,7 @@ export default function XedruoIdentityGate(){
    const code=String(existing?.country_code||"").trim();if(code)setCountry(code);
    const dial=String((rows||[]).find((x:Country)=>x.country_code.trim()===code)?.calling_code||"").trim();
    const stored=String(existing?.phone_e164||"");setPhone(dial&&stored.startsWith(dial)?stored.slice(dial.length):stored);
-   if(existing?.xedruo_id&&existing?.phone_e164){
+   if(existing?.xedruo_id&&existing?.phone_e164&&existing?.phone_verified_at){
     const {error:profileError}=await supabase.rpc("ensure_xedruo_company_profile",{p_company_slug:"xedrion-ai",p_display_name:current.user_metadata?.full_name||current.user_metadata?.name||current.email||null});
     if(profileError)throw profileError;setComplete(true);
    }else setComplete(false);
@@ -52,7 +52,8 @@ export default function XedruoIdentityGate(){
    if(digits.length<6||digits.length>13)throw new Error("Enter a valid phone number for the selected country.");
    const e164=row.calling_code+digits;
    await completeXedruoIdentity({supabase:getSupabaseBrowserClient(),companySlug:"xedrion-ai",countryCode:selected,phoneE164:e164,callingCode:row.calling_code,displayName:user?.user_metadata?.full_name||user?.user_metadata?.name||user?.email});
-   await load();
+   const {error:smsError}=await getSupabaseBrowserClient().auth.updateUser({phone:e164});if(smsError)throw smsError;
+   setPendingPhone(e164);setOtp("");setStep("otp");
   }catch(e:unknown){setError(e instanceof Error?e.message:"Could not save your Xedruo identity.");}
   finally{setBusy(false);}
  }
