@@ -64,7 +64,7 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     if (typeof body.pluginId !== "string" || typeof body.toolName !== "string") throw new Error("Choose a plugin and tool.");
     const admin = createClient(urlEnv, service, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: plugin, error } = await admin.from("xedrion_plugin_connections").select("server_url,status,tools").eq("id", body.pluginId).eq("user_id", authData.user.id).single();
+    const { data: plugin, error } = await admin.from("xedrion_plugin_connections").select("server_url,status,tools").eq("id", body.pluginId).eq("account_id", authData.user.id).single();
     if (error || !plugin || plugin.status !== "connected") throw new Error("This plugin is not connected.");
     const availableTools: unknown[] = Array.isArray(plugin.tools) ? plugin.tools as unknown[] : [];
     const tool = availableTools.find((item: unknown) => item && typeof item === "object" && (item as Record<string, unknown>).name === body.toolName);

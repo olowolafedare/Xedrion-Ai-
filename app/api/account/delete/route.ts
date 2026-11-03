@@ -20,9 +20,9 @@ export async function POST(request: NextRequest) {
     if (userError || !userData.user) return NextResponse.json({ error: "Your session has expired. Please sign in again." }, { status: 401 });
     const userId = userData.user.id;
 
-    const { error: messagesError } = await admin.from("xedrion_chat_messages").delete().eq("user_id", userId);
+    const { error: messagesError } = await admin.from("xedrion_chat_messages").delete().eq("account_id", userId);
     if (messagesError) return NextResponse.json({ error: "Could not delete your chats. Please try again." }, { status: 500 });
-    const { error: chatsError } = await admin.from("xedrion_chats").delete().eq("user_id", userId);
+    const { error: chatsError } = await admin.from("xedrion_chats").delete().eq("account_id", userId);
     if (chatsError) return NextResponse.json({ error: "Could not delete your chats. Please try again." }, { status: 500 });
 
     const { error: deleteError } = await admin.auth.admin.deleteUser(userId);

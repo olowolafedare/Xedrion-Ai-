@@ -180,7 +180,7 @@ export default function Home() {
     const { data: sessionData } = await supabase.auth.getSession();
     const userId = sessionData.session?.user.id;
     if (!userId) { setChats([]); return; }
-    const { data, error } = await supabase.from("xedrion_chats").select("id,title,updated_at").eq("user_id", userId).order("updated_at", { ascending: false }).limit(50);
+    const { data, error } = await supabase.from("xedrion_chats").select("id,title,updated_at").eq("account_id", userId).order("updated_at", { ascending: false }).limit(50);
     if (error) { console.error("Could not load Xedrion chat history:", error.message); return; }
     setChats((data || []) as ChatItem[]);
   }
@@ -242,12 +242,12 @@ export default function Home() {
     let chatId = activeChatId;
     const supabase = getSupabaseBrowserClient();
     if (accountId && !chatId) {
-      const { data: chat, error: chatError } = await supabase.from("xedrion_chats").insert({ user_id: accountId, title: q.slice(0, 80) || "New chat" }).select("id,title,updated_at").single();
+      const { data: chat, error: chatError } = await supabase.from("xedrion_chats").insert({ account_id: accountId, title: q.slice(0, 80) || "New chat" }).select("id,title,updated_at").single();
       if (chatError) console.error("Could not create saved chat:", chatError.message);
       if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat as ChatItem, ...items.filter((item) => item.id !== chat.id)]); }
     }
     if (accountId && chatId) {
-      const { error: saveUserError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "user", content: q, sources: [] });
+      const { error: saveUserError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, account_id: accountId, role: "user", content: q, sources: [] });
       if (saveUserError) console.error("Could not save user message:", saveUserError.message);
     }
     try {
@@ -262,7 +262,7 @@ export default function Home() {
       }
       setResult(data);
       setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
-      if (accountId && chatId) { const { error: saveAnswerError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "assistant", content: data.answer, sources: data.sources || [] }); if (saveAnswerError) console.error("Could not save assistant message:", saveAnswerError.message); await supabase.from("xedrion_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId); await loadChats(); }
+      if (accountId && chatId) { const { error: saveAnswerError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, account_id: accountId, role: "assistant", content: data.answer, sources: data.sources || [] }); if (saveAnswerError) console.error("Could not save assistant message:", saveAnswerError.message); await supabase.from("xedrion_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId); await loadChats(); }
     } catch (e) {
       setMessages((items) => { const copy = [...items]; const last = copy[copy.length - 1]; if (last?.role === "user" && last.content === q) copy.pop(); return copy; });
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
@@ -450,14 +450,14 @@ export default function Home() {
             const supabase = getSupabaseBrowserClient();
             let chatId = activeChatId;
             if (!chatId) {
-              const { data: chat, error: createError } = await supabase.from("xedrion_chats").insert({ user_id: accountId, title: prompt.slice(0, 80) || "Image generation" }).select("id,title,updated_at").single();
+              const { data: chat, error: createError } = await supabase.from("xedrion_chats").insert({ account_id: accountId, title: prompt.slice(0, 80) || "Image generation" }).select("id,title,updated_at").single();
               if (createError) console.error("Could not save image chat:", createError.message);
               if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat as ChatItem, ...items.filter((item) => item.id !== chat.id)]); }
             }
             if (chatId) {
-              const { error: userSaveError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "user", content: prompt, sources: [] });
+              const { error: userSaveError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, account_id: accountId, role: "user", content: prompt, sources: [] });
               if (userSaveError) console.error("Could not save image prompt:", userSaveError.message);
-              const { error: imageSaveError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, user_id: accountId, role: "assistant", content: "Here is the image I generated for your prompt.", image_url: data.image, sources: [] });
+              const { error: imageSaveError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, account_id: accountId, role: "assistant", content: "Here is the image I generated for your prompt.", image_url: data.image, sources: [] });
               if (imageSaveError) console.error("Could not save generated image:", imageSaveError.message);
               await supabase.from("xedrion_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId);
               await loadChats();
@@ -544,9 +544,9 @@ export default function Home() {
       return;
     }
     const supabase = getSupabaseBrowserClient();
-    const { error: messagesError } = await supabase.from("xedrion_chat_messages").delete().eq("chat_id", chatId).eq("user_id", accountId);
+    const { error: messagesError } = await supabase.from("xedrion_chat_messages").delete().eq("chat_id", chatId).eq("account_id", accountId);
     if (messagesError) { setActionNotice("Chat was not deleted. Please try again."); return; }
-    const { error: chatError } = await supabase.from("xedrion_chats").delete().eq("id", chatId).eq("user_id", accountId);
+    const { error: chatError } = await supabase.from("xedrion_chats").delete().eq("id", chatId).eq("account_id", accountId);
     if (chatError) { setActionNotice("Chat messages were removed, but the chat record could not be deleted. Please try again."); return; }
     setChats((items) => items.filter((item) => item.id !== chatId));
     setPinnedChatIds((ids) => ids.filter((id) => id !== chatId));
