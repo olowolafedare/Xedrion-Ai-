@@ -5,8 +5,7 @@ plugins {
 
 android {
     namespace = "com.xedrion.ai"
-    compileSdk = 36
-    buildToolsVersion = "36.1.0"
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "com.xedrion.ai"
