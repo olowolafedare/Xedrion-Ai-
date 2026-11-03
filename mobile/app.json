@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Xedrion AI",
-    "slug": "xedrion-ai",
+    "slug": "xedrion",
     "owner": "xedruo-xedrion-ai",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -30,8 +30,15 @@
         {
           "action": "VIEW",
           "autoVerify": false,
-          "data": [{ "scheme": "xedrionai" }],
-          "category": ["BROWSABLE", "DEFAULT"]
+          "data": [
+            {
+              "scheme": "xedrionai"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
@@ -52,13 +59,17 @@
       ],
       "expo-secure-store"
     ],
-    "experiments": { "typedRoutes": true },
+    "experiments": {
+      "typedRoutes": true
+    },
     "description": "AI search with sourced answers, writing help, code and image creation.",
     "extra": {
       "eas": {
         "projectId": "c8e18f22-6d02-45e3-8e6e-ae3dbac79248"
       }
     },
-    "runtimeVersion": { "policy": "appVersion" }
+    "runtimeVersion": {
+      "policy": "appVersion"
+    }
   }
 }
