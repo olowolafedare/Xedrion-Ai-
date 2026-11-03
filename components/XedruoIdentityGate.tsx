@@ -57,13 +57,29 @@ export default function XedruoIdentityGate(){
   }catch(e:unknown){setError(e instanceof Error?e.message:"Could not save your Xedruo identity.");}
   finally{setBusy(false);}
  }
- if(!user||complete||checking)return null;
+ async function verifyPhone(){
+ if(otp.length!==6){setError("Enter the 6-digit verification code.");return;}
+ setBusy(true);setError("");
+ try{
+  const supabase=getSupabaseBrowserClient();
+  const {error:verifyError}=await supabase.auth.verifyOtp({phone:pendingPhone,token:otp,type:"phone_change"});
+  if(verifyError)throw verifyError;
+  const row=countries.find(x=>x.country_code.trim()===(identity?.country_code?.trim()||country));
+  if(!row)throw new Error("Your issuing country could not be loaded.");
+  await completeXedruoIdentity({supabase,companySlug:"xedrion-ai",countryCode:row.country_code.trim(),phoneE164:pendingPhone,callingCode:row.calling_code,displayName:user?.user_metadata?.full_name||user?.user_metadata?.name||user?.email});
+  await load();
+ }catch(e:unknown){setError(e instanceof Error?e.message:"Phone verification failed.");}
+ finally{setBusy(false);}
+}
+if(!user||complete||checking)return null;
  const supabase=getSupabaseBrowserClient();
  const switchGoogle=async()=>{setBusy(true);setError("");try{const {error}=await supabase.auth.linkIdentity({provider:"google",options:{redirectTo:window.location.href,queryParams:{prompt:"select_account"}}});if(error)throw error;}catch(e:unknown){setError(e instanceof Error?e.message:"Google account connection failed.");setBusy(false);}};
  const shell:CSSProperties={position:"fixed",inset:0,zIndex:99999,background:"rgba(4,9,20,.92)",display:"grid",placeItems:"center",padding:20,overflowY:"auto"};
  const panel:CSSProperties={width:"min(100%,520px)",background:"#101827",color:"#fff",border:"1px solid #344256",borderRadius:20,padding:24,boxShadow:"0 24px 80px rgba(0,0,0,.45)"};
  const field:CSSProperties={width:"100%",padding:"12px 14px",marginTop:8,borderRadius:10,border:"1px solid #45546b",background:"#0b1220",color:"#fff",boxSizing:"border-box"};
  const label:CSSProperties={fontSize:13,fontWeight:700,display:"block"};
+if(step==="otp")return <div style={shell}><section style={panel}><h2 style={{fontSize:24,fontWeight:800}}>Verify your phone number</h2><p style={{color:"#aab7ca",marginTop:8}}>Enter the 6-digit SMS code sent to {pendingPhone}.</p>{error&&<p role="alert" style={{marginTop:12,color:"#ffd5dc"}}>{error}</p>}<input inputMode="numeric" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000" style={{...field,textAlign:"center",fontSize:20,letterSpacing:8}}/><button disabled={busy||otp.length!==6} onClick={verifyPhone} style={{...field,background:"#2563eb",border:0,fontWeight:800,cursor:"pointer"}}>{busy?"Verifying…":"Verify and continue"}</button></section></div>;
+
  return <div style={shell}><section style={panel}>
   <div style={{fontSize:11,letterSpacing:2,textTransform:"uppercase",color:"#91b9ff",fontWeight:800}}>Unified Xedruo identity</div>
   <h2 style={{fontSize:25,fontWeight:800,margin:"12px 0 8px"}}>{googleMissing?"Connect Google to Xedruo":"Complete your Xedruo ID"}</h2>
