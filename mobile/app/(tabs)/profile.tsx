@@ -136,7 +136,6 @@ const styles = StyleSheet.create({
   card: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.surface, borderColor: c.border, borderWidth: 1, borderRadius: Theme.radius.md, padding: 14 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: c.primaryDark, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontWeight: '800', fontSize: 17 },
-  avatarText: { color: '#fff', fontWeight: '800', fontSize: 17 },
   name: { color: c.text, fontSize: 15.5, fontWeight: '600' },
   meta: { color: c.secondaryText, fontSize: 14, lineHeight: 20 },
   google: { backgroundColor: '#fff', borderRadius: Theme.radius.full, paddingVertical: 13, alignItems: 'center' },
