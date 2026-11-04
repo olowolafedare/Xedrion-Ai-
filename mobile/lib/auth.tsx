@@ -13,6 +13,7 @@ type AuthState = {
   configured: boolean;
   signInWithGoogle: () => Promise<void>;
   signInWithEmail: (email: string, password: string) => Promise<void>;
+  signInWithXedruoId: (xedruoId: string, password: string) => Promise<void>;
   signUpWithEmail: (email: string, password: string) => Promise<string>;
   signOut: () => Promise<void>;
 };
@@ -52,7 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     if (error || !data?.url) throw new Error(error?.message || 'Could not start Google sign-in.');
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-    if (result.type !== 'success') return; // cancelled
+    if (result.type !== 'success') return;
     const params = parseParams(result.url);
     if (params.error_description) throw new Error(params.error_description);
     if (params.code) {
@@ -72,6 +73,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (error) throw new Error(error.message);
   }, []);
 
+  const signInWithXedruoId = useCallback(async (xedruoId: string, password: string) => {
+    if (!supabaseConfigured) throw new Error('Sign-in is not configured yet.');
+    const { data, error } = await supabase.functions.invoke('xedruo-id-login', {
+      body: { xedruo_id: xedruoId.trim().toUpperCase(), password },
+    });
+    if (error) throw new Error(error.message || 'Xedruo ID sign-in failed.');
+    if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error || 'Xedruo ID sign-in failed.');
+    const { error: sessionError } = await supabase.auth.setSession({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+    });
+    if (sessionError) throw new Error(sessionError.message);
+  }, []);
+
   const signUpWithEmail = useCallback(async (email: string, password: string) => {
     if (!supabaseConfigured) throw new Error('Sign-in is not configured yet.');
     const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
@@ -83,8 +98,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AuthState>(() => ({
     user: session?.user ?? null, session, ready, configured: supabaseConfigured,
-    signInWithGoogle, signInWithEmail, signUpWithEmail, signOut,
-  }), [session, ready, signInWithGoogle, signInWithEmail, signUpWithEmail, signOut]);
+    signInWithGoogle, signInWithEmail, signInWithXedruoId, signUpWithEmail, signOut,
+  }), [session, ready, signInWithGoogle, signInWithEmail, signInWithXedruoId, signUpWithEmail, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
