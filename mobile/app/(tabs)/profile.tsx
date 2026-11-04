@@ -12,7 +12,7 @@ import { PRIVACY_URL, SUPPORT_EMAIL, TERMS_URL } from '@/lib/config';
 const c = Theme.colors;
 
 export default function ProfileScreen() {
-  const { user, ready, configured, signInWithGoogle, signInWithEmail, signUpWithEmail, signOut } = useAuth();
+  const { user, ready, configured, signInWithGoogle, signInWithEmail, signInWithXedruoId, signUpWithEmail, signOut } = useAuth();
   const { reset } = useChat();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -51,6 +51,13 @@ export default function ProfileScreen() {
       ],
     );
 
+  const signInWithAccount = () => {
+    const identifier = email.trim();
+    return identifier.includes('@')
+      ? signInWithEmail(identifier, password)
+      : signInWithXedruoId(identifier, password);
+  };
+
   if (!ready) return <View style={styles.safe}><ActivityIndicator color={c.primary} style={{ marginTop: 80 }} /></View>;
 
   return (
@@ -63,7 +70,7 @@ export default function ProfileScreen() {
             <View style={styles.card}>
               <View style={styles.avatar}><Text style={styles.avatarText}>{(user.email || '?')[0].toUpperCase()}</Text></View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.name} numberOfLines={1}>{user.email}</Text>
+                <Text style={styles.name} numberOfLines={1}>{user.email || 'Xedruo account'}</Text>
                 <Text style={styles.meta}>Signed in</Text>
               </View>
             </View>
@@ -75,13 +82,13 @@ export default function ProfileScreen() {
               <Pressable style={styles.google} onPress={() => run(signInWithGoogle)} disabled={busy} accessibilityRole="button">
                 <Text style={styles.googleText}>Continue with Google</Text>
               </Pressable>
-              <Text style={[styles.meta, { textAlign: 'center' }]}>or use email</Text>
-              <TextInput style={styles.input} placeholder="Email" placeholderTextColor={c.muted} autoCapitalize="none" keyboardType="email-address" autoComplete="email" value={email} onChangeText={setEmail} />
+              <Text style={[styles.meta, { textAlign: 'center' }]}>or use your Xedruo ID and password</Text>
+              <TextInput style={styles.input} placeholder="Xedruo ID or email" placeholderTextColor={c.muted} autoCapitalize="characters" autoComplete="username" value={email} onChangeText={setEmail} />
               <TextInput style={styles.input} placeholder="Password" placeholderTextColor={c.muted} secureTextEntry autoCapitalize="none" autoComplete={createMode ? 'new-password' : 'current-password'} value={password} onChangeText={setPassword} />
               <Pressable
-                style={[styles.primary, (busy || !email || password.length < 6) && { opacity: 0.5 }]}
-                disabled={busy || !email || password.length < 6}
-                onPress={() => run(() => (createMode ? signUpWithEmail(email, password) : signInWithEmail(email, password)))}
+                style={[styles.primary, (busy || !email.trim() || password.length < 6) && { opacity: 0.5 }]}
+                disabled={busy || !email.trim() || password.length < 6}
+                onPress={() => run(() => (createMode ? signUpWithEmail(email, password) : signInWithAccount()))}
                 accessibilityRole="button"
               >
                 {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryText}>{createMode ? 'Create account' : 'Sign in'}</Text>}
