@@ -11,7 +11,7 @@ function countryName(code:string){return regionNames.of(code.trim().toUpperCase(
 function countryFlag(code:string){return [...code.trim().toUpperCase()].map(ch=>String.fromCodePoint(127397+ch.charCodeAt(0))).join("");}
 export default function XedruoIdentityGate(){
  const [user,setUser]=useState<User|null>(null),[identity,setIdentity]=useState<Identity>(null),[countries,setCountries]=useState<Country[]>([]);
- const [country,setCountry]=useState(""),[countrySearch,setCountrySearch]=useState(""),[phone,setPhone]=useState(""),[pendingPhone,setPendingPhone]=useState(""),[otp,setOtp]=useState(""),[step,setStep]=useState<"phone"|"otp">("phone"),[busy,setBusy]=useState(false),[error,setError]=useState(""),[googleMissing,setGoogleMissing]=useState(false),[complete,setComplete]=useState(false),[checking,setChecking]=useState(true);
+ const [country,setCountry]=useState(""),[countrySearch,setCountrySearch]=useState(""),[phone,setPhone]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[googleMissing,setGoogleMissing]=useState(false),[complete,setComplete]=useState(false),[checking,setChecking]=useState(true);
  const load=async()=>{
   const supabase=getSupabaseBrowserClient();setChecking(true);setError("");
   try{
@@ -28,7 +28,7 @@ export default function XedruoIdentityGate(){
    const code=String(existing?.country_code||"").trim();if(code)setCountry(code);
    const dial=String((rows||[]).find((x:Country)=>x.country_code.trim()===code)?.calling_code||"").trim();
    const stored=String(existing?.phone_e164||"");setPhone(dial&&stored.startsWith(dial)?stored.slice(dial.length):stored);
-   if(existing?.xedruo_id&&existing?.phone_e164&&existing?.phone_verified_at){
+   if(existing?.xedruo_id&&existing?.phone_e164){
     const {error:profileError}=await supabase.rpc("ensure_xedruo_company_profile",{p_company_slug:"xedrion-ai",p_display_name:current.user_metadata?.full_name||current.user_metadata?.name||current.email||null});
     if(profileError)throw profileError;setComplete(true);
    }else setComplete(false);
@@ -52,25 +52,10 @@ export default function XedruoIdentityGate(){
    if(digits.length<6||digits.length>13)throw new Error("Enter a valid phone number for the selected country.");
    const e164=row.calling_code+digits;
    await completeXedruoIdentity({supabase:getSupabaseBrowserClient(),companySlug:"xedrion-ai",countryCode:selected,phoneE164:e164,callingCode:row.calling_code,displayName:user?.user_metadata?.full_name||user?.user_metadata?.name||user?.email});
-   const {error:smsError}=await getSupabaseBrowserClient().auth.updateUser({phone:e164});if(smsError)throw smsError;
-   setPendingPhone(e164);setOtp("");setStep("otp");
+   await load();
   }catch(e:unknown){setError(e instanceof Error?e.message:"Could not save your Xedruo identity.");}
   finally{setBusy(false);}
  }
- async function verifyPhone(){
- if(otp.length!==6){setError("Enter the 6-digit verification code.");return;}
- setBusy(true);setError("");
- try{
-  const supabase=getSupabaseBrowserClient();
-  const {error:verifyError}=await supabase.auth.verifyOtp({phone:pendingPhone,token:otp,type:"phone_change"});
-  if(verifyError)throw verifyError;
-  const row=countries.find(x=>x.country_code.trim()===(identity?.country_code?.trim()||country));
-  if(!row)throw new Error("Your issuing country could not be loaded.");
-  await completeXedruoIdentity({supabase,companySlug:"xedrion-ai",countryCode:row.country_code.trim(),phoneE164:pendingPhone,callingCode:row.calling_code,displayName:user?.user_metadata?.full_name||user?.user_metadata?.name||user?.email});
-  await load();
- }catch(e:unknown){setError(e instanceof Error?e.message:"Phone verification failed.");}
- finally{setBusy(false);}
-}
 if(!user||complete||checking)return null;
  const supabase=getSupabaseBrowserClient();
  const switchGoogle=async()=>{setBusy(true);setError("");try{const {error}=await supabase.auth.linkIdentity({provider:"google",options:{redirectTo:window.location.href,queryParams:{prompt:"select_account"}}});if(error)throw error;}catch(e:unknown){setError(e instanceof Error?e.message:"Google account connection failed.");setBusy(false);}};
@@ -78,12 +63,12 @@ if(!user||complete||checking)return null;
  const panel:CSSProperties={width:"min(100%,520px)",background:"#101827",color:"#fff",border:"1px solid #344256",borderRadius:20,padding:24,boxShadow:"0 24px 80px rgba(0,0,0,.45)"};
  const field:CSSProperties={width:"100%",padding:"12px 14px",marginTop:8,borderRadius:10,border:"1px solid #45546b",background:"#0b1220",color:"#fff",boxSizing:"border-box"};
  const label:CSSProperties={fontSize:13,fontWeight:700,display:"block"};
-if(step==="otp")return <div style={shell}><section style={panel}><h2 style={{fontSize:24,fontWeight:800}}>Verify your phone number</h2><p style={{color:"#aab7ca",marginTop:8}}>Enter the 6-digit SMS code sent to {pendingPhone}.</p>{error&&<p role="alert" style={{marginTop:12,color:"#ffd5dc"}}>{error}</p>}<input inputMode="numeric" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000" style={{...field,textAlign:"center",fontSize:20,letterSpacing:8}}/><button disabled={busy||otp.length!==6} onClick={verifyPhone} style={{...field,background:"#2563eb",border:0,fontWeight:800,cursor:"pointer"}}>{busy?"Verifying…":"Verify and continue"}</button></section></div>;
+
 
  return <div style={shell}><section style={panel}>
   <div style={{fontSize:11,letterSpacing:2,textTransform:"uppercase",color:"#91b9ff",fontWeight:800}}>Unified Xedruo identity</div>
   <h2 style={{fontSize:25,fontWeight:800,margin:"12px 0 8px"}}>{googleMissing?"Connect Google to Xedruo":"Complete your Xedruo ID"}</h2>
-  <p style={{color:"#aab7ca",fontSize:14,lineHeight:1.6,marginTop:0}}>{googleMissing?"Your Xedruo account uses Google sign-in together with your phone number.":"Your Google account is connected. Confirm your country and phone number to activate Xedrion AI. Your Xedruo ID works across the ecosystem."}</p>
+  <p style={{color:"#aab7ca",fontSize:14,lineHeight:1.6,marginTop:0}}>{googleMissing?"Your Xedruo account uses Google sign-in together with your phone number.":"Your Google account is connected. Add your country and phone number to activate Xedrion AI. SMS verification is not required at this stage. Your Xedruo ID works across the ecosystem."}</p>
   {identity?.xedruo_id&&<div style={{marginTop:16,padding:14,borderRadius:12,background:"#1a2638"}}><small style={{color:"#aab7ca"}}>Your Xedruo ID</small><div style={{fontSize:18,fontWeight:800,marginTop:4}}>{identity.xedruo_id}</div></div>}
   {error&&<p role="alert" style={{marginTop:14,padding:12,borderRadius:10,background:"#4a1f2a",color:"#ffd5dc",fontSize:13}}>{error}</p>}
   {googleMissing?<button disabled={busy} onClick={switchGoogle} style={{...field,marginTop:20,background:"#2563eb",border:0,fontWeight:800,cursor:"pointer"}}>{busy?"Connecting…":"Continue with Google"}</button>:
