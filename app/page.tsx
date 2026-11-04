@@ -116,6 +116,7 @@ export default function Home() {
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
   const [accountId, setAccountId] = useState("");
+  const [xedruoId, setXedruoId] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [feedbackForIndex, setFeedbackForIndex] = useState<number | null>(null);
@@ -170,8 +171,29 @@ export default function Home() {
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
-    supabase.auth.getSession().then(async ({data}) => { const session = data.session; setAccountEmail(session?.user.email || ""); setAccountId(session?.user.id || ""); if (session?.user) await loadChats(); });
-    const {data:{subscription}} = supabase.auth.onAuthStateChange(async (_event, session) => { setAccountEmail(session?.user.email || ""); setAccountId(session?.user.id || ""); if (session?.user) await loadChats(); else { setChats([]); setActiveChatId(null); } });
+    const syncAccount = async (session: Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"]) => {
+      const current = session?.user;
+      setAccountEmail(current?.email || "");
+      setAccountId(current?.id || "");
+      setXedruoId("");
+      if (current) {
+        const { data: identity, error: identityError } = await supabase
+          .from("xedruo_identity")
+          .select("xedruo_id")
+          .eq("user_id", current.id)
+          .maybeSingle();
+        if (identityError) console.error("Could not load central Xedruo ID:", identityError.message);
+        setXedruoId(identity?.xedruo_id || "");
+        await loadChats();
+      } else {
+        setChats([]);
+        setActiveChatId(null);
+      }
+    };
+    supabase.auth.getSession().then(({ data }) => syncAccount(data.session));
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      void syncAccount(session);
+    });
     return () => subscription.unsubscribe();
   }, []);
 
@@ -671,7 +693,7 @@ export default function Home() {
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
-        {activeView === "User" || activeView === "ID" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "ID" ? "Your account ID" : activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "You are using Xedrion as a guest."}</p>{activeView !== "Referral" && <div className="account-id-panel"><span className="menu-section-label">YOUR USER ID</span><code>{accountId || "Sign in to view your account ID"}</code>{accountId && <button className="history-item" onClick={() => void navigator.clipboard?.writeText(accountId)}>Copy ID</button>}</div>}{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => window.location.assign("https://xedruo.com/login?company=xedrion-ai")}>Sign in</button> : <button className="plugin-refresh" onClick={() => void getSupabaseBrowserClient().auth.signOut()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
+        {activeView === "User" || activeView === "ID" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "ID" ? "Your account ID" : activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "You are using Xedrion as a guest."}</p>{activeView !== "Referral" && <div className="account-id-panel"><span className="menu-section-label">YOUR XEDRUO ID</span><code>{xedruoId || (accountEmail ? "Your Xedruo ID is being prepared. Refresh shortly." : "Sign in to view your Xedruo ID")}</code>{xedruoId && <button className="history-item" onClick={() => void navigator.clipboard?.writeText(xedruoId)}>Copy Xedruo ID</button>}</div>}{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => window.location.assign("https://xedruo.com/login?company=xedrion-ai")}>Sign in</button> : <button className="plugin-refresh" onClick={() => void getSupabaseBrowserClient().auth.signOut()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
           <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect MCP-compatible tools to your Xedrion workspace. Each connection belongs to your signed-in account.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div>
           {pluginError && <div className="notice error"><p>{pluginError}</p></div>}
           {pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
