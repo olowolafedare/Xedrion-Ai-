@@ -224,7 +224,7 @@ export default function Home() {
     const {error} = await supabase.auth.signInWithOAuth({
       provider:"google",
       options:{
-        redirectTo:new URL("/auth/finish", window.location.origin).toString(),
+        redirectTo:new URL("/auth/finish", window.location.hostname === "localhost" ? window.location.origin : "https://xedrion-ai.vercel.app").toString(),
         queryParams: switchAccount ? { prompt: "select_account" } : undefined
       }
     });
