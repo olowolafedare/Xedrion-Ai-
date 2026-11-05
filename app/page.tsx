@@ -226,7 +226,7 @@ export default function Home() {
     const {error} = await supabase.auth.signInWithOAuth({
       provider:"google",
       options:{
-        redirectTo:new URL("/auth/finish", window.location.hostname === "localhost" ? window.location.origin : "https://xedrion-ai.vercel.app").toString(),
+        redirectTo:new URL("/auth/finish", window.location.origin).toString(),
         queryParams: switchAccount ? { prompt: "select_account" } : undefined
       }
     });
@@ -240,7 +240,7 @@ export default function Home() {
     try {
       const supabase = getSupabaseBrowserClient();
       const { data, error } = await supabase.functions.invoke("xedruo-id-login", {
-        body: { xedruo_id: xedruoLoginId.trim().toUpperCase(), password: xedruoLoginPassword },
+        body: { company_slug: "xedrion-ai", xedruo_id: xedruoLoginId.trim().toUpperCase(), password: xedruoLoginPassword },
       });
       if (error) throw new Error(error.message || "Xedruo ID sign-in failed.");
       if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error || "Xedruo ID or password is incorrect.");
