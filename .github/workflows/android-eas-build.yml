@@ -44,7 +44,7 @@ jobs:
         run: |
           git config user.name "Olowolafe Dare"
           git config user.email "olowolafedare39@gmail.com"
-          git add mobile/package.json mobile/package-lock.json
+          git add package.json package-lock.json
           if ! git diff --cached --quiet; then
             git commit -m "chore: align Expo SDK 58 dependencies"
             git push origin HEAD:main
