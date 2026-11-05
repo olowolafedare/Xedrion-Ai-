@@ -28,13 +28,13 @@ function AuthFinishContent() {
 
         const { data: identity, error: identityError } = await supabase
           .from("xedruo_identity")
-          .select("xedruo_id,phone_e164")
+          .select("xedruo_id,phone_e164,legal_name")
           .eq("user_id", session.user.id)
           .maybeSingle();
         if (identityError) throw identityError;
         if (cancelled) return;
 
-        if (!identity?.xedruo_id || !identity?.phone_e164) {
+        if (!identity?.xedruo_id || !identity?.phone_e164 || !identity?.legal_name) {
           router.replace("/onboarding");
           return;
         }
