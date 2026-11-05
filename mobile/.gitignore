@@ -1,9 +1,0 @@
-.env
-.expo/
-node_modules/
-dist/
-google-play-service-account.json
-*.jks
-*.p8
-*.p12
-*.mobileprovision
