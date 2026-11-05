@@ -32,17 +32,21 @@ function AppNavigator() {
       .select('xedruo_id,phone_e164')
       .eq('user_id', user.id)
       .maybeSingle()
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (error) {
-          console.warn('Could not check shared Xedruo identity:', error.message);
-          return;
-        }
-        const complete = Boolean(data?.xedruo_id && data?.phone_e164);
-        if (!complete && currentRoot !== 'onboarding') router.replace('/onboarding');
-        if (complete && currentRoot === 'onboarding') router.replace('/(tabs)');
-      })
-      .catch((error) => console.warn('Xedruo identity check failed:', error));
+      .then(
+        ({ data, error }) => {
+          if (!active) return;
+          if (error) {
+            console.warn('Could not check shared Xedruo identity:', error.message);
+            return;
+          }
+          const complete = Boolean(data?.xedruo_id && data?.phone_e164);
+          if (!complete && currentRoot !== 'onboarding') router.replace('/onboarding');
+          if (complete && currentRoot === 'onboarding') router.replace('/(tabs)');
+        },
+        (error: unknown) => {
+          console.warn('Xedruo identity check failed:', error);
+        },
+      );
 
     return () => { active = false; };
   }, [ready, user?.id, currentRoot, router]);
