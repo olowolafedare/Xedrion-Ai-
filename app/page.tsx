@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import XedruoIdentityGate from "@/components/XedruoIdentityGate";
+import XedrionAuthDialog from "@/components/XedrionAuthDialog";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import * as XLSX from "xlsx";
@@ -119,6 +120,7 @@ export default function Home() {
   const [xedruoId, setXedruoId] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [xedruoLoginId, setXedruoLoginId] = useState("");
   const [xedruoLoginPassword, setXedruoLoginPassword] = useState("");
   const [feedbackForIndex, setFeedbackForIndex] = useState<number | null>(null);
@@ -702,6 +704,7 @@ export default function Home() {
   return (
     <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
       <XedruoIdentityGate />
+      <XedrionAuthDialog open={authDialogOpen} onClose={() => setAuthDialogOpen(false)} />
       <header className="topbar">
         <div className="brand-area brand-area-stacked">
           <div className="brand-wordmark"><Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); newChat(); }}>Xedrion</Link><span className="brand-ai">AI</span></div>
@@ -709,7 +712,7 @@ export default function Home() {
             <span className="nav-grid-icon" aria-hidden="true"><i /><i /><i /><i /></span>
           </button>
         </div>
-        <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>{authBusy ? "Connecting…" : "Sign in or create account"}</button>}<button type="button" className="top-icon-button" onClick={newChat} aria-label="New chat" title="New chat">✎</button><div className="top-actions-anchor"><button type="button" className="top-icon-button" aria-label="Current chat options" aria-expanded={topActionsOpen} onClick={() => { setTopActionsOpen((open) => !open); setChatMenuOpenId(null); }}>⋯</button>{topActionsOpen && <div className="chat-action-menu top-action-menu" role="menu"><button role="menuitem" onClick={() => void shareChat()}>↗ <span>Share current chat</span></button><button role="menuitem" onClick={() => activeChatId ? togglePin(activeChatId) : setActionNotice("Start and save a chat before pinning it.")}>⌖ <span>{activeChatId && pinnedChatIds.includes(activeChatId) ? "Unpin current chat" : "Pin current chat"}</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat()}>⌫ <span>Delete current chat</span></button></div>}</div></div>
+        <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => setAuthDialogOpen(true)} disabled={authBusy}>Continue login</button>}<button type="button" className="top-icon-button" onClick={newChat} aria-label="New chat" title="New chat">✎</button><div className="top-actions-anchor"><button type="button" className="top-icon-button" aria-label="Current chat options" aria-expanded={topActionsOpen} onClick={() => { setTopActionsOpen((open) => !open); setChatMenuOpenId(null); }}>⋯</button>{topActionsOpen && <div className="chat-action-menu top-action-menu" role="menu"><button role="menuitem" onClick={() => void shareChat()}>↗ <span>Share current chat</span></button><button role="menuitem" onClick={() => activeChatId ? togglePin(activeChatId) : setActionNotice("Start and save a chat before pinning it.")}>⌖ <span>{activeChatId && pinnedChatIds.includes(activeChatId) ? "Unpin current chat" : "Pin current chat"}</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat()}>⌫ <span>Delete current chat</span></button></div>}</div></div>
       </header>
 
       {menuOpen && <button className="menu-backdrop" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
