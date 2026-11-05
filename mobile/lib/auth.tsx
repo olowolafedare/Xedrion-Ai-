@@ -12,9 +12,7 @@ type AuthState = {
   ready: boolean;
   configured: boolean;
   signInWithGoogle: () => Promise<void>;
-  signInWithEmail: (email: string, password: string) => Promise<void>;
   signInWithXedruoId: (xedruoId: string, password: string) => Promise<void>;
-  signUpWithEmail: (email: string, password: string) => Promise<string>;
   signOut: () => Promise<void>;
 };
 
@@ -27,7 +25,7 @@ function parseParams(url: string): Record<string, string> {
     for (const pair of part.split('&')) {
       if (!pair) continue;
       const [k, v = ''] = pair.split('=');
-      out[decodeURIComponent(k)] = decodeURIComponent(v);
+      out[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
     }
   }
   return out;
@@ -38,9 +36,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!supabaseConfigured) { setReady(true); return; }
-    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true); });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    if (!supabaseConfigured) {
+      setReady(true);
+      return;
+    }
+
+    // Subscribe before reading the persisted session so a refresh/sign-in event
+    // cannot be missed during app startup.
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      setReady(true);
+    });
+
+    supabase.auth.getSession()
+      .then(({ data }) => setSession(data.session))
+      .catch((error) => {
+        console.warn('Could not restore Xedrion session:', error);
+        setSession(null);
+      })
+      .finally(() => setReady(true));
+
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -55,22 +70,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
     if (result.type !== 'success') return;
     const params = parseParams(result.url);
-    if (params.error_description) throw new Error(params.error_description);
+    if (params.error_description || params.error) {
+      throw new Error(params.error_description || params.error);
+    }
     if (params.code) {
-      const { error: e } = await supabase.auth.exchangeCodeForSession(params.code);
-      if (e) throw new Error(e.message);
+      const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(params.code);
+      if (exchangeError) throw new Error(exchangeError.message);
     } else if (params.access_token && params.refresh_token) {
-      const { error: e } = await supabase.auth.setSession({ access_token: params.access_token, refresh_token: params.refresh_token });
-      if (e) throw new Error(e.message);
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: params.access_token,
+        refresh_token: params.refresh_token,
+      });
+      if (sessionError) throw new Error(sessionError.message);
     } else {
       throw new Error('Sign-in did not complete. Please try again.');
     }
-  }, []);
-
-  const signInWithEmail = useCallback(async (email: string, password: string) => {
-    if (!supabaseConfigured) throw new Error('Sign-in is not configured yet.');
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    if (error) throw new Error(error.message);
   }, []);
 
   const signInWithXedruoId = useCallback(async (xedruoId: string, password: string) => {
@@ -79,7 +93,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: { xedruo_id: xedruoId.trim().toUpperCase(), password },
     });
     if (error) throw new Error(error.message || 'Xedruo ID sign-in failed.');
-    if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error || 'Xedruo ID sign-in failed.');
+    if (!data?.access_token || !data?.refresh_token) {
+      throw new Error(data?.error || 'Xedruo ID sign-in failed.');
+    }
     const { error: sessionError } = await supabase.auth.setSession({
       access_token: data.access_token,
       refresh_token: data.refresh_token,
@@ -87,19 +103,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (sessionError) throw new Error(sessionError.message);
   }, []);
 
-  const signUpWithEmail = useCallback(async (email: string, password: string) => {
-    if (!supabaseConfigured) throw new Error('Sign-in is not configured yet.');
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password });
+  const signOut = useCallback(async () => {
+    const { error } = await supabase.auth.signOut();
     if (error) throw new Error(error.message);
-    return data.session ? 'Account created.' : 'Check your email to confirm your account, then sign in.';
   }, []);
 
-  const signOut = useCallback(async () => { await supabase.auth.signOut(); }, []);
-
   const value = useMemo<AuthState>(() => ({
-    user: session?.user ?? null, session, ready, configured: supabaseConfigured,
-    signInWithGoogle, signInWithEmail, signInWithXedruoId, signUpWithEmail, signOut,
-  }), [session, ready, signInWithGoogle, signInWithEmail, signInWithXedruoId, signUpWithEmail, signOut]);
+    user: session?.user ?? null,
+    session,
+    ready,
+    configured: supabaseConfigured,
+    signInWithGoogle,
+    signInWithXedruoId,
+    signOut,
+  }), [session, ready, signInWithGoogle, signInWithXedruoId, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
