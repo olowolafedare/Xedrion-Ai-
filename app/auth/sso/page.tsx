@@ -2,6 +2,7 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 function SsoContent() {
@@ -57,7 +58,7 @@ function SsoContent() {
       <div style={{ maxWidth: 460, textAlign: "center" }}>
         <strong style={{ letterSpacing: 2 }}>XEDRION AI</strong>
         <p>{message}</p>
-        <a href="/" style={{ color: "#c4b5fd" }}>Return to Xedrion AI</a>
+        <Link href="/" style={{ color: "#c4b5fd" }}>Return to Xedrion AI</Link>
       </div>
     </main>
   );
