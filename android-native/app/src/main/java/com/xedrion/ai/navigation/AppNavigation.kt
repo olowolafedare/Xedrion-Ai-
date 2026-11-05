@@ -1,6 +1,10 @@
 package com.xedrion.ai.navigation
 
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.compose.*
 import com.xedrion.ai.data.auth.AuthRepository
@@ -13,15 +17,39 @@ fun AppNavigation() {
     val nav = rememberNavController()
     val context = LocalContext.current
 
-    val authRepository = remember(context) {
+    val authRepository = remember {
         AuthRepository(context.applicationContext)
     }
 
     var xedruoId by remember { mutableStateOf("") }
+    var initialRoute by remember { mutableStateOf<String?>(null) }
+
+    // Restore the saved session when the application opens.
+    LaunchedEffect(Unit) {
+        val session = authRepository.restoreSession()
+
+        if (session != null) {
+            xedruoId = session.xedruoId
+            initialRoute = "identity"
+        } else {
+            initialRoute = "login"
+        }
+    }
+
+    // Prevent the login screen from appearing before session restoration.
+    if (initialRoute == null) {
+        Box(
+            Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+        return
+    }
 
     NavHost(
         navController = nav,
-        startDestination = "login"
+        startDestination = initialRoute!!
     ) {
         composable("login") {
             LoginScreen(authRepository) { userId ->
