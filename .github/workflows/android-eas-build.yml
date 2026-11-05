@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: xedrion-android-${{ github.ref }}
@@ -36,6 +36,21 @@ jobs:
 
       - name: Install mobile dependencies
         run: npm ci --no-audit --no-fund
+
+      - name: Align dependencies with Expo SDK
+        run: npx expo install --fix
+
+      - name: Commit Expo SDK dependency alignment
+        run: |
+          git config user.name "Olowolafe Dare"
+          git config user.email "olowolafedare39@gmail.com"
+          git add mobile/package.json mobile/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: align Expo SDK 58 dependencies"
+            git push origin HEAD:main
+          else
+            echo "Expo SDK dependencies are already aligned."
+          fi
 
       - name: Type-check Android app
         run: npm run typecheck
