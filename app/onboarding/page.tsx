@@ -40,7 +40,7 @@ export default function XedruoIdentityOnboarding() {
           .eq("user_id", session.user.id)
           .maybeSingle();
         if (identityError) throw identityError;
-        if (data?.xedruo_id && data?.phone_e164) {
+        if (data?.xedruo_id && data?.phone_e164 && data?.legal_name) {
           router.replace("/");
           return;
         }
