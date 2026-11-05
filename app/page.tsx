@@ -119,6 +119,8 @@ export default function Home() {
   const [xedruoId, setXedruoId] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [xedruoLoginId, setXedruoLoginId] = useState("");
+  const [xedruoLoginPassword, setXedruoLoginPassword] = useState("");
   const [feedbackForIndex, setFeedbackForIndex] = useState<number | null>(null);
   const [feedbackReason, setFeedbackReason] = useState("incorrect");
   const [feedbackComment, setFeedbackComment] = useState("");
@@ -229,6 +231,25 @@ export default function Home() {
       }
     });
     if (error) { setAuthError(error.message); setAuthBusy(false); }
+  }
+
+  async function signInWithXedruoId(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const { data, error } = await supabase.functions.invoke("xedruo-id-login", {
+        body: { xedruo_id: xedruoLoginId.trim().toUpperCase(), password: xedruoLoginPassword },
+      });
+      if (error) throw new Error(error.message || "Xedruo ID sign-in failed.");
+      if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error || "Xedruo ID or password is incorrect.");
+      const { error: sessionError } = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
+      if (sessionError) throw sessionError;
+      setXedruoLoginPassword("");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Xedruo ID sign-in failed.");
+    } finally { setAuthBusy(false); }
   }
 
   function newChat() {
@@ -651,6 +672,31 @@ export default function Home() {
     setMenuOpen(false);
     if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); }
     if (view === "New chat") newChat();
+  }
+
+  if (!accountEmail) {
+    return (
+      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#171717", color: "#f5f5f5", padding: 24, fontFamily: "Arial, sans-serif" }}>
+        <section style={{ width: "100%", maxWidth: 440, background: "#242424", border: "1px solid #414141", borderRadius: 18, padding: 28, boxSizing: "border-box" }}>
+          <div style={{ fontWeight: 900, letterSpacing: 2, fontSize: 13 }}>XEDRION AI</div>
+          <h1 style={{ fontSize: 28, margin: "24px 0 8px" }}>Sign in to continue</h1>
+          <p style={{ color: "#c4c4c4", fontSize: 14, lineHeight: 1.6 }}>Use your shared Xedruo account. Authentication is completed by Xedruo services and this app; you will not be sent to the Xedruo Platform dashboard.</p>
+          {authError && <p role="alert" style={{ background: "#4b2028", color: "#ffd6dc", padding: 12, borderRadius: 9, fontSize: 13 }}>{authError}</p>}
+          <button type="button" onClick={() => void googleSignIn()} disabled={authBusy} style={{ width: "100%", padding: 13, borderRadius: 999, border: "1px solid #666", background: "#fff", color: "#171717", fontWeight: 800, marginTop: 12, cursor: "pointer" }}>{authBusy ? "Connecting…" : "Continue with Google"}</button>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "22px 0", color: "#999", fontSize: 12 }}><span style={{ height: 1, background: "#555", flex: 1 }} /><span>OR USE YOUR XEDRUO ID</span><span style={{ height: 1, background: "#555", flex: 1 }} /></div>
+          <form onSubmit={(event) => void signInWithXedruoId(event)} style={{ display: "grid", gap: 12 }}>
+            <label style={{ fontSize: 13, fontWeight: 700 }}>Xedruo ID
+              <input required autoComplete="username" value={xedruoLoginId} onChange={(event) => setXedruoLoginId(event.target.value.toUpperCase())} placeholder="NG-1234567890" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 7, padding: 13, borderRadius: 9, border: "1px solid #555", background: "#171717", color: "#fff" }} />
+            </label>
+            <label style={{ fontSize: 13, fontWeight: 700 }}>Password
+              <input required type="password" autoComplete="current-password" value={xedruoLoginPassword} onChange={(event) => setXedruoLoginPassword(event.target.value)} placeholder="Enter your password" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 7, padding: 13, borderRadius: 9, border: "1px solid #555", background: "#171717", color: "#fff" }} />
+            </label>
+            <button type="submit" disabled={authBusy || !xedruoLoginId.trim() || !xedruoLoginPassword} style={{ width: "100%", padding: 14, borderRadius: 999, border: 0, background: "#7c3aed", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{authBusy ? "Signing in…" : "Sign in with Xedruo ID"}</button>
+          </form>
+          <p style={{ color: "#aaa", fontSize: 12, lineHeight: 1.5, marginTop: 18 }}>New users can create an account with Google. Phone collection happens in Xedrion onboarding; SMS verification is not required.</p>
+        </section>
+      </main>
+    );
   }
 
   return (
