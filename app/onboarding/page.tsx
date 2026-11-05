@@ -10,6 +10,7 @@ export default function XedruoIdentityOnboarding() {
   const [country, setCountry] = useState("");
   const [search, setSearch] = useState("");
   const [phone, setPhone] = useState("");
+  const [legalName, setLegalName] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -35,7 +36,7 @@ export default function XedruoIdentityOnboarding() {
         }
         const { data, error: identityError } = await supabase
           .from("xedruo_identity")
-          .select("xedruo_id,country_code,phone_e164")
+          .select("xedruo_id,country_code,phone_e164,legal_name")
           .eq("user_id", session.user.id)
           .maybeSingle();
         if (identityError) throw identityError;
@@ -44,6 +45,7 @@ export default function XedruoIdentityOnboarding() {
           return;
         }
         if (active && data?.country_code) setCountry(data.country_code);
+        if (active && data?.legal_name) setLegalName(data.legal_name);
         if (active && data?.phone_e164) {
           const code = DIAL_CODES[data.country_code] || "";
           setPhone(data.phone_e164.startsWith(code) ? data.phone_e164.slice(code.length) : data.phone_e164.replace(/^\+\d+/, ""));
@@ -62,6 +64,7 @@ export default function XedruoIdentityOnboarding() {
     setError("");
     const local = phone.replace(/\D/g, "").replace(/^0/, "");
     const phoneE164 = dialCode + local;
+    if (!legalName.trim() || legalName.trim().length < 3) return setError("Enter your full legal name.");
     if (!country || !dialCode) return setError("Select your issuing country.");
     if (!/^\+[1-9][0-9]{7,14}$/.test(phoneE164)) return setError("Enter a valid phone number for the selected country.");
 
@@ -72,24 +75,15 @@ export default function XedruoIdentityOnboarding() {
       if (sessionError) throw sessionError;
       if (!session?.user) throw new Error("Your sign-in session expired. Please sign in again.");
 
-      const { error: issueError } = await supabase.rpc("ensure_xedruo_identity", {
-        p_country_code: country,
-      });
-      if (issueError) throw issueError;
-
-      const { error: phoneError } = await supabase.rpc("set_xedruo_identity_phone", {
+      const { data: completed, error: onboardingError } = await supabase.rpc("complete_xedruo_identity_onboarding", {
         p_country_code: country,
         p_phone_e164: phoneE164,
+        p_legal_name: legalName.trim(),
+        p_company_slug: "xedrion-ai",
       });
-      if (phoneError) throw phoneError;
-
-      const { data: identity, error: verifyError } = await supabase
-        .from("xedruo_identity")
-        .select("xedruo_id,phone_e164")
-        .eq("user_id", session.user.id)
-        .maybeSingle();
-      if (verifyError) throw verifyError;
-      if (!identity?.xedruo_id || !identity.phone_e164) throw new Error("Your shared Xedruo identity could not be confirmed.");
+      if (onboardingError) throw onboardingError;
+      const identity = Array.isArray(completed) ? completed[0] : completed;
+      if (!identity?.xedruo_id || !identity?.phone_e164) throw new Error("Your shared Xedruo identity could not be confirmed.");
       setIssuedId(identity.xedruo_id);
       router.replace("/");
     } catch (e) {
@@ -109,6 +103,9 @@ export default function XedruoIdentityOnboarding() {
         <h1 style={styles.heading}>Complete your Xedruo identity</h1>
         <p style={styles.copy}>Choose your issuing country and add your phone number. Your shared Xedruo ID works across connected Xedruo companies.</p>
 
+        <label style={styles.label} htmlFor="legal-name">Full legal name</label>
+        <input id="legal-name" style={styles.input} value={legalName} onChange={(e) => setLegalName(e.target.value)} autoComplete="name" placeholder="Enter your full legal name" />
+
         <label style={styles.label} htmlFor="country-search">Find your country</label>
         <input id="country-search" style={styles.input} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search countries" />
         <label style={styles.label} htmlFor="country">Issuing country</label>
@@ -125,7 +122,7 @@ export default function XedruoIdentityOnboarding() {
         <p style={styles.note}>Google remains your account authentication. Your country determines your Xedruo ID prefix. SMS verification is not required.</p>
         {error ? <p role="alert" style={styles.error}>{error}</p> : null}
         {issuedId ? <p style={styles.success}>Your Xedruo ID: {issuedId}</p> : null}
-        <button type="button" style={{ ...styles.button, opacity: saving || !country || !phone.trim() ? 0.55 : 1 }} disabled={saving || !country || !phone.trim()} onClick={() => void save()}>
+        <button type="button" style={{ ...styles.button, opacity: saving || !country || !phone.trim() ? 0.55 : 1 }} disabled={saving || !legalName.trim() || !country || !phone.trim()} onClick={() => void save()}>
           {saving ? "Saving…" : "Save phone & continue"}
         </button>
       </section>
