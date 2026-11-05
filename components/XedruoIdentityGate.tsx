@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useMemo,useState,type CSSProperties,type FormEvent} from "react";
+import {useRouter} from "next/navigation";
 import type {User} from "@supabase/supabase-js";
 import {getSupabaseBrowserClient} from "@/lib/supabase-browser";
 import {completeXedruoIdentity} from "@/lib/xedruo-identity";
@@ -10,6 +11,7 @@ const regionNames = new Intl.DisplayNames(["en"],{type:"region"});
 function countryName(code:string){return regionNames.of(code.trim().toUpperCase())||code.trim().toUpperCase();}
 function countryFlag(code:string){return [...code.trim().toUpperCase()].map(ch=>String.fromCodePoint(127397+ch.charCodeAt(0))).join("");}
 export default function XedruoIdentityGate(){
+ const router=useRouter();
  const [user,setUser]=useState<User|null>(null),[identity,setIdentity]=useState<Identity>(null),[countries,setCountries]=useState<Country[]>([]);
  const [country,setCountry]=useState(""),[countrySearch,setCountrySearch]=useState(""),[phone,setPhone]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState(""),[googleMissing,setGoogleMissing]=useState(false),[complete,setComplete]=useState(false),[checking,setChecking]=useState(true);
  const load=async()=>{
@@ -20,11 +22,12 @@ export default function XedruoIdentityGate(){
    const hasGoogle=(current.identities||[]).some(x=>x.provider==="google");
    setGoogleMissing(!hasGoogle);if(!hasGoogle){setComplete(false);return;}
    const [{data:existing,error:identityError},{data:rows,error:countryError}]=await Promise.all([
-    supabase.from("xedruo_identity").select("xedruo_id,country_code,phone_e164,phone_verified_at").eq("user_id",current.id).maybeSingle(),
+    supabase.from("xedruo_identity").select("xedruo_id,country_code,phone_e164,phone_verified_at,legal_name").eq("user_id",current.id).maybeSingle(),
     supabase.from("xedruo_country_calling_codes").select("country_code,calling_code").order("country_code")
    ]);
    if(identityError)throw identityError;if(countryError)throw countryError;
    setIdentity(existing||null);setCountries(rows||[]);
+   if(!existing?.xedruo_id||!existing?.phone_e164||!existing?.legal_name){router.replace("/onboarding");return;}
    const code=String(existing?.country_code||"").trim();if(code)setCountry(code);
    const dial=String((rows||[]).find((x:Country)=>x.country_code.trim()===code)?.calling_code||"").trim();
    const stored=String(existing?.phone_e164||"");setPhone(dial&&stored.startsWith(dial)?stored.slice(dial.length):stored);
