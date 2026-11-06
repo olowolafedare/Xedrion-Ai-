@@ -4,7 +4,7 @@ import Link from "next/link";
 import XedruoIdentityGate from "@/components/XedruoIdentityGate";
 import XedrionAuthDialog from "@/components/XedrionAuthDialog";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { getSupabaseBrowserClient, getXedruoAuth } from "@/lib/supabase-browser";
 import * as XLSX from "xlsx";
 
 type Source = { title: string; url: string; snippet?: string; datePublished?: string };
@@ -223,16 +223,14 @@ export default function Home() {
 
   async function googleSignIn(switchAccount = false) {
     setAuthBusy(true); setAuthError("");
-    const supabase = getSupabaseBrowserClient();
-    if (switchAccount) await supabase.auth.signOut({ scope: "local" });
-    const {error} = await supabase.auth.signInWithOAuth({
-      provider:"google",
-      options:{
-        redirectTo:new URL("/auth/finish", window.location.origin).toString(),
-        queryParams: switchAccount ? { prompt: "select_account" } : undefined
-      }
-    });
-    if (error) { setAuthError(error.message); setAuthBusy(false); }
+    try {
+      const auth = getXedruoAuth();
+      if (switchAccount) await auth.supabase.auth.signOut({ scope: "local" });
+      await auth.signInWithGoogle({ queryParams: switchAccount ? { prompt: "select_account" } : undefined });
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Google sign-in failed.");
+      setAuthBusy(false);
+    }
   }
 
   async function signInWithXedruoId(event: FormEvent<HTMLFormElement>) {
@@ -240,15 +238,9 @@ export default function Home() {
     setAuthBusy(true);
     setAuthError("");
     try {
-      const supabase = getSupabaseBrowserClient();
-      const { data, error } = await supabase.functions.invoke("xedruo-id-login", {
-        body: { company_slug: "xedrion-ai", xedruo_id: xedruoLoginId.trim().toUpperCase(), password: xedruoLoginPassword },
-      });
-      if (error) throw new Error(error.message || "Xedruo ID sign-in failed.");
-      if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error || "Xedruo ID or password is incorrect.");
-      const { error: sessionError } = await supabase.auth.setSession({ access_token: data.access_token, refresh_token: data.refresh_token });
-      if (sessionError) throw sessionError;
+      const access = await getXedruoAuth().signInWithXedruoId(xedruoLoginId, xedruoLoginPassword);
       setXedruoLoginPassword("");
+      if (access.status === "onboarding_required") window.location.assign("/onboarding");
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Xedruo ID sign-in failed.");
     } finally { setAuthBusy(false); }

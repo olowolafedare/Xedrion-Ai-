@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { getSupabaseBrowserClient, getXedruoAuth } from "@/lib/supabase-browser";
 import { COUNTRIES, DIAL_CODES } from "@/mobile/data/countries";
 
 export default function XedruoIdentityOnboarding() {
@@ -70,21 +70,10 @@ export default function XedruoIdentityOnboarding() {
 
     setSaving(true);
     try {
-      const supabase = getSupabaseBrowserClient();
-      const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError) throw sessionError;
-      if (!session?.user) throw new Error("Your sign-in session expired. Please sign in again.");
-
-      const { data: completed, error: onboardingError } = await supabase.rpc("complete_xedruo_identity_onboarding", {
-        p_country_code: country,
-        p_phone_e164: phoneE164,
-        p_legal_name: legalName.trim(),
-        p_company_slug: "xedrion-ai",
-      });
-      if (onboardingError) throw onboardingError;
-      const identity = Array.isArray(completed) ? completed[0] : completed;
-      if (!identity?.xedruo_id || !identity?.phone_e164) throw new Error("Your shared Xedruo identity could not be confirmed.");
-      setIssuedId(identity.xedruo_id);
+      // The shared gateway validates, issues the Xedruo ID and grants access for xedrion-ai.
+      const access = await getXedruoAuth().onboard({ countryCode: country, phoneE164, legalName: legalName.trim() });
+      if (access.status !== "granted" || !access.identity?.xedruo_id) throw new Error("Your shared Xedruo identity could not be confirmed.");
+      setIssuedId(access.identity.xedruo_id);
       router.replace("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save your Xedruo identity.");
