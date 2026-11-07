@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient, getXedruoAuth } from "@/lib/supabase-browser";
-import { COUNTRIES, DIAL_CODES } from "@/mobile/data/countries";
+
+// Country list and calling codes come from the shared Xedruo database (no local data file).
+type CountryRow = { country_code: string; calling_code: string };
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
+function countryName(code: string) {
+  try { return regionNames.of(code.trim().toUpperCase()) || code.trim(); } catch { return code.trim(); }
+}
 
 export default function XedruoIdentityOnboarding() {
   const router = useRouter();
@@ -16,12 +22,20 @@ export default function XedruoIdentityOnboarding() {
   const [error, setError] = useState("");
   const [issuedId, setIssuedId] = useState("");
 
+  const [rows, setRows] = useState<CountryRow[]>([]);
+  const COUNTRIES = useMemo(
+    () => rows.map((r) => ({ code: r.country_code.trim(), name: countryName(r.country_code) })).sort((a, b) => a.name.localeCompare(b.name)),
+    [rows],
+  );
+  const DIAL_CODES = useMemo(
+    () => Object.fromEntries(rows.map((r) => [r.country_code.trim(), r.calling_code.trim()])) as Record<string, string>,
+    [rows],
+  );
   const dialCode = DIAL_CODES[country] || "";
-  const selected = COUNTRIES.find((item) => item.code === country);
   const filteredCountries = useMemo(() => {
     const q = search.trim().toLowerCase();
     return q ? COUNTRIES.filter((item) => item.name.toLowerCase().includes(q) || item.code.toLowerCase() === q) : COUNTRIES;
-  }, [search]);
+  }, [COUNTRIES, search]);
 
   useEffect(() => {
     let active = true;
@@ -40,14 +54,22 @@ export default function XedruoIdentityOnboarding() {
           .eq("user_id", session.user.id)
           .maybeSingle();
         if (identityError) throw identityError;
+        const { data: codeRows, error: codesError } = await supabase
+          .from("xedruo_country_calling_codes")
+          .select("country_code,calling_code")
+          .order("country_code");
+        if (codesError) throw codesError;
+        const loaded = (codeRows || []) as CountryRow[];
+        if (active) setRows(loaded);
+        const dial: Record<string, string> = Object.fromEntries(loaded.map((r) => [r.country_code.trim(), r.calling_code.trim()]));
         if (data?.xedruo_id && data?.phone_e164 && data?.legal_name) {
           router.replace("/");
           return;
         }
-        if (active && data?.country_code) setCountry(data.country_code);
+        if (active && data?.country_code) setCountry(String(data.country_code).trim());
         if (active && data?.legal_name) setLegalName(data.legal_name);
         if (active && data?.phone_e164) {
-          const code = DIAL_CODES[data.country_code] || "";
+          const code = dial[String(data.country_code).trim()] || "";
           setPhone(data.phone_e164.startsWith(code) ? data.phone_e164.slice(code.length) : data.phone_e164.replace(/^\+\d+/, ""));
         }
       } catch (e) {
@@ -72,8 +94,9 @@ export default function XedruoIdentityOnboarding() {
     try {
       // The shared gateway validates, issues the Xedruo ID and grants access for xedrion-ai.
       const access = await getXedruoAuth().onboard({ countryCode: country, phoneE164, legalName: legalName.trim() });
-      if (access.status !== "granted" || !access.identity?.xedruo_id) throw new Error("Your shared Xedruo identity could not be confirmed.");
-      setIssuedId(access.identity.xedruo_id);
+      const issued = access.identity?.xedruo_id;
+      if (access.status !== "granted" || !issued) throw new Error("Your shared Xedruo identity could not be confirmed.");
+      setIssuedId(issued);
       router.replace("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save your Xedruo identity.");

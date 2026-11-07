@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getXedruoAuth } from "@/lib/supabase-browser";
 
@@ -27,7 +28,7 @@ export default function AuthFinish() {
     <main style={shell}>
       <div style={{ textAlign: "center" }}>
         <p>{message}</p>
-        {message !== "Signing you in securely…" && <a href="/" style={{ color: "#9bbcff" }}>Back to Xedrion AI</a>}
+        {message !== "Signing you in securely…" && <Link href="/" style={{ color: "#9bbcff" }}>Back to Xedrion AI</Link>}
       </div>
     </main>
   );
