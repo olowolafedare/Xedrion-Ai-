@@ -35,6 +35,9 @@ export function createXedruoAuth(options: XedruoAuthOptions): {
   getAccess(): Promise<XedruoAccess>;
   getIdentity(): Promise<{ identity: XedruoAccess["identity"]; missing: string[] }>;
   onboard(input: { countryCode: string; phoneE164: string; legalName: string }): Promise<XedruoAccess>;
+  isPhoneVerified(phoneE164: string): Promise<boolean>;
+  sendPhoneCode(phoneE164: string): Promise<void>;
+  verifyPhoneCode(phoneE164: string, code: string): Promise<void>;
   nextPath(access: XedruoAccess): string;
   signOut(): Promise<void>;
   getSession(): Promise<{ data: { session: Session | null } }>;
