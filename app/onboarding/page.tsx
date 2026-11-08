@@ -21,16 +21,6 @@ export default function XedruoIdentityOnboarding() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [issuedId, setIssuedId] = useState("");
-  const [codeSent, setCodeSent] = useState(false);
-  const [code, setCode] = useState("");
-  const [cooldown, setCooldown] = useState(0);
-  const [info, setInfo] = useState("");
-
-  useEffect(() => {
-    if (cooldown <= 0) return;
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
-    return () => clearTimeout(t);
-  }, [cooldown]);
 
   const [rows, setRows] = useState<CountryRow[]>([]);
   const COUNTRIES = useMemo(
@@ -60,7 +50,7 @@ export default function XedruoIdentityOnboarding() {
         }
         const { data, error: identityError } = await supabase
           .from("xedruo_identity")
-          .select("xedruo_id,country_code,phone_e164,legal_name,phone_verified_at")
+          .select("xedruo_id,country_code,phone_e164,legal_name")
           .eq("user_id", session.user.id)
           .maybeSingle();
         if (identityError) throw identityError;
@@ -72,11 +62,7 @@ export default function XedruoIdentityOnboarding() {
         const loaded = (codeRows || []) as CountryRow[];
         if (active) setRows(loaded);
         const dial: Record<string, string> = Object.fromEntries(loaded.map((r) => [r.country_code.trim(), r.calling_code.trim()]));
-        // Only skip onboarding when the phone is actually verified (matches the gateway's rule).
-        const authDigits = String(session.user.phone ?? "").replace(/\D/g, "");
-        const phoneVerified = Boolean(session.user.phone_confirmed_at) && authDigits !== "" &&
-          authDigits === String(data?.phone_e164 ?? "").replace(/\D/g, "") && Boolean(data?.phone_verified_at);
-        if (data?.xedruo_id && data?.phone_e164 && data?.legal_name && phoneVerified) {
+        if (data?.xedruo_id && data?.phone_e164 && data?.legal_name) {
           router.replace("/");
           return;
         }
@@ -96,69 +82,28 @@ export default function XedruoIdentityOnboarding() {
     return () => { active = false; };
   }, [router]);
 
-  const validate = (): string | null => {
+  const save = async () => {
+    setError("");
     const local = phone.replace(/\D/g, "").replace(/^0/, "");
     const phoneE164 = dialCode + local;
-    if (!legalName.trim() || legalName.trim().length < 3) { setError("Enter your full legal name."); return null; }
-    if (!country || !dialCode) { setError("Select your issuing country."); return null; }
-    if (!/^\+[1-9][0-9]{7,14}$/.test(phoneE164)) { setError("Enter a valid phone number for the selected country."); return null; }
-    return phoneE164;
-  };
+    if (!legalName.trim() || legalName.trim().length < 3) return setError("Enter your full legal name.");
+    if (!country || !dialCode) return setError("Select your issuing country.");
+    if (!/^\+[1-9][0-9]{7,14}$/.test(phoneE164)) return setError("Enter a valid phone number for the selected country.");
 
-  const finish = async (phoneE164: string) => {
-    // The shared gateway validates, issues the Xedruo ID and grants access for xedrion-ai.
-    const access = await getXedruoAuth().onboard({ countryCode: country, phoneE164, legalName: legalName.trim() });
-    const issued = access.identity?.xedruo_id;
-    if (access.status !== "granted" || !issued) throw new Error("Your shared Xedruo identity could not be confirmed.");
-    setIssuedId(issued);
-    router.replace("/");
-  };
-
-  const submit = async () => {
-    setError("");
-    setInfo("");
-    const phoneE164 = validate();
-    if (!phoneE164) return;
     setSaving(true);
     try {
-      const auth = getXedruoAuth();
-      if (!(await auth.isPhoneVerified(phoneE164))) {
-        if (!codeSent) {
-          await auth.sendPhoneCode(phoneE164);
-          setCodeSent(true);
-          setCooldown(60);
-          setInfo("We sent a verification code by SMS. Enter it below.");
-          return;
-        }
-        if (!code.trim()) { setError("Enter the code we sent you."); return; }
-        await auth.verifyPhoneCode(phoneE164, code);
-      }
-      await finish(phoneE164);
+      // The shared gateway validates, issues the Xedruo ID and grants access for xedrion-ai.
+      const access = await getXedruoAuth().onboard({ countryCode: country, phoneE164, legalName: legalName.trim() });
+      const issued = access.identity?.xedruo_id;
+      if (access.status !== "granted" || !issued) throw new Error("Your shared Xedruo identity could not be confirmed.");
+      setIssuedId(issued);
+      router.replace("/");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save your Xedruo identity.");
     } finally {
       setSaving(false);
     }
   };
-
-  const resend = async () => {
-    setError("");
-    setInfo("");
-    const phoneE164 = validate();
-    if (!phoneE164) return;
-    setSaving(true);
-    try {
-      await getXedruoAuth().sendPhoneCode(phoneE164);
-      setCooldown(60);
-      setInfo("A new code was sent.");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not send the code.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const changeNumber = () => { setCodeSent(false); setCode(""); setInfo(""); setError(""); };
 
   if (loading) return <main style={styles.page}><p>Loading your Xedruo identity…</p></main>;
 
@@ -176,7 +121,7 @@ export default function XedruoIdentityOnboarding() {
         <label style={styles.label} htmlFor="country-search">Find your country</label>
         <input id="country-search" style={styles.input} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search countries" />
         <label style={styles.label} htmlFor="country">Issuing country</label>
-        <select id="country" style={styles.input} value={country} disabled={codeSent} onChange={(e) => { setCountry(e.target.value); setPhone(""); }}>
+        <select id="country" style={styles.input} value={country} onChange={(e) => { setCountry(e.target.value); setPhone(""); }}>
           <option value="">Select your country</option>
           {filteredCountries.map((item) => <option key={item.code} value={item.code}>{item.name} ({item.code})</option>)}
         </select>
@@ -184,25 +129,13 @@ export default function XedruoIdentityOnboarding() {
         <label style={styles.label} htmlFor="dial-code">Country calling code</label>
         <input id="dial-code" style={styles.input} value={dialCode} readOnly placeholder="Select a country first" />
         <label style={styles.label} htmlFor="phone">Phone number</label>
-        <input id="phone" style={styles.input} disabled={codeSent} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").replace(/^0/, ""))} inputMode="numeric" autoComplete="tel-national" placeholder="Enter your number without country code" />
+        <input id="phone" style={styles.input} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").replace(/^0/, ""))} inputMode="numeric" autoComplete="tel-national" placeholder="Enter your number without country code" />
 
-        <p style={styles.note}>Google remains your account authentication. Your country determines your Xedruo ID prefix. Your phone number is verified with a one-time SMS code.</p>
-        {codeSent ? (
-          <>
-            <label style={styles.label} htmlFor="code">Verification code</label>
-            <input id="code" style={styles.input} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" autoComplete="one-time-code" placeholder="Enter the code from the SMS" />
-            <p style={styles.copy}>
-              <button type="button" style={styles.link} disabled={saving || cooldown > 0} onClick={() => void resend()}>{cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}</button>
-              {" · "}
-              <button type="button" style={styles.link} disabled={saving} onClick={changeNumber}>Change number</button>
-            </p>
-          </>
-        ) : null}
-        {info ? <p style={styles.success}>{info}</p> : null}
+        <p style={styles.note}>Google remains your account authentication. Your country determines your Xedruo ID prefix. SMS verification is not required.</p>
         {error ? <p role="alert" style={styles.error}>{error}</p> : null}
         {issuedId ? <p style={styles.success}>Your Xedruo ID: {issuedId}</p> : null}
-        <button type="button" style={{ ...styles.button, opacity: saving || !country || !phone.trim() ? 0.55 : 1 }} disabled={saving || !legalName.trim() || !country || !phone.trim()} onClick={() => void submit()}>
-          {saving ? "Please wait…" : codeSent ? "Verify & continue" : "Send verification code"}
+        <button type="button" style={{ ...styles.button, opacity: saving || !country || !phone.trim() ? 0.55 : 1 }} disabled={saving || !legalName.trim() || !country || !phone.trim()} onClick={() => void save()}>
+          {saving ? "Saving…" : "Save phone & continue"}
         </button>
       </section>
     </main>
@@ -221,6 +154,5 @@ const styles: Record<string, React.CSSProperties> = {
   note: { color: "#b9b9b9", fontSize: 13, lineHeight: 1.6, background: "#222", border: "1px solid #444", borderRadius: 9, padding: 12, marginTop: 18 },
   error: { color: "#ff9898", fontSize: 13, lineHeight: 1.5 },
   success: { color: "#a7f3d0", fontSize: 14, fontWeight: 700 },
-  link: { background: "none", border: 0, padding: 0, color: "#a78bfa", fontSize: 13, cursor: "pointer", textDecoration: "underline" },
   button: { width: "100%", border: 0, borderRadius: 999, padding: "14px 18px", background: "#7c3aed", color: "#fff", fontWeight: 800, fontSize: 15, marginTop: 18, cursor: "pointer" },
 };

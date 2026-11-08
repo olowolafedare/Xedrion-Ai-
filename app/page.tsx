@@ -687,7 +687,7 @@ export default function Home() {
             </label>
             <button type="submit" disabled={authBusy || !xedruoLoginId.trim() || !xedruoLoginPassword} style={{ width: "100%", padding: 14, borderRadius: 999, border: 0, background: "#7c3aed", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{authBusy ? "Signing in…" : "Sign in with Xedruo ID"}</button>
           </form>
-          <p style={{ color: "#aaa", fontSize: 12, lineHeight: 1.5, marginTop: 18 }}>New users can create an account with Google. Your phone number is verified by SMS during onboarding.</p>
+          <p style={{ color: "#aaa", fontSize: 12, lineHeight: 1.5, marginTop: 18 }}>New users can create an account with Google. Phone collection happens in Xedrion onboarding; SMS verification is not required.</p>
         </section>
       </main>
     );
