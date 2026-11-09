@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import XedruoIdentityGate from "@/components/XedruoIdentityGate";
 import XedrionAuthDialog from "@/components/XedrionAuthDialog";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { getSupabaseBrowserClient, getXedruoAuth } from "@/lib/supabase-browser";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import * as XLSX from "xlsx";
 
 type Source = { title: string; url: string; snippet?: string; datePublished?: string };
@@ -117,12 +116,9 @@ export default function Home() {
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
   const [accountId, setAccountId] = useState("");
-  const [xedruoId, setXedruoId] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
-  const [xedruoLoginId, setXedruoLoginId] = useState("");
-  const [xedruoLoginPassword, setXedruoLoginPassword] = useState("");
   const [feedbackForIndex, setFeedbackForIndex] = useState<number | null>(null);
   const [feedbackReason, setFeedbackReason] = useState("incorrect");
   const [feedbackComment, setFeedbackComment] = useState("");
@@ -179,17 +175,11 @@ export default function Home() {
       const current = session?.user;
       setAccountEmail(current?.email || "");
       setAccountId(current?.id || "");
-      setXedruoId("");
       if (current) {
-        const { data: identity, error: identityError } = await supabase
-          .from("xedruo_identity")
-          .select("xedruo_id")
-          .eq("user_id", current.id)
-          .maybeSingle();
-        if (identityError) console.error("Could not load central Xedruo ID:", identityError.message);
-        setXedruoId(identity?.xedruo_id || "");
+        setAuthDialogOpen(false);
         await loadChats();
       } else {
+        setAuthDialogOpen(true);
         setChats([]);
         setActiveChatId(null);
       }
@@ -224,26 +214,20 @@ export default function Home() {
   async function googleSignIn(switchAccount = false) {
     setAuthBusy(true); setAuthError("");
     try {
-      const auth = getXedruoAuth();
-      if (switchAccount) await auth.supabase.auth.signOut({ scope: "local" });
-      await auth.signInWithGoogle({ queryParams: switchAccount ? { prompt: "select_account" } : undefined });
+      const supabase = getSupabaseBrowserClient();
+      if (switchAccount) await supabase.auth.signOut({ scope: "local" });
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: new URL("/auth/finish", window.location.origin).toString(),
+          queryParams: switchAccount ? { prompt: "select_account" } : undefined,
+        },
+      });
+      if (error) throw error;
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Google sign-in failed.");
       setAuthBusy(false);
     }
-  }
-
-  async function signInWithXedruoId(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setAuthBusy(true);
-    setAuthError("");
-    try {
-      const access = await getXedruoAuth().signInWithXedruoId(xedruoLoginId, xedruoLoginPassword);
-      setXedruoLoginPassword("");
-      if (access.status === "onboarding_required") window.location.assign("/onboarding");
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : "Xedruo ID sign-in failed.");
-    } finally { setAuthBusy(false); }
   }
 
   function newChat() {
@@ -677,17 +661,6 @@ export default function Home() {
           <p style={{ color: "#c4c4c4", fontSize: 14, lineHeight: 1.6 }}>Use your shared Xedruo account. Authentication is completed by Xedruo services and this app; you will not be sent to the Xedruo Platform dashboard.</p>
           {authError && <p role="alert" style={{ background: "#4b2028", color: "#ffd6dc", padding: 12, borderRadius: 9, fontSize: 13 }}>{authError}</p>}
           <button type="button" onClick={() => void googleSignIn()} disabled={authBusy} style={{ width: "100%", padding: 13, borderRadius: 999, border: "1px solid #666", background: "#fff", color: "#171717", fontWeight: 800, marginTop: 12, cursor: "pointer" }}>{authBusy ? "Connecting…" : "Continue with Google"}</button>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, margin: "22px 0", color: "#999", fontSize: 12 }}><span style={{ height: 1, background: "#555", flex: 1 }} /><span>OR USE YOUR XEDRUO ID</span><span style={{ height: 1, background: "#555", flex: 1 }} /></div>
-          <form onSubmit={(event) => void signInWithXedruoId(event)} style={{ display: "grid", gap: 12 }}>
-            <label style={{ fontSize: 13, fontWeight: 700 }}>Xedruo ID
-              <input required autoComplete="username" value={xedruoLoginId} onChange={(event) => setXedruoLoginId(event.target.value.toUpperCase())} placeholder="NG-1234567890" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 7, padding: 13, borderRadius: 9, border: "1px solid #555", background: "#171717", color: "#fff" }} />
-            </label>
-            <label style={{ fontSize: 13, fontWeight: 700 }}>Password
-              <input required type="password" autoComplete="current-password" value={xedruoLoginPassword} onChange={(event) => setXedruoLoginPassword(event.target.value)} placeholder="Enter your password" style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 7, padding: 13, borderRadius: 9, border: "1px solid #555", background: "#171717", color: "#fff" }} />
-            </label>
-            <button type="submit" disabled={authBusy || !xedruoLoginId.trim() || !xedruoLoginPassword} style={{ width: "100%", padding: 14, borderRadius: 999, border: 0, background: "#7c3aed", color: "#fff", fontWeight: 800, cursor: "pointer" }}>{authBusy ? "Signing in…" : "Sign in with Xedruo ID"}</button>
-          </form>
-          <p style={{ color: "#aaa", fontSize: 12, lineHeight: 1.5, marginTop: 18 }}>New users can create an account with Google. Phone collection happens in Xedrion onboarding; SMS verification is not required.</p>
         </section>
       </main>
     );
@@ -695,7 +668,6 @@ export default function Home() {
 
   return (
     <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
-      <XedruoIdentityGate />
       <XedrionAuthDialog open={authDialogOpen} onClose={() => setAuthDialogOpen(false)} />
       <header className="topbar">
         <div className="brand-area brand-area-stacked">
@@ -715,7 +687,7 @@ export default function Home() {
         <div className="menu-section-label">WORKSPACE</div>
         <button className={`menu-item ${userMenuExpanded ? "selected" : ""}`} onClick={() => setUserMenuExpanded((open) => !open)} aria-expanded={userMenuExpanded}><span className="menu-icon">♙</span> User <span className="menu-chevron">{userMenuExpanded ? "⌄" : "›"}</span></button>
         {userMenuExpanded && <div className="user-submenu">
-          <button className="menu-item nested" onClick={() => { setActiveView("ID"); setMenuOpen(false); }}><span className="menu-icon">▤</span> ID</button>
+          
           <button className="menu-item nested" onClick={() => { setActiveView("Referral"); setMenuOpen(false); }}><span className="menu-icon">↗</span> Referral</button>
         </div>}
         <button className={`menu-item ${activeView === "Project" ? "selected" : ""}`} onClick={() => chooseView("Project")}><span className="menu-icon">▦</span> Project <span className="menu-chevron">›</span></button>
@@ -734,7 +706,7 @@ export default function Home() {
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
-        {activeView === "User" || activeView === "ID" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "ID" ? "Your account ID" : activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "You are using Xedrion as a guest."}</p>{activeView !== "Referral" && <div className="account-id-panel"><span className="menu-section-label">YOUR XEDRUO ID</span><code>{xedruoId || (accountEmail ? "Your Xedruo ID is being prepared. Refresh shortly." : "Sign in to view your Xedruo ID")}</code>{xedruoId && <button className="history-item" onClick={() => void navigator.clipboard?.writeText(xedruoId)}>Copy Xedruo ID</button>}</div>}{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => void googleSignIn()}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void getSupabaseBrowserClient().auth.signOut()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
+        {activeView === "User" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "Sign in to your Xedrion AI account."}</p>{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => void googleSignIn()}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void getSupabaseBrowserClient().auth.signOut()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
           <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect MCP-compatible tools to your Xedrion workspace. Each connection belongs to your signed-in account.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div>
           {pluginError && <div className="notice error"><p>{pluginError}</p></div>}
           {pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
