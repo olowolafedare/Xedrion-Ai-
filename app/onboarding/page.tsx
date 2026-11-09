@@ -119,7 +119,7 @@ export default function XedruoIdentityOnboarding() {
         <label style={styles.label} htmlFor="phone">Phone number</label>
         <input id="phone" style={styles.input} value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").replace(/^0/, ""))} inputMode="numeric" autoComplete="tel-national" placeholder="Enter your number without country code" />
 
-        <p style={styles.note}>Google remains your account authentication. Your country determines your Xedruo ID prefix. SMS verification is not required.</p>
+        <p style={styles.note}>Complete form to create your Xedruo ID</p>
         {error ? <p role="alert" style={styles.error}>{error}</p> : null}
         {issuedId ? <p style={styles.success}>Your Xedruo ID: {issuedId}</p> : null}
         <button type="button" style={{ ...styles.button, opacity: saving || !country || !phone.trim() ? 0.55 : 1 }} disabled={saving || !legalName.trim() || !country || !phone.trim()} onClick={() => void save()}>
