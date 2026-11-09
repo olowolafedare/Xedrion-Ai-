@@ -1,62 +1,35 @@
 "use client";
 
 import { useState } from "react";
-import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { createXedruoAuth } from "@/src/lib/xedruo-auth-client";
 
 type Props = { open: boolean; onClose: () => void };
 
 export default function XedrionAuthDialog({ open, onClose }: Props) {
-  const [step, setStep] = useState<"start" | "login" | "register">("start");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
   if (!open) return null;
 
   async function google() {
     setBusy(true);
     setError("");
     try {
-      const { error } = await getSupabaseBrowserClient().auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: new URL("/auth/finish", window.location.origin).toString(),
-          queryParams: { prompt: "select_account" },
-        },
-      });
-      if (error) throw error;
+      await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).signInWithGoogle();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Google sign-in failed.");
       setBusy(false);
     }
   }
 
-  const buttonStyle = { width: "100%", padding: "13px 14px", borderRadius: 10, border: "1px solid #555", background: "#242424", color: "#fff", fontWeight: 700, cursor: "pointer" as const };
-  const fieldStyle = { width: "100%", padding: "13px 14px", borderRadius: 10, border: "1px solid #555", background: "#202020", color: "#fff", boxSizing: "border-box" as const };
-
+  const buttonStyle = { width: "100%", padding: "13px 14px", borderRadius: 10, border: "1px solid #555", background: "#fff", color: "#171717", fontWeight: 700, cursor: "pointer" as const };
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="xedrion-auth-title" style={{ position: "fixed", inset: 0, zIndex: 100000, background: "rgba(0,0,0,.76)", display: "grid", placeItems: "center", padding: 18 }}>
       <section style={{ width: "min(100%, 420px)", background: "#171717", color: "#fff", border: "1px solid #444", borderRadius: 18, padding: 24, boxShadow: "0 24px 80px rgba(0,0,0,.5)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-          <h2 id="xedrion-auth-title" style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>
-            {step === "start" ? "Welcome to Xedrion AI" : step === "login" ? "Continue login" : "Create account"}
-          </h2>
-          <button type="button" aria-label="Close" onClick={onClose} style={{ border: 0, background: "transparent", color: "#fff", fontSize: 26, cursor: "pointer" }}>×</button>
-        </div>
-        <p style={{ color: "#bbb", fontSize: 14, lineHeight: 1.6 }}>Sign in with your Xedrion AI account. Your session stays with this company.</p>
+        <h2 id="xedrion-auth-title" style={{ fontSize: 22, fontWeight: 800, margin: 0 }}>Welcome to Xedrion AI</h2>
+        <p style={{ color: "#bbb", fontSize: 14, lineHeight: 1.6 }}>Sign in securely with your Google account. Your Xedruo identity and session are managed centrally, and you return to Xedrion AI.</p>
         {error && <p role="alert" style={{ background: "#51252b", padding: 10, borderRadius: 8, fontSize: 13 }}>{error}</p>}
-        {step === "start" && <div style={{ display: "grid", gap: 12, marginTop: 20 }}>
-          <button type="button" onClick={() => setStep("login")} style={buttonStyle}>Continue login</button>
-          <button type="button" onClick={() => setStep("register")} style={{ ...buttonStyle, border: 0, background: "#2563eb" }}>Create account</button>
-        </div>}
-        {step === "login" && <div style={{ display: "grid", gap: 12, marginTop: 20 }}>
-          <button type="button" disabled={busy} onClick={() => void google()} style={{ ...buttonStyle, background: "#fff", color: "#171717" }}>{busy ? "Connecting…" : "Continue with Gmail"}</button>
-          <button type="button" onClick={() => { setError(""); setStep("register"); }} style={{ border: 0, background: "transparent", color: "#9bbcff", padding: 8 }}>Create account instead</button>
-        </div>}
-        {step === "register" && <div style={{ display: "grid", gap: 12, marginTop: 20 }}>
-          <p style={{ color: "#ccc", fontSize: 13 }}>Create your Xedrion AI account with Google.</p>
-          <button type="button" disabled={busy} onClick={() => void google()} style={{ ...buttonStyle, border: 0, background: "#2563eb" }}>{busy ? "Connecting…" : "Create account with Gmail"}</button>
-          <button type="button" onClick={() => { setError(""); setStep("login"); }} style={{ border: 0, background: "transparent", color: "#9bbcff", padding: 8 }}>Already have an account? Continue login</button>
-        </div>}
+        <button type="button" disabled={busy} onClick={() => void google()} style={{ ...buttonStyle, marginTop: 16 }}>{busy ? "Connecting…" : "Continue with Google"}</button>
+        <button type="button" onClick={onClose} style={{ width: "100%", marginTop: 12, padding: 10, border: 0, background: "transparent", color: "#aaa", cursor: "pointer" }}>Close</button>
       </section>
     </div>
   );
