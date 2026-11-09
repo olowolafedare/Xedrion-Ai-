@@ -17,47 +17,28 @@ fun LoginScreen(
     onSignedIn: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
-
-    var xedruoId by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
 
     Column(
-        Modifier
-            .fillMaxSize()
-            .padding(24.dp),
+        Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            "Welcome to Xedrion AI",
-            style = MaterialTheme.typography.headlineMedium
-        )
-
+        Text("Welcome to Xedrion AI", style = MaterialTheme.typography.headlineMedium)
         Spacer(Modifier.height(8.dp))
-
-        Text(
-            "Sign in with your Xedruo identity.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-
+        Text("Sign in to your Xedrion AI account.", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(24.dp))
-
         OutlinedTextField(
-            value = xedruoId,
-            onValueChange = { xedruoId = it },
-            label = { Text("Xedruo ID") },
-            placeholder = { Text("NG-1234567890") },
+            value = email,
+            onValueChange = { email = it.trim() },
+            label = { Text("Email") },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Ascii,
-                capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Characters
-            )
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
         )
-
         Spacer(Modifier.height(12.dp))
-
         OutlinedTextField(
             value = password,
             onValueChange = { password = it },
@@ -66,30 +47,18 @@ fun LoginScreen(
             modifier = Modifier.fillMaxWidth(),
             singleLine = true
         )
-
         if (error.isNotBlank()) {
-            Text(
-                error,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 12.dp)
-            )
+            Text(error, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 12.dp))
         }
-
         Spacer(Modifier.height(20.dp))
-
         Button(
             onClick = {
                 scope.launch {
                     busy = true
                     error = ""
-
                     try {
-                        val session = repository.signInWithXedruoId(
-                            xedruoId,
-                            password
-                        )
-
-                        onSignedIn(session.xedruoId)
+                        val session = repository.signInWithEmailPassword(email, password)
+                        onSignedIn(session.email.orEmpty())
                     } catch (e: Exception) {
                         error = e.message ?: "Could not sign in."
                     } finally {
@@ -97,12 +66,8 @@ fun LoginScreen(
                     }
                 }
             },
-            enabled = !busy &&
-                xedruoId.isNotBlank() &&
-                password.isNotBlank(),
+            enabled = !busy && email.contains("@") && password.isNotBlank(),
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(if (busy) "Signing in..." else "Sign in")
-        }
+        ) { Text(if (busy) "Signing in..." else "Sign in") }
     }
 }
