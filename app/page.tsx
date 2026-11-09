@@ -4,6 +4,7 @@ import Link from "next/link";
 import XedrionAuthDialog from "@/components/XedrionAuthDialog";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { createXedruoAuth } from "@/src/lib/xedruo-auth-client";
 import * as XLSX from "xlsx";
 
 type Source = { title: string; url: string; snippet?: string; datePublished?: string };
@@ -170,25 +171,33 @@ export default function Home() {
   }, [pinnedChatIds]);
 
   useEffect(() => {
-    const supabase = getSupabaseBrowserClient();
-    const syncAccount = async (session: Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"]) => {
-      const current = session?.user;
-      setAccountEmail(current?.email || "");
-      setAccountId(current?.id || "");
-      if (current) {
-        setAuthDialogOpen(false);
-        await loadChats();
-      } else {
-        setAuthDialogOpen(true);
+    let active = true;
+    const syncAccount = async () => {
+      try {
+        const auth = createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" });
+        const session = auth.getSession();
+        if (!session?.access_token) throw new Error("No central session");
+        const result = await auth.getAccess();
+        if (!active) return;
+        const id = result?.identity?.xedruo_id;
+        setAccountEmail(id ? "Xedruo ID " + id : "Xedruo account");
+        // Xedrion chat history still uses its legacy Supabase data tables; do not
+        // pretend the central token is a Supabase user session.
+        setAccountId("");
         setChats([]);
         setActiveChatId(null);
+        setAuthDialogOpen(false);
+      } catch {
+        if (!active) return;
+        setAccountEmail("");
+        setAccountId("");
+        setChats([]);
+        setActiveChatId(null);
+        setAuthDialogOpen(true);
       }
     };
-    supabase.auth.getSession().then(({ data }) => syncAccount(data.session));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      void syncAccount(session);
-    });
-    return () => subscription.unsubscribe();
+    void syncAccount();
+    return () => { active = false; };
   }, []);
 
   async function loadChats() {
@@ -214,19 +223,24 @@ export default function Home() {
   async function googleSignIn(switchAccount = false) {
     setAuthBusy(true); setAuthError("");
     try {
-      const supabase = getSupabaseBrowserClient();
-      if (switchAccount) await supabase.auth.signOut({ scope: "local" });
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: new URL("/auth/finish", window.location.origin).toString(),
-          queryParams: switchAccount ? { prompt: "select_account" } : undefined,
-        },
-      });
-      if (error) throw error;
+      const auth = createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" });
+      if (switchAccount) await auth.signOut();
+      await auth.signInWithGoogle();
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Google sign-in failed.");
       setAuthBusy(false);
+    }
+  }
+
+  async function signOutXedrion() {
+    try { await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).signOut(); }
+    finally {
+      setAccountEmail("");
+      setAccountId("");
+      setMessages([]);
+      setActiveChatId(null);
+      setChats([]);
+      setAuthDialogOpen(true);
     }
   }
 
@@ -579,8 +593,7 @@ export default function Home() {
 
 
   async function pluginRequest(path: string, method = "GET", body?: unknown) {
-    const { data } = await getSupabaseBrowserClient().auth.getSession();
-    const token = data.session?.access_token;
+    const token = createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).getSession()?.access_token;
     if (!token) throw new Error("Sign in to connect and manage plugins.");
     const response = await fetch(path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = await response.json();
@@ -697,7 +710,7 @@ export default function Home() {
         <div className="history-scroll" aria-label="Scrollable chat history">
           {chats.length ? [...chats].sort((a, b) => Number(pinnedChatIds.includes(b.id)) - Number(pinnedChatIds.includes(a.id)) || new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime()).map((chat) => <div className={`history-row ${chat.id === activeChatId ? "active" : ""}`} key={chat.id}><button className="history-item" onClick={() => void openChat(chat)} title={chat.title}>{pinnedChatIds.includes(chat.id) ? "⌖ " : ""}{chat.title}</button><div className="history-actions"><button type="button" className="history-more" aria-label={`Options for ${chat.title}`} aria-expanded={chatMenuOpenId === chat.id} onClick={() => { setChatMenuOpenId((id) => id === chat.id ? null : chat.id); setTopActionsOpen(false); }}>⋯</button>{chatMenuOpenId === chat.id && <div className="chat-action-menu history-action-menu" role="menu"><button role="menuitem" onClick={() => { setChatMenuOpenId(null); void openChat(chat); }}>↗ <span>View chat</span></button><button role="menuitem" onClick={() => togglePin(chat.id)}>⌖ <span>{pinnedChatIds.includes(chat.id) ? "Unpin chat" : "Pin chat"}</span></button><button role="menuitem" onClick={() => void shareChat(chat)}>⇧ <span>Share chat</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat(chat)}>⌫ <span>Delete chat</span></button></div>}</div></div>) : <p className="empty-history">{accountEmail ? "Your saved chats will appear here." : "Sign in to save and reopen chats."}</p>}
         </div>
-        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "•"}</div><div className="account-summary"><strong>{accountEmail ? "Signed in" : "Guest"}</strong><small>{accountEmail ? "Account active" : "Sign in to sync history"}</small>{accountEmail && <div className="account-actions"><button onClick={() => void googleSignIn(true)} disabled={authBusy}>Switch account</button><button onClick={async () => { await getSupabaseBrowserClient().auth.signOut(); setAccountEmail(""); setAccountId(""); setMessages([]); setActiveChatId(null); }}>Sign out</button></div>}</div></div>
+        <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "•"}</div><div className="account-summary"><strong>{accountEmail ? "Signed in" : "Guest"}</strong><small>{accountEmail ? "Account active" : "Sign in to sync history"}</small>{accountEmail && <div className="account-actions"><button onClick={() => void googleSignIn(true)} disabled={authBusy}>Switch account</button><button onClick={async () => { await signOutXedrion(); }}>Sign out</button></div>}</div></div>
       </aside>
 
       {actionNotice && <div className="action-notice" role="status"><span>{actionNotice}</span><button type="button" aria-label="Dismiss notice" onClick={() => setActionNotice("")}>×</button></div>}
@@ -706,7 +719,7 @@ export default function Home() {
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
-        {activeView === "User" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "Sign in to your Xedrion AI account."}</p>{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => void googleSignIn()}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void getSupabaseBrowserClient().auth.signOut()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
+        {activeView === "User" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "Sign in to your Xedrion AI account."}</p>{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => void googleSignIn()}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void signOutXedrion()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
           <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect MCP-compatible tools to your Xedrion workspace. Each connection belongs to your signed-in account.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div>
           {pluginError && <div className="notice error"><p>{pluginError}</p></div>}
           {pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
