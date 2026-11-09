@@ -16,74 +16,47 @@ import com.xedrion.ai.ui.chat.ChatScreen
 fun AppNavigation() {
     val nav = rememberNavController()
     val context = LocalContext.current
-
-    val authRepository = remember {
-        AuthRepository(context.applicationContext)
-    }
-
-    var xedruoId by remember { mutableStateOf("") }
+    val authRepository = remember { AuthRepository(context.applicationContext) }
+    var accountEmail by remember { mutableStateOf("") }
     var initialRoute by remember { mutableStateOf<String?>(null) }
 
-    // Restore the saved session when the application opens.
     LaunchedEffect(Unit) {
         val session = authRepository.restoreSession()
-
         if (session != null) {
-            xedruoId = session.xedruoId
+            accountEmail = session.email.orEmpty()
             initialRoute = "identity"
         } else {
             initialRoute = "login"
         }
     }
 
-    // Prevent the login screen from appearing before session restoration.
     if (initialRoute == null) {
-        Box(
-            Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         return
     }
 
-    NavHost(
-        navController = nav,
-        startDestination = initialRoute!!
-    ) {
+    NavHost(navController = nav, startDestination = initialRoute!!) {
         composable("login") {
-            LoginScreen(authRepository) { userId ->
-                xedruoId = userId
-
-                nav.navigate("identity") {
-                    popUpTo("login") { inclusive = true }
-                }
+            LoginScreen(authRepository) { email ->
+                accountEmail = email
+                nav.navigate("identity") { popUpTo("login") { inclusive = true } }
             }
         }
-
         composable("identity") {
             IdentityScreen(
-                email = xedruoId,
-                onContinue = {
-                    nav.navigate("chat")
-                },
+                email = accountEmail,
+                onContinue = { nav.navigate("chat") },
                 onSignOut = {
                     authRepository.signOut()
-                    xedruoId = ""
-
-                    nav.navigate("login") {
-                        popUpTo("identity") { inclusive = true }
-                    }
+                    accountEmail = ""
+                    nav.navigate("login") { popUpTo("identity") { inclusive = true } }
                 }
             )
         }
-
         composable("chat") {
-            ChatScreen(
-                onAccount = {
-                    nav.popBackStack("identity", false)
-                }
-            )
+            ChatScreen(onAccount = { nav.popBackStack("identity", false) })
         }
     }
 }
