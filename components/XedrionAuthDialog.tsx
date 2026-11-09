@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
+import { useRouter } from "next/navigation";
+import { getXedruoAuth } from "@/lib/supabase-browser";
 
 type Props = { open: boolean; onClose: () => void };
 
 export default function XedrionAuthDialog({ open, onClose }: Props) {
+  const router = useRouter();
   const [step, setStep] = useState<"start" | "login" | "register">("start");
   const [xedruoId, setXedruoId] = useState("");
   const [password, setPassword] = useState("");
@@ -17,15 +19,11 @@ export default function XedrionAuthDialog({ open, onClose }: Props) {
   async function google() {
     setBusy(true);
     setError("");
-    const { error: authError } = await getSupabaseBrowserClient().auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: new URL("/auth/finish", window.location.origin).toString(),
-        queryParams: { prompt: "select_account" },
-      },
-    });
-    if (authError) {
-      setError(authError.message);
+    try {
+      // Returns to this app's /auth/finish (PKCE). The platform is not involved in the redirect.
+      await getXedruoAuth().signInWithGoogle({ queryParams: { prompt: "select_account" } });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Google sign-in failed.");
       setBusy(false);
     }
   }
@@ -35,19 +33,11 @@ export default function XedrionAuthDialog({ open, onClose }: Props) {
     setBusy(true);
     setError("");
     try {
-      const supabase = getSupabaseBrowserClient();
-      const { data, error: invokeError } = await supabase.functions.invoke("xedruo-id-login", {
-        body: { company_slug: "xedrion-ai", xedruo_id: xedruoId.trim().toUpperCase(), password },
-      });
-      if (invokeError) throw new Error(invokeError.message || "Xedruo ID sign-in failed.");
-      if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error || "Xedruo ID or password is incorrect.");
-      const { error: sessionError } = await supabase.auth.setSession({
-        access_token: data.access_token,
-        refresh_token: data.refresh_token,
-      });
-      if (sessionError) throw sessionError;
+      // Xedruo ID + password via the shared gateway; the session is stored here, in this app.
+      const access = await getXedruoAuth().signInWithXedruoId(xedruoId, password);
       setPassword("");
       onClose();
+      if (access.status === "onboarding_required") router.push("/onboarding");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Xedruo ID sign-in failed.");
     } finally {
