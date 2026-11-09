@@ -668,7 +668,7 @@ export default function Home() {
 
   return (
     <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
-      <XedrionAuthDialog open={authDialogOpen} onClose={() => setAuthDialogOpen(false)} />
+      <XedrionAuthDialog open={authDialogOpen} onClose={() => { if (accountEmail) setAuthDialogOpen(false); }} />
       <header className="topbar">
         <div className="brand-area brand-area-stacked">
           <div className="brand-wordmark"><Link className="brand-name" href="/" onClick={(event) => { event.preventDefault(); newChat(); }}>Xedrion</Link><span className="brand-ai">AI</span></div>
