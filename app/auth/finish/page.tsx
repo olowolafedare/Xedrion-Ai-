@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { getXedruoAuth } from "@/lib/supabase-browser";
+import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 
 const shell = { minHeight: "100vh", display: "grid", placeItems: "center", background: "#212121", color: "#f5f5f5", fontFamily: "sans-serif", padding: 24 } as const;
 
@@ -15,13 +15,25 @@ export default function AuthFinish() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const auth = getXedruoAuth();
-    auth
-      .handleCallback() // exchanges the PKCE code, then asks the Xedruo gateway for access
-      .then((access) => router.replace(auth.nextPath(access)))
-      .catch((error: unknown) => {
-        setMessage(error instanceof Error ? error.message : "Sign-in could not be completed. Please try again.");
-      });
+    const supabase = getSupabaseBrowserClient();
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get("code");
+    const oauthError = url.searchParams.get("error_description") || url.searchParams.get("error");
+    if (oauthError) {
+      setMessage("Google sign-in was cancelled or could not be completed. Please try again.");
+      return;
+    }
+    if (!code) {
+      setMessage("Sign-in did not return a valid confirmation code. Please try again.");
+      return;
+    }
+    void supabase.auth.exchangeCodeForSession(code).then(({ error }) => {
+      window.history.replaceState({}, "", url.pathname);
+      if (error) throw error;
+      router.replace("/");
+    }).catch(() => {
+      setMessage("Sign-in could not be completed. Please start again.");
+    });
   }, [router]);
 
   return (
