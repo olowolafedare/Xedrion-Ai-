@@ -28,7 +28,7 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     try {
       response = await fetch(api + path, {
         method,
-        headers: { "x-xedruo-company": slug, ...(body ? { "Content-Type": "application/json" } : {}), ...(token ? { Authorization: "Bearer " + token } : {}) },
+        headers: { ...(body ? { "Content-Type": "text/plain;charset=UTF-8" } : {}), ...(token ? { Authorization: "Bearer " + token } : {}) },
         ...(body ? { body: JSON.stringify({ ...body, companySlug: slug }) } : {}),
         cache: "no-store",
       });
