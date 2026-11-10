@@ -45,9 +45,9 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     storage.setItem(stateKey, state);
     const path = safePath(returnTo);
     if (path) storage.setItem(returnKey, path); else storage.removeItem(returnKey);
-    const result = await request("/google/start", { method: "POST", body: { callbackUrl, state, codeChallenge: challenge } });
-    if (!result.authorization_url) throw new XedruoAuthError("invalid_oauth_response", "Xedruo did not return Google's sign-in URL.", 502);
-    window.location.assign(result.authorization_url);
+    const startUrl = new URL(api + "/google/start");
+    startUrl.search = new URLSearchParams({ companySlug: slug, callbackUrl, state, codeChallenge: challenge }).toString();
+    window.location.assign(startUrl.toString());
   }
   async function handleCallback() {
     const url = new URL(window.location.href);
