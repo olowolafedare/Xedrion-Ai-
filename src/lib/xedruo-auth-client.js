@@ -58,9 +58,10 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     const verifier = storage.getItem(verifierKey);
     const expectedState = storage.getItem(stateKey);
     if (!verifier || !expectedState) throw new XedruoAuthError("oauth_state_missing", "This sign-in session expired. Please start again.", 400);
-    const complete = await request("/google/complete", { method: "POST", body: { code: googleCode, state: googleState, callbackUrl } });
-    if (!complete.code || complete.state !== expectedState || complete.callbackUrl !== callbackUrl) throw new XedruoAuthError("oauth_state_invalid", "The sign-in response could not be verified.", 400);
-    const exchanged = await request("/oauth/exchange", { method: "POST", body: { code: complete.code, codeVerifier: verifier, callbackUrl } });
+    if (googleState !== expectedState) throw new XedruoAuthError("oauth_state_invalid", "The sign-in response could not be verified.", 400);
+    // Google returns to Xedruo's single central callback. Xedruo then redirects
+    // this short-lived authorization code to this company's registered callback.
+    const exchanged = await request("/oauth/exchange", { method: "POST", body: { code: googleCode, codeVerifier: verifier, callbackUrl } });
     const session = exchanged.session;
     if (!session?.access_token || !session?.refresh_token) throw new XedruoAuthError("invalid_session", "Xedruo did not return a valid company session.", 502);
     save({ access_token: session.access_token, refresh_token: session.refresh_token, expires_at: Date.now() + Number(session.expires_in || 900) * 1000 });
