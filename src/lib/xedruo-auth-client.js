@@ -45,7 +45,9 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     storage.setItem(stateKey, state);
     const path = safePath(returnTo);
     if (path) storage.setItem(returnKey, path); else storage.removeItem(returnKey);
-    const startUrl = new URL(api + "/google/start");
+    // Company keeps the Get Started action; the shared authentication UI is
+    // rendered only by the Xedruo Platform, with a signed company callback.
+    const startUrl = new URL("/customer-auth", authOrigin);
     startUrl.search = new URLSearchParams({ companySlug: slug, callbackUrl, state, codeChallenge: challenge }).toString();
     window.location.assign(startUrl.toString());
   }
