@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { getDb } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -13,7 +13,7 @@ const USER_AGENT = "XedrionBot/0.1 (+https://xedruo.com; public-web-indexer)";
 function isBlockedHost(hostname: string) {
   const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (!host || host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
-  if (host === "::1" || host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd")) return true;
+  if (host.includes(":") && (host === "::1" || host === "::" || host.startsWith("fe80:") || host.startsWith("fc") || host.startsWith("fd") || host.startsWith("::ffff:"))) return true;
   const parts = host.split(".").map(Number);
   if (parts.length === 4 && parts.every((part) => Number.isInteger(part) && part >= 0 && part <= 255)) {
     const [a, b] = parts;
@@ -133,10 +133,9 @@ export async function POST(request: NextRequest) {
   if (!secret || request.headers.get("x-crawl-secret") !== secret) {
     return NextResponse.json({ error: "Unauthorized crawler request." }, { status: 401 });
   }
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!supabaseUrl || !serviceKey) {
-    return NextResponse.json({ error: "Configure NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before crawling." }, { status: 503 });
+  const sql = getDb();
+  if (!sql) {
+    return NextResponse.json({ error: "Configure DATABASE_URL before crawling." }, { status: 503 });
   }
 
   try {
@@ -145,47 +144,46 @@ export async function POST(request: NextRequest) {
     const seeds = rawSeeds.slice(0, 3).map((value: unknown) => typeof value === "string" ? normalizeUrl(value) : null).filter((value: URL | null): value is URL => value !== null);
     if (!seeds.length) return NextResponse.json({ error: "Send seeds as an array of public http/https URLs." }, { status: 400 });
 
-    const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-    const now = new Date().toISOString();
-    const seedRows = seeds.map((url: URL) => ({
-      url: url.toString(), status: "queued", priority: 10,
-      discovered_from: "manual-or-scheduled-seed", next_crawl_at: now, updated_at: now,
-    }));
-    const { error: seedError } = await db.from("crawl_queue").upsert(seedRows, { onConflict: "url" });
-    if (seedError) throw new Error("Could not enqueue seed URLs: " + seedError.message);
+    for (const seed of seeds) {
+      await sql`
+        insert into crawl_queue (url, status, priority, discovered_from, next_crawl_at, updated_at)
+        values (${seed.toString()}, 'queued', 10, 'manual-or-scheduled-seed', now(), now())
+        on conflict (url) do update set
+          status = 'queued', priority = 10, discovered_from = excluded.discovered_from,
+          next_crawl_at = now(), updated_at = now()`;
+    }
 
     const visited = new Set<string>();
     const indexed: Array<{ url: string; title: string }> = [];
     const skipped: Array<{ url: string; reason: string }> = [];
 
     while (visited.size < MAX_PAGES_PER_RUN) {
-      const currentTime = new Date().toISOString();
-      const staleProcessingBefore = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-      const { data: job, error: jobError } = await db.from("crawl_queue")
-        .select("id,url,attempts")
-        .or("status.eq.queued,status.eq.failed,and(status.eq.done,next_crawl_at.lte." + currentTime + "),and(status.eq.processing,updated_at.lt." + staleProcessingBefore + ")")
-        .lte("next_crawl_at", currentTime)
-        .order("priority", { ascending: true })
-        .order("id", { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      if (jobError) throw new Error("Could not read crawl queue: " + jobError.message);
+      // Atomic claim: SKIP LOCKED lets overlapping runs take different jobs instead of the same one.
+      const claimed = await sql`
+        update crawl_queue
+           set status = 'processing', updated_at = now(), last_error = null
+         where id = (
+           select id from crawl_queue
+            where next_crawl_at <= now()
+              and (status in ('queued', 'failed', 'done')
+                   or (status = 'processing' and updated_at < now() - interval '15 minutes'))
+            order by priority asc, id asc
+            for update skip locked
+            limit 1
+         )
+        returning id, url, attempts`;
+      const job = claimed[0] as { id: number | string; url: string; attempts: number | null } | undefined;
       if (!job) break;
+      const attempts = job.attempts || 0;
 
-      const { error: claimError } = await db.from("crawl_queue")
-        .update({ status: "processing", updated_at: new Date().toISOString(), last_error: null })
-        .eq("id", job.id);
-      if (claimError) throw new Error("Could not claim crawl job: " + claimError.message);
-
-      const candidate = job.url as string;
-      const url = normalizeUrl(candidate);
+      const url = normalizeUrl(job.url);
       if (!url) {
-        await db.from("crawl_queue").update({ status: "failed", attempts: (job.attempts || 0) + 1, last_error: "Unsafe URL", updated_at: new Date().toISOString() }).eq("id", job.id);
+        await sql`update crawl_queue set status = 'failed', attempts = ${attempts + 1}, last_error = 'Unsafe URL', updated_at = now() where id = ${job.id}`;
         continue;
       }
       const normalized = url.toString();
       if (visited.has(normalized)) {
-        await db.from("crawl_queue").update({ status: "done", updated_at: new Date().toISOString() }).eq("id", job.id);
+        await sql`update crawl_queue set status = 'done', updated_at = now() where id = ${job.id}`;
         continue;
       }
       visited.add(normalized);
@@ -194,11 +192,10 @@ export async function POST(request: NextRequest) {
         if (!(await robotsAllows(url))) {
           const reason = "robots.txt disallows crawling or could not be checked";
           skipped.push({ url: normalized, reason });
-          await db.from("crawl_queue").update({
-            status: "done", attempts: job.attempts || 0, last_error: reason,
-            next_crawl_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-            updated_at: new Date().toISOString(),
-          }).eq("id", job.id);
+          await sql`
+            update crawl_queue set status = 'done', attempts = ${attempts}, last_error = ${reason},
+              next_crawl_at = now() + interval '7 days', updated_at = now()
+            where id = ${job.id}`;
           continue;
         }
         const fetched = await fetchPublicHtml(url);
@@ -207,60 +204,50 @@ export async function POST(request: NextRequest) {
         if (page.content.length < 80) {
           const reason = "insufficient readable text";
           skipped.push({ url: normalized, reason });
-          await db.from("crawl_queue").update({
-            status: "done", attempts: job.attempts || 0, last_error: reason,
-            next_crawl_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-            updated_at: new Date().toISOString(),
-          }).eq("id", job.id);
+          await sql`
+            update crawl_queue set status = 'done', attempts = ${attempts}, last_error = ${reason},
+              next_crawl_at = now() + interval '7 days', updated_at = now()
+            where id = ${job.id}`;
           continue;
         }
         const hash = createHash("sha256").update(page.title + "\n" + page.description + "\n" + page.content).digest("hex");
-        const { error } = await db.from("web_pages").upsert({
-          url: fetched.url.toString(),
-          canonical_url: fetched.url.toString(),
-          title: page.title,
-          content: page.content,
-          description: page.description,
-          language: page.language,
-          domain: fetched.url.hostname.toLowerCase(),
-          fetched_at: new Date().toISOString(),
-          last_status: 200,
-          content_hash: hash,
-        }, { onConflict: "url" });
-        if (error) throw new Error("Index storage failed: " + error.message);
-        indexed.push({ url: fetched.url.toString(), title: page.title });
-        await db.from("crawl_queue").update({
-          status: "done", attempts: (job.attempts || 0), last_error: null,
-          next_crawl_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-          updated_at: new Date().toISOString(),
-        }).eq("id", job.id);
-        const discoveredRows = page.links
-          .filter((link) => !visited.has(link))
-          .slice(0, 100)
-          .map((link) => ({
-            url: link, status: "queued", priority: 100,
-            discovered_from: fetched.url.toString(),
-            next_crawl_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-          }));
-        if (discoveredRows.length) {
-          const { error: enqueueError } = await db.from("crawl_queue").upsert(discoveredRows, {
-            onConflict: "url", ignoreDuplicates: true,
-          });
-          if (enqueueError) throw new Error("Could not enqueue discovered links: " + enqueueError.message);
+        const pageUrl = fetched.url.toString();
+        try {
+          await sql`
+            insert into web_pages (url, canonical_url, title, content, description, language, domain, fetched_at, last_status, content_hash)
+            values (${pageUrl}, ${pageUrl}, ${page.title}, ${page.content}, ${page.description}, ${page.language},
+                    ${fetched.url.hostname.toLowerCase()}, now(), 200, ${hash})
+            on conflict (url) do update set
+              canonical_url = excluded.canonical_url, title = excluded.title, content = excluded.content,
+              description = excluded.description, language = excluded.language, domain = excluded.domain,
+              fetched_at = excluded.fetched_at, last_status = excluded.last_status, content_hash = excluded.content_hash`;
+        } catch (error) {
+          throw new Error("Index storage failed: " + (error instanceof Error ? error.message : "unknown error"));
+        }
+        indexed.push({ url: pageUrl, title: page.title });
+        await sql`
+          update crawl_queue set status = 'done', attempts = ${attempts}, last_error = null,
+            next_crawl_at = now() + interval '7 days', updated_at = now()
+          where id = ${job.id}`;
+        const discovered = page.links.filter((link) => !visited.has(link)).slice(0, 100);
+        if (discovered.length) {
+          await sql`
+            insert into crawl_queue (url, status, priority, discovered_from, next_crawl_at, updated_at)
+            select u, 'queued', 100, ${pageUrl}, now(), now() from unnest(${discovered}::text[]) as u
+            on conflict (url) do nothing`;
         }
         await new Promise((resolve) => setTimeout(resolve, 700));
       } catch (error) {
-        const reason = error instanceof Error ? error.message : "crawl failed";
+        const reason = (error instanceof Error ? error.message : "crawl failed").slice(0, 1000);
         skipped.push({ url: normalized, reason });
-        await db.from("crawl_queue").update({
-          status: "failed", attempts: (job.attempts || 0) + 1, last_error: reason.slice(0, 1000),
-          next_crawl_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
-          updated_at: new Date().toISOString(),
-        }).eq("id", job.id);
+        await sql`
+          update crawl_queue set status = 'failed', attempts = ${attempts + 1}, last_error = ${reason},
+            next_crawl_at = now() + interval '1 hour', updated_at = now()
+          where id = ${job.id}`;
       }
     }
-    const { count } = await db.from("crawl_queue").select("id", { count: "exact", head: true }).in("status", ["queued", "failed"]);
-    const remainingInQueue = count || 0;
+    const countRows = await sql`select count(*)::int as n from crawl_queue where status in ('queued', 'failed')`;
+    const remainingInQueue = Number(countRows[0]?.n ?? 0);
 
     return NextResponse.json({
       ok: true,
@@ -269,7 +256,7 @@ export async function POST(request: NextRequest) {
       indexed,
       skipped,
       remainingInQueue,
-      note: "Crawl jobs persist in Supabase between runs. This is an incremental owned index, not an instant complete web-scale index.",
+      note: "Crawl jobs persist in the database between runs. This is an incremental owned index, not an instant complete web-scale index.",
     });
   } catch (error) {
     console.error("Crawler error:", error);

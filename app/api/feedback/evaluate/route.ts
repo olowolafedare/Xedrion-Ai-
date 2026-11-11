@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getDb } from "@/lib/db";
 import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provider";
 
 export const runtime = "nodejs";
@@ -26,33 +26,27 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const sql = getDb();
   const modelConfigs = getXedrionModelConfigs();
-  if (!supabaseUrl || !serviceKey || !modelConfigs.length) {
+  if (!sql || !modelConfigs.length) {
     return NextResponse.json({ error: "Evaluation service is not configured." }, { status: 503 });
   }
 
-  const db = createClient(supabaseUrl, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-
   try {
     // Feedback is analyzed offline as soon as it is submitted. Reports only recommend changes; they never change the live prompt or model automatically.
-    const { data, error } = await db
-      .from("xedrion_ai_feedback")
-      .select("id,query_text,answer_text,rating,feedback_note,task_type,model_name")
-      .in("review_status", ["pending", "approved"])
-      .is("evaluated_at", null)
-      .order("created_at", { ascending: true })
-      .limit(30);
-
-    if (error) {
-      console.error("Xedrion feedback evaluation read failed:", error.message);
+    let rows: FeedbackRow[];
+    try {
+      rows = (await sql`
+        select id, query_text, answer_text, rating, feedback_note, task_type, model_name
+        from xedrion_ai_feedback
+        where review_status in ('pending', 'approved') and evaluated_at is null
+        order by created_at asc
+        limit 30`) as FeedbackRow[];
+    } catch (error) {
+      console.error("Xedrion feedback evaluation read failed:", error instanceof Error ? error.message : error);
       return NextResponse.json({ error: "Could not load approved feedback." }, { status: 500 });
     }
 
-    const rows = (data || []) as FeedbackRow[];
     if (!rows.length) {
       return NextResponse.json({
         ok: true,
@@ -129,25 +123,20 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "AI evaluation report was incomplete." }, { status: 502 });
     }
 
-    const modelName = activeModel;
-    const { error: saveError } = await db.from("xedrion_ai_feedback_evaluations").insert({
-      feedback_count: rows.length,
-      model_name: modelName,
-      summary,
-      recommended_changes: recommendedChanges,
-    });
-    if (saveError) {
-      console.error("Xedrion evaluation report save failed:", saveError.message);
+    try {
+      await sql`
+        insert into xedrion_ai_feedback_evaluations (feedback_count, model_name, summary, recommended_changes)
+        values (${rows.length}, ${activeModel}, ${summary}, ${JSON.stringify(recommendedChanges)}::jsonb)`;
+    } catch (error) {
+      console.error("Xedrion evaluation report save failed:", error instanceof Error ? error.message : error);
       return NextResponse.json({ error: "Could not save the evaluation report." }, { status: 500 });
     }
 
     const ids = rows.map((row) => row.id);
-    const { error: markError } = await db
-      .from("xedrion_ai_feedback")
-      .update({ evaluated_at: new Date().toISOString() })
-      .in("id", ids);
-    if (markError) {
-      console.error("Xedrion feedback mark evaluated failed:", markError.message);
+    try {
+      await sql`update xedrion_ai_feedback set evaluated_at = now() where id = any(${ids}::uuid[])`;
+    } catch (error) {
+      console.error("Xedrion feedback mark evaluated failed:", error instanceof Error ? error.message : error);
       return NextResponse.json({
         ok: true,
         evaluated: rows.length,

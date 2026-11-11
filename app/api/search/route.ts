@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getDb, isDbConfigured } from "@/lib/db";
 import { getCachedAnswer, incrementCacheHit, saveCachedAnswer } from "@/lib/answer-cache";
 import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provider";
 import { buildTaskProfileSummary, buildUniversalTaskInstructions, classifyXedrionTask } from "@/lib/task-intelligence";
@@ -463,8 +463,6 @@ export async function POST(request: NextRequest) {
     const taskProfile = classifyXedrionTask(query);
     const taskInstructions = [buildUniversalTaskInstructions(taskProfile), responseModeInstructions[responseMode] || ""].filter(Boolean).join("\n\n");
     const taskProfileSummary = buildTaskProfileSummary(taskProfile);
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
     const structuredSport = detectSportsCategory(query) || (getSportsTeamName(query) ? "football" : null);
     const structuredSportsIntent = Boolean(structuredSport) && /\b(live|score|scores|result|results|last match|latest match|fixture|fixtures|standings|table|today|yesterday|current|latest|recent|news|transfer|injury|injuries|update|updates)\b/i.test(query);
     const needsWebSearch = shouldSearchWeb(query) || structuredSportsIntent;
@@ -474,9 +472,9 @@ export async function POST(request: NextRequest) {
       ? (getSearchFreshness(query) || (isSportsQuery(query) && !latestResultQuestion && !explicitHistoricalQuestion ? "oneWeek" : null))
       : null;
     const cacheQuery = "xedrion-answer-only-v8:" + responseMode + ": " + query;
-    const canUseSupabase = Boolean(supabaseUrl && serviceKey);
+    const canUseDb = isDbConfigured();
     // Never answer time-sensitive questions from a saved response: retrieve fresh sources every time.
-    const cached = canUseSupabase && !conversation.length && !needsWebSearch ? await getCachedAnswer(cacheQuery) : null;
+    const cached = canUseDb && !conversation.length && !needsWebSearch ? await getCachedAnswer(cacheQuery) : null;
     if (cached) {
       await incrementCacheHit(cacheQuery);
       return NextResponse.json({ answer: responseMode === "code" ? cached.answer : cleanAnswerText(cached.answer), sources: [], cached: true });
@@ -584,11 +582,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    if (needsWebSearch && canUseSupabase && !freshness) {
+    if (needsWebSearch && canUseDb && !freshness) {
       try {
-        const db = createClient(supabaseUrl!, serviceKey!, { auth: { persistSession: false, autoRefreshToken: false } });
-        const { data, error } = await db.rpc("search_web_pages", { search_query: query, result_limit: 8 });
-        if (error) console.error("Owned index search failed:", error.message);
+        const sql = getDb();
+        const data = sql ? await sql`select url, title, description, snippet from search_web_pages(${query}, 8)` : [];
         const rows = (Array.isArray(data) ? data : []) as Array<{ url?: unknown; title?: unknown; snippet?: unknown; description?: unknown }>;
         const indexedSources: Source[] = rows
           .filter((row) => typeof row.url === "string" && /^https?:\/\//i.test(row.url))
@@ -753,7 +750,7 @@ export async function POST(request: NextRequest) {
 
     const finalAnswer = responseMode === "code" ? answer.trim() : cleanAnswerText(answer);
     const responseSources: Source[] = mergeSources(sources).slice(0, 8);
-    if (canUseSupabase && !needsWebSearch) await saveCachedAnswer(cacheQuery, finalAnswer, responseSources, 12);
+    if (canUseDb && !needsWebSearch) await saveCachedAnswer(cacheQuery, finalAnswer, responseSources, 12);
     return NextResponse.json({ answer: finalAnswer, sources: [], cached: false, searchProvider, modelProvider: activeProvider });
   } catch (error) {
     console.error("Xedrion search API error:", error);

@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { getDb } from "@/lib/db";
 
 export type CachedAnswer = {
   query_key: string;
@@ -9,51 +9,56 @@ export type CachedAnswer = {
   expires_at: string;
 };
 
-function getSupabase() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
-}
-
 export function normalizeQuery(query: string) {
   return query.trim().toLocaleLowerCase().replace(/\s+/g, " ").normalize("NFKC");
 }
 
 export async function getCachedAnswer(query: string): Promise<CachedAnswer | null> {
-  const db = getSupabase();
-  if (!db) return null;
-  const key = normalizeQuery(query);
-  const { data, error } = await db.from("answer_cache")
-    .select("query_key,query_text,answer,sources,created_at,expires_at")
-    .eq("query_key", key)
-    .gt("expires_at", new Date().toISOString())
-    .maybeSingle();
-  if (error || !data) return null;
-  return data as CachedAnswer;
+  const sql = getDb();
+  if (!sql) return null;
+  try {
+    const rows = await sql`
+      select query_key, query_text, answer, sources, created_at, expires_at
+      from answer_cache
+      where query_key = ${normalizeQuery(query)} and expires_at > now()
+      limit 1`;
+    return (rows[0] as CachedAnswer | undefined) ?? null;
+  } catch (error) {
+    console.error("Could not read answer cache:", error instanceof Error ? error.message : error);
+    return null;
+  }
 }
 
 export async function saveCachedAnswer(query: string, answer: string, sources: CachedAnswer["sources"], ttlHours = 24) {
-  const db = getSupabase();
-  if (!db) return;
-  const now = new Date();
-  const expires = new Date(now.getTime() + ttlHours * 60 * 60 * 1000);
-  const row = {
-    query_key: normalizeQuery(query),
-    query_text: query.trim(),
-    answer,
-    sources,
-    created_at: now.toISOString(),
-    expires_at: expires.toISOString(),
-    hits: 0,
-  };
-  const { error } = await db.from("answer_cache").upsert(row, { onConflict: "query_key" });
-  if (error) console.error("Could not save answer cache:", error.message);
+  const sql = getDb();
+  if (!sql) return;
+  try {
+    await sql`
+      insert into answer_cache (query_key, query_text, answer, sources, created_at, expires_at, hits)
+      values (
+        ${normalizeQuery(query)}, ${query.trim()}, ${answer}, ${JSON.stringify(sources)}::jsonb,
+        now(), now() + (${ttlHours}::int * interval '1 hour'), 0
+      )
+      on conflict (query_key) do update set
+        query_text = excluded.query_text,
+        answer = excluded.answer,
+        sources = excluded.sources,
+        created_at = excluded.created_at,
+        expires_at = excluded.expires_at,
+        hits = 0`;
+  } catch (error) {
+    console.error("Could not save answer cache:", error instanceof Error ? error.message : error);
+  }
 }
 
 export async function incrementCacheHit(query: string) {
-  const db = getSupabase();
-  if (!db) return;
-  const { error } = await db.rpc("increment_answer_cache_hit", { query_key_input: normalizeQuery(query) });
-  if (error) console.error("Could not increment cache hit:", error.message);
+  const sql = getDb();
+  if (!sql) return;
+  try {
+    await sql`
+      update answer_cache set hits = hits + 1
+      where query_key = ${normalizeQuery(query)} and expires_at > now()`;
+  } catch (error) {
+    console.error("Could not increment cache hit:", error instanceof Error ? error.message : error);
+  }
 }

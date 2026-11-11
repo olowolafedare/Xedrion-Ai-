@@ -9,14 +9,15 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@neondatabase/serverless": "^1.0.0",
     "@supabase/supabase-js": "^2.57.4",
+    "docx": "^9.5.1",
     "next": "^15.5.3",
+    "pdfkit": "^0.17.2",
+    "pptxgenjs": "^3.12.0",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
-    "xlsx": "^0.18.5",
-    "docx": "^9.5.1",
-    "pptxgenjs": "^3.12.0",
-    "pdfkit": "^0.17.2"
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/node": "^22.18.6",

@@ -1,12 +1,11 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getDb } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const sql = getDb();
   const selfHostedModelConfigured = Boolean(process.env.XEDRION_MODEL_BASE_URL);
   const groqConfigured = Boolean(process.env.GROQ_API_KEY);
   const openRouterBackupConfigured = Boolean(process.env.OPENROUTER_API_KEY);
@@ -29,7 +28,7 @@ export async function GET() {
                 : "not_configured";
   const langSearchConfigured = Boolean(process.env.LANGSEARCH_API_KEY);
 
-  if (!supabaseUrl || !serviceKey) {
+  if (!sql) {
     return NextResponse.json({
       status: "degraded",
       hosting: "vercel",
@@ -39,18 +38,23 @@ export async function GET() {
   }
 
   try {
-    const db = createClient(supabaseUrl, serviceKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    const count = async (query: Promise<Array<Record<string, unknown>>>) => {
+      try {
+        const rows = await query;
+        return { count: Number(rows[0]?.n ?? 0), error: false };
+      } catch {
+        return { count: null as number | null, error: true };
+      }
+    };
     const [pages, cache, crawlQueue, feedback, evaluations] = await Promise.all([
-      db.from("web_pages").select("url", { count: "exact", head: true }),
-      db.from("answer_cache").select("query_key", { count: "exact", head: true }),
-      db.from("crawl_queue").select("id", { count: "exact", head: true }),
-      db.from("xedrion_ai_feedback").select("id", { count: "exact", head: true }),
-      db.from("xedrion_ai_feedback_evaluations").select("id", { count: "exact", head: true }),
+      count(sql`select count(*)::int as n from web_pages`),
+      count(sql`select count(*)::int as n from answer_cache`),
+      count(sql`select count(*)::int as n from crawl_queue`),
+      count(sql`select count(*)::int as n from xedrion_ai_feedback`),
+      count(sql`select count(*)::int as n from xedrion_ai_feedback_evaluations`),
     ]);
 
-    // Chat tables intentionally deny service-role access; browser sessions use owner-scoped RLS.
+    // Chat history is handled by the auth layer and is not checked here.
     const databaseOk = !pages.error && !cache.error && !crawlQueue.error &&
       !feedback.error && !evaluations.error;
     const status = databaseOk && aiConfigured ? "ok" : "degraded";
