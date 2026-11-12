@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getDb } from "@/lib/db";
+import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
 import { lookup } from "node:dns/promises";
 function isPrivateAddress(address: string) {
   const ip = address.toLowerCase();
@@ -51,21 +52,19 @@ async function rpc(url: URL, method: string, params: Record<string, unknown>, se
   return { result: rpcResult, sessionId: response.headers.get("mcp-session-id") || sessionId };
 }
 export async function POST(request: NextRequest) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
-  if (!token) return NextResponse.json({ error: "Sign in to run plugin tools." }, { status: 401 });
-  const urlEnv = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
-  const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "";
-  const service = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
-  if (!urlEnv || !anon || !service) return NextResponse.json({ error: "Plugin service is not configured." }, { status: 500 });
-  const userClient = createClient(urlEnv, anon, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: authData, error: authError } = await userClient.auth.getUser(token);
-  if (authError || !authData.user) return NextResponse.json({ error: "Your session has expired." }, { status: 401 });
+  const user = await verifyUser(request);
+  if (!user) return NextResponse.json({ error: "Sign in to run plugin tools." }, { status: 401 });
+  const sql = getDb();
+  if (!sql) return NextResponse.json({ error: "Plugin service is not configured." }, { status: 503 });
   try {
     const body = await request.json();
     if (typeof body.pluginId !== "string" || typeof body.toolName !== "string") throw new Error("Choose a plugin and tool.");
-    const admin = createClient(urlEnv, service, { auth: { persistSession: false, autoRefreshToken: false } });
-    const { data: plugin, error } = await admin.from("xedrion_plugin_connections").select("server_url,status,tools").eq("id", body.pluginId).eq("account_id", authData.user.id).single();
-    if (error || !plugin || plugin.status !== "connected") throw new Error("This plugin is not connected.");
+    if (!UUID_PATTERN.test(body.pluginId)) throw new Error("This plugin is not connected.");
+    const found = await sql`
+      select server_url, status, tools from xedrion_plugin_connections
+      where id = ${body.pluginId}::uuid and account_id = ${user.userId} limit 1`;
+    const plugin = found[0] as { server_url: string; status: string; tools: unknown } | undefined;
+    if (!plugin || plugin.status !== "connected") throw new Error("This plugin is not connected.");
     const availableTools: unknown[] = Array.isArray(plugin.tools) ? plugin.tools as unknown[] : [];
     const tool = availableTools.find((item: unknown) => item && typeof item === "object" && (item as Record<string, unknown>).name === body.toolName);
     if (!tool) throw new Error("This tool is not registered for this plugin.");

@@ -1,28 +1,81 @@
 package com.xedrion.ai.data.auth
 
 import android.content.Context
+import android.net.Uri
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
+import java.security.SecureRandom
 
 data class AuthSession(
     val accessToken: String,
     val refreshToken: String,
     val expiresAt: Long,
+    /** Display label for the account (for example "Xedruo ID 123"). */
     val email: String?,
+    /** Stable Xedruo account id. */
     val userId: String?
 )
 
+private data class TokenPair(val accessToken: String, val refreshToken: String, val expiresAt: Long)
+
+/**
+ * Signs in through the central Xedruo gateway with Google in the system browser (PKCE),
+ * the same flow the website uses. Tokens are stored encrypted by [SessionStore].
+ */
 class AuthRepository(context: Context) {
     private val sessionStore = SessionStore(context.applicationContext)
+    private val pkceStore = context.applicationContext.getSharedPreferences("xedrion_pkce", Context.MODE_PRIVATE)
 
-    suspend fun signInWithEmailPassword(email: String, password: String): AuthSession = withContext(Dispatchers.IO) {
-        check(SupabaseClient.isConfigured) { "Xedrion AI authentication is not configured. Check the company's Supabase settings." }
-        val body = JSONObject().put("email", email.trim()).put("password", password)
-        val json = post("${SupabaseClient.url}/auth/v1/token?grant_type=password", body)
-        val session = parseSession(json)
+    /** Creates the PKCE verifier and state, and returns the gateway URL to open in the browser. */
+    fun buildSignInUri(): Uri {
+        check(AuthGateway.isConfigured) { "Xedrion AI authentication is not configured." }
+        val verifier = randomToken()
+        val state = randomToken()
+        pkceStore.edit().putString("verifier", verifier).putString("state", state).apply()
+        return Uri.parse("${AuthGateway.origin}/customer-auth").buildUpon()
+            .appendQueryParameter("companySlug", AuthGateway.COMPANY_SLUG)
+            .appendQueryParameter("callbackUrl", AuthGateway.CALLBACK_URL)
+            .appendQueryParameter("state", state)
+            .appendQueryParameter("codeChallenge", sha256Base64Url(verifier))
+            .build()
+    }
+
+    /** Finishes sign-in from the xedrion://auth/finish callback the browser returned to the app. */
+    suspend fun completeSignIn(callback: Uri): AuthSession = withContext(Dispatchers.IO) {
+        if (callback.getQueryParameter("error") != null || callback.getQueryParameter("error_description") != null) {
+            pkceStore.edit().clear().apply()
+            error("Sign-in was cancelled or could not be completed.")
+        }
+        val code = callback.getQueryParameter("code")?.takeIf { it.isNotBlank() }
+            ?: error("The sign-in response was incomplete.")
+        val state = callback.getQueryParameter("state")?.takeIf { it.isNotBlank() }
+            ?: error("The sign-in response was incomplete.")
+        val verifier = pkceStore.getString("verifier", null)
+        val expectedState = pkceStore.getString("state", null)
+        if (verifier == null || expectedState == null) error("This sign-in session expired. Please start again.")
+        pkceStore.edit().clear().apply()
+        if (!MessageDigest.isEqual(state.toByteArray(Charsets.UTF_8), expectedState.toByteArray(Charsets.UTF_8))) {
+            error("The sign-in response could not be verified.")
+        }
+
+        val exchanged = post(
+            "/oauth/exchange",
+            JSONObject().put("code", code).put("codeVerifier", verifier).put("callbackUrl", AuthGateway.CALLBACK_URL)
+        )
+        val tokens = parseTokens(exchanged.optJSONObject("session"))
+        val id = fetchAccountId(tokens.accessToken)
+        val session = AuthSession(
+            accessToken = tokens.accessToken,
+            refreshToken = tokens.refreshToken,
+            expiresAt = tokens.expiresAt,
+            email = id?.let { "Xedruo ID $it" } ?: "Xedruo account",
+            userId = id
+        )
         sessionStore.save(session)
         session
     }
@@ -33,11 +86,13 @@ class AuthRepository(context: Context) {
         if (session.expiresAt > now + 60) return@withContext session
         if (session.refreshToken.isBlank()) { sessionStore.clear(); return@withContext null }
         try {
-            val json = post(
-                "${SupabaseClient.url}/auth/v1/token?grant_type=refresh_token",
-                JSONObject().put("refresh_token", session.refreshToken)
+            val json = post("/session/refresh", JSONObject().put("refreshToken", session.refreshToken))
+            val tokens = parseTokens(json.optJSONObject("session"))
+            val refreshed = session.copy(
+                accessToken = tokens.accessToken,
+                refreshToken = tokens.refreshToken,
+                expiresAt = tokens.expiresAt
             )
-            val refreshed = parseSession(json)
             sessionStore.save(refreshed)
             refreshed
         } catch (_: Exception) {
@@ -46,18 +101,42 @@ class AuthRepository(context: Context) {
         }
     }
 
-    fun signOut() { sessionStore.clear() }
+    /** Clears the local session immediately and revokes it on the gateway in the background. */
+    fun signOut() {
+        val session = sessionStore.read()
+        sessionStore.clear()
+        if (session != null) {
+            Thread {
+                try { post("/session/logout", JSONObject(), session.accessToken) } catch (_: Exception) { }
+            }.start()
+        }
+    }
+
     fun currentSession(): AuthSession? = sessionStore.read()
 
-    private fun post(endpoint: String, body: JSONObject): JSONObject {
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
+    private fun fetchAccountId(accessToken: String): String? {
+        val json = post("/session/validate", JSONObject(), accessToken)
+        return json.optJSONObject("identity")?.opt("xedruo_id")?.toString()?.takeIf { it.isNotBlank() }
+    }
+
+    private fun parseTokens(session: JSONObject?): TokenPair {
+        val accessToken = session?.optString("access_token").orEmpty()
+        val refreshToken = session?.optString("refresh_token").orEmpty()
+        check(accessToken.isNotBlank() && refreshToken.isNotBlank()) { "The authentication service returned an incomplete session." }
+        val expiresIn = session?.optLong("expires_in", 900) ?: 900
+        return TokenPair(accessToken, refreshToken, System.currentTimeMillis() / 1000 + expiresIn)
+    }
+
+    private fun post(path: String, body: JSONObject, bearer: String? = null): JSONObject {
+        check(AuthGateway.isConfigured) { "Xedrion AI authentication is not configured." }
+        body.put("companySlug", AuthGateway.COMPANY_SLUG)
+        val connection = (URL("${AuthGateway.origin}/api/auth$path").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20_000
             readTimeout = 30_000
             doOutput = true
-            setRequestProperty("Content-Type", "application/json")
-            setRequestProperty("apikey", SupabaseClient.anonKey)
-            setRequestProperty("Authorization", "Bearer ${SupabaseClient.anonKey}")
+            setRequestProperty("Content-Type", "text/plain;charset=UTF-8")
+            if (bearer != null) setRequestProperty("Authorization", "Bearer $bearer")
         }
         try {
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
@@ -66,28 +145,19 @@ class AuthRepository(context: Context) {
             val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
             val json = if (response.isNotBlank()) JSONObject(response) else JSONObject()
             check(status in 200..299) {
-                json.optString("msg").takeIf { it.isNotBlank() }
-                    ?: json.optString("message").takeIf { it.isNotBlank() }
-                    ?: "Sign-in failed ($status)."
+                json.optString("message").takeIf { it.isNotBlank() } ?: "Sign-in failed ($status)."
             }
             return json
         } finally { connection.disconnect() }
     }
 
-    private fun parseSession(json: JSONObject): AuthSession {
-        val accessToken = json.optString("access_token")
-        val refreshToken = json.optString("refresh_token")
-        check(accessToken.isNotBlank() && refreshToken.isNotBlank()) { "The company authentication service returned an incomplete session." }
-        val user = json.optJSONObject("user")
-        val expiresIn = json.optLong("expires_in", 3600)
-        val expiresAt = json.optLong("expires_at").takeIf { it > 0 }
-            ?: (System.currentTimeMillis() / 1000) + expiresIn
-        return AuthSession(
-            accessToken = accessToken,
-            refreshToken = refreshToken,
-            expiresAt = expiresAt,
-            email = user?.optString("email")?.takeIf { it.isNotBlank() },
-            userId = user?.optString("id")?.takeIf { it.isNotBlank() }
-        )
+    private fun randomToken(): String {
+        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
+    }
+
+    private fun sha256Base64Url(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
     }
 }

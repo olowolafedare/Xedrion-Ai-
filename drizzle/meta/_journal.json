@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1794469880398,
+      "tag": "0000_fat_the_professor",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794469999564,
+      "tag": "0001_search_web_pages",
+      "breakpoints": true
+    }
+  ]
+}

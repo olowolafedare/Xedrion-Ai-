@@ -2,8 +2,19 @@
 
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { getSupabaseBrowserClient } from "@/lib/supabase-browser";
 import { createXedruoAuth } from "@/src/lib/xedruo-auth-client";
+
+async function chatFetch(path: string, method = "GET", body?: unknown) {
+  const token = await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).getAccessToken();
+  const response = await fetch(path, {
+    method,
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error((payload as { error?: string }).error || "Request failed.");
+  return payload as Record<string, unknown>;
+}
 import * as XLSX from "xlsx";
 
 type Source = { title: string; url: string; snippet?: string; datePublished?: string };
@@ -179,11 +190,9 @@ export default function Home() {
         if (!active) return;
         const id = result?.identity?.xedruo_id;
         setAccountEmail(id ? "Xedruo ID " + id : "Xedruo account");
-        // Xedrion chat history still uses its legacy Supabase data tables; do not
-        // pretend the central token is a Supabase user session.
-        setAccountId("");
-        setChats([]);
+        setAccountId(id ? String(id) : "");
         setActiveChatId(null);
+        if (id) await loadChats(); else setChats([]);
       } catch {
         if (!active) return;
         setAccountEmail("");
@@ -197,22 +206,24 @@ export default function Home() {
   }, []);
 
   async function loadChats() {
-    const supabase = getSupabaseBrowserClient();
-    const { data: sessionData } = await supabase.auth.getSession();
-    const userId = sessionData.session?.user.id;
-    if (!userId) { setChats([]); return; }
-    const { data, error } = await supabase.from("xedrion_chats").select("id,title,updated_at").eq("account_id", userId).order("updated_at", { ascending: false }).limit(50);
-    if (error) { console.error("Could not load Xedrion chat history:", error.message); return; }
-    setChats((data || []) as ChatItem[]);
+    try {
+      const payload = await chatFetch("/api/chats");
+      setChats((Array.isArray(payload.chats) ? payload.chats : []) as ChatItem[]);
+    } catch (error) {
+      console.error("Could not load Xedrion chat history:", error instanceof Error ? error.message : error);
+    }
   }
 
   useEffect(() => { resultsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, loading, toolLoading]);
 
   async function openChat(chat: ChatItem) {
     setActiveChatId(chat.id); setQuery(""); setResult(null); setError(""); setMessages([]); setMenuOpen(false);
-    const { data, error } = await getSupabaseBrowserClient().from("xedrion_chat_messages").select("role,content,sources,image_url").eq("chat_id", chat.id).order("created_at", { ascending: true });
-    if (error) { setError("Could not load this conversation. Please try again."); return; }
-    setMessages((data || []).map((m: { role: "user" | "assistant"; content: string; sources?: Source[]; image_url?: string | null }) => ({ role: m.role, content: m.content, sources: Array.isArray(m.sources) ? m.sources : [], imageUrl: m.image_url || undefined })));
+    let data: Array<{ role: "user" | "assistant"; content: string; sources?: Source[]; image_url?: string | null }>;
+    try {
+      const payload = await chatFetch("/api/chats/" + encodeURIComponent(chat.id));
+      data = (Array.isArray(payload.messages) ? payload.messages : []) as typeof data;
+    } catch { setError("Could not load this conversation. Please try again."); return; }
+    setMessages(data.map((m) => ({ role: m.role, content: m.content, sources: Array.isArray(m.sources) ? m.sources : [], imageUrl: m.image_url || undefined })));
     setActiveView("Search");
   }
 
@@ -270,15 +281,16 @@ export default function Home() {
     setMessages((items) => [...items, { role: "user", content: q }]);
     setQuery(""); setLoading(true); setError(""); setResult(null); setActiveView("Search");
     let chatId = activeChatId;
-    const supabase = getSupabaseBrowserClient();
     if (accountId && !chatId) {
-      const { data: chat, error: chatError } = await supabase.from("xedrion_chats").insert({ account_id: accountId, title: q.slice(0, 80) || "New chat" }).select("id,title,updated_at").single();
-      if (chatError) console.error("Could not create saved chat:", chatError.message);
-      if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat as ChatItem, ...items.filter((item) => item.id !== chat.id)]); }
+      try {
+        const created = await chatFetch("/api/chats", "POST", { title: q.slice(0, 80) || "New chat" });
+        const chat = created.chat as ChatItem | undefined;
+        if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat, ...items.filter((item) => item.id !== chat.id)]); }
+      } catch (error) { console.error("Could not create saved chat:", error instanceof Error ? error.message : error); }
     }
     if (accountId && chatId) {
-      const { error: saveUserError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, account_id: accountId, role: "user", content: q, sources: [] });
-      if (saveUserError) console.error("Could not save user message:", saveUserError.message);
+      try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "user", content: q, sources: [] }); }
+      catch (error) { console.error("Could not save user message:", error instanceof Error ? error.message : error); }
     }
     try {
       let data: SearchResult;
@@ -292,7 +304,10 @@ export default function Home() {
       }
       setResult(data);
       setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
-      if (accountId && chatId) { const { error: saveAnswerError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, account_id: accountId, role: "assistant", content: data.answer, sources: data.sources || [] }); if (saveAnswerError) console.error("Could not save assistant message:", saveAnswerError.message); await supabase.from("xedrion_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId); await loadChats(); }
+      if (accountId && chatId) {
+        try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "assistant", content: data.answer, sources: data.sources || [] }); await loadChats(); }
+        catch (error) { console.error("Could not save assistant message:", error instanceof Error ? error.message : error); }
+      }
     } catch (e) {
       setMessages((items) => { const copy = [...items]; const last = copy[copy.length - 1]; if (last?.role === "user" && last.content === q) copy.pop(); return copy; });
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
@@ -477,21 +492,19 @@ export default function Home() {
           setToolMode("search");
           setMessages((items) => [...items, { role: "assistant", content: "Created one image based on your request.", imageUrl: data.image }]);
           if (accountId) {
-            const supabase = getSupabaseBrowserClient();
-            let chatId = activeChatId;
-            if (!chatId) {
-              const { data: chat, error: createError } = await supabase.from("xedrion_chats").insert({ account_id: accountId, title: prompt.slice(0, 80) || "Image generation" }).select("id,title,updated_at").single();
-              if (createError) console.error("Could not save image chat:", createError.message);
-              if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat as ChatItem, ...items.filter((item) => item.id !== chat.id)]); }
-            }
-            if (chatId) {
-              const { error: userSaveError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, account_id: accountId, role: "user", content: prompt, sources: [] });
-              if (userSaveError) console.error("Could not save image prompt:", userSaveError.message);
-              const { error: imageSaveError } = await supabase.from("xedrion_chat_messages").insert({ chat_id: chatId, account_id: accountId, role: "assistant", content: "Here is the image I generated for your prompt.", image_url: data.image, sources: [] });
-              if (imageSaveError) console.error("Could not save generated image:", imageSaveError.message);
-              await supabase.from("xedrion_chats").update({ updated_at: new Date().toISOString() }).eq("id", chatId);
-              await loadChats();
-            }
+            try {
+              let chatId = activeChatId;
+              if (!chatId) {
+                const created = await chatFetch("/api/chats", "POST", { title: prompt.slice(0, 80) || "Image generation" });
+                const chat = created.chat as ChatItem | undefined;
+                if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat, ...items.filter((item) => item.id !== chat.id)]); }
+              }
+              if (chatId) {
+                await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "user", content: prompt, sources: [] });
+                await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "assistant", content: "Here is the image I generated for your prompt.", imageUrl: data.image, sources: [] });
+                await loadChats();
+              }
+            } catch (error) { console.error("Could not save generated image chat:", error instanceof Error ? error.message : error); }
           }
         }
         else if (data.videoUrl) setGeneratedVideo(data.videoUrl);
@@ -538,10 +551,11 @@ export default function Home() {
     let shareMessages: { role: "user" | "assistant"; content: string }[] = messages;
     const title = chat?.title || chats.find((item) => item.id === activeChatId)?.title || "Xedrion AI chat";
     if (chat && chat.id !== activeChatId) {
-      const { data, error } = await getSupabaseBrowserClient().from("xedrion_chat_messages")
-        .select("role,content").eq("chat_id", chat.id).order("created_at", { ascending: true });
-      if (error) { setActionNotice("Could not load this chat to share."); return; }
-      shareMessages = (data || []).map((item: {role: "user" | "assistant"; content: string}) => ({role:item.role,content:item.content}));
+      try {
+        const payload = await chatFetch("/api/chats/" + encodeURIComponent(chat.id));
+        const rows = (Array.isArray(payload.messages) ? payload.messages : []) as Array<{ role: "user" | "assistant"; content: string }>;
+        shareMessages = rows.map((item) => ({ role: item.role, content: item.content }));
+      } catch { setActionNotice("Could not load this chat to share."); return; }
     }
     const shareText = title + "\n\n" + shareMessages.map((item) => (item.role === "user" ? "You: " : "Xedrion AI: ") + item.content).join("\n\n");
     if (!shareMessages.length) { setActionNotice("There are no messages to share yet."); return; }
@@ -573,11 +587,8 @@ export default function Home() {
       setTopActionsOpen(false);
       return;
     }
-    const supabase = getSupabaseBrowserClient();
-    const { error: messagesError } = await supabase.from("xedrion_chat_messages").delete().eq("chat_id", chatId).eq("account_id", accountId);
-    if (messagesError) { setActionNotice("Chat was not deleted. Please try again."); return; }
-    const { error: chatError } = await supabase.from("xedrion_chats").delete().eq("id", chatId).eq("account_id", accountId);
-    if (chatError) { setActionNotice("Chat messages were removed, but the chat record could not be deleted. Please try again."); return; }
+    try { await chatFetch("/api/chats/" + encodeURIComponent(chatId), "DELETE"); }
+    catch { setActionNotice("Chat was not deleted. Please try again."); return; }
     setChats((items) => items.filter((item) => item.id !== chatId));
     setPinnedChatIds((ids) => ids.filter((id) => id !== chatId));
     if (chatId === activeChatId) newChat();
@@ -588,8 +599,9 @@ export default function Home() {
 
 
   async function pluginRequest(path: string, method = "GET", body?: unknown) {
-    const token = createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).getSession()?.access_token;
-    if (!token) throw new Error("Sign in to connect and manage plugins.");
+    let token = "";
+    try { token = await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).getAccessToken(); }
+    catch { throw new Error("Sign in to connect and manage plugins."); }
     const response = await fetch(path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: body === undefined ? undefined : JSON.stringify(body) });
     const payload = await response.json();
     if (!response.ok) throw new Error(payload.error || "Plugin request failed.");
@@ -750,7 +762,7 @@ export default function Home() {
             </form>
             {pluginToolResult && <pre className="plugin-tool-result">{pluginToolResult}</pre>}
           </section>
-          <section className="plugin-panel plugin-catalog"><h2>Built-in integrations</h2><p>Provider-specific OAuth integrations are being added. These catalog entries are not enabled until their official authorization and permissions are configured.</p><div className="plugin-catalog-grid"><div><strong>GitHub</strong><small>Repositories, issues and pull requests</small><span>Coming soon</span></div><div><strong>Figma</strong><small>Design files and collaboration</small><span>Coming soon</span></div><div><strong>Supabase</strong><small>Database and project operations</small><span>Coming soon</span></div><div><strong>Productivity</strong><small>Drive, docs and team workflows</small><span>Coming soon</span></div></div></section>
+          <section className="plugin-panel plugin-catalog"><h2>Built-in integrations</h2><p>Provider-specific OAuth integrations are being added. These catalog entries are not enabled until their official authorization and permissions are configured.</p><div className="plugin-catalog-grid"><div><strong>GitHub</strong><small>Repositories, issues and pull requests</small><span>Coming soon</span></div><div><strong>Figma</strong><small>Design files and collaboration</small><span>Coming soon</span></div><div><strong>Productivity</strong><small>Drive, docs and team workflows</small><span>Coming soon</span></div></div></section>
         </section> : <>
 
         {!bannerDismissed && messages.length === 0 && <div className="xedrion-ad-banner" role="complementary" aria-label="Sponsored placement">

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isDbConfigured } from "@/lib/db";
 import { getXedrionModelConfigs } from "@/lib/model-provider";
 
 export const runtime = "nodejs";
@@ -21,7 +22,7 @@ export async function GET(request: NextRequest) {
   const modelConfigs = getXedrionModelConfigs();
   const githubAutomationConfigured = Boolean(process.env.GITHUB_AUTOMATION_TOKEN);
   const vercelAutomationConfigured = Boolean(process.env.VERCEL_AUTOMATION_TOKEN);
-  const databaseConfigured = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
+  const databaseConfigured = isDbConfigured();
   const cronConfigured = Boolean(process.env.CRON_SECRET);
   const searchConfigured = Boolean(process.env.LANGSEARCH_API_KEY);
 

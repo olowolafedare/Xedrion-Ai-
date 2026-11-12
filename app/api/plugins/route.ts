@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@supabase/supabase-js";
+import { getDb } from "@/lib/db";
+import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
 import { lookup } from "node:dns/promises";
 function isPrivateAddress(address: string) {
   const ip = address.toLowerCase();
@@ -22,28 +23,14 @@ async function assertPublicHost(url: URL) {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function env(name: string) { return process.env[name] || ""; }
-function clients(token: string) {
-  const url = env("NEXT_PUBLIC_SUPABASE_URL");
-  const anon = env("NEXT_PUBLIC_SUPABASE_ANON_KEY");
-  const service = env("SUPABASE_SERVICE_ROLE_KEY");
-  if (!url || !anon || !service) throw new Error("Plugin service is not configured on the server.");
-  return {
-    user: createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: "Bearer " + token } } }),
-    admin: createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } }),
-  };
-}
+const PLUGIN_COLUMNS = "id, name, server_url, description, status, server_info, tools, last_checked_at, last_error, created_at";
+
 async function auth(request: NextRequest) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") || "";
-  if (!token) return { error: NextResponse.json({ error: "Sign in to manage plugins." }, { status: 401 }) } as const;
-  try {
-    const c = clients(token);
-    const { data, error } = await c.user.auth.getUser(token);
-    if (error || !data.user) return { error: NextResponse.json({ error: "Your session has expired. Sign in again." }, { status: 401 }) } as const;
-    return { userId: data.user.id, admin: c.admin } as const;
-  } catch (error) {
-    return { error: NextResponse.json({ error: error instanceof Error ? error.message : "Plugin authentication failed." }, { status: 500 }) } as const;
-  }
+  const user = await verifyUser(request);
+  if (!user) return { error: NextResponse.json({ error: "Sign in to manage plugins." }, { status: 401 }) } as const;
+  const sql = getDb();
+  if (!sql) return { error: NextResponse.json({ error: "Plugin service is not configured on the server." }, { status: 503 }) } as const;
+  return { userId: user.userId, sql } as const;
 }
 function validateServerUrl(raw: unknown): URL {
   if (typeof raw !== "string" || raw.length > 2048) throw new Error("Enter a valid public HTTPS MCP server URL.");
@@ -93,9 +80,14 @@ async function initialize(url: URL) {
 }
 export async function GET(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
-  const { data, error } = await a.admin.from("xedrion_plugin_connections").select("id,name,server_url,description,status,server_info,tools,last_checked_at,last_error,created_at").eq("account_id", a.userId).order("created_at", { ascending: false });
-  if (error) return NextResponse.json({ error: "Could not load plugin connections." }, { status: 500 });
-  return NextResponse.json({ plugins: data || [] });
+  try {
+    const plugins = await a.sql`
+      select id, name, server_url, description, status, server_info, tools, last_checked_at, last_error, created_at
+      from xedrion_plugin_connections where account_id = ${a.userId} order by created_at desc`;
+    return NextResponse.json({ plugins });
+  } catch {
+    return NextResponse.json({ error: "Could not load plugin connections." }, { status: 500 });
+  }
 }
 export async function POST(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
@@ -112,11 +104,25 @@ export async function POST(request: NextRequest) {
       return { name: String(tool.name || "").slice(0, 100), description: String(tool.description || "").slice(0, 1000), inputSchema: schema };
     }).filter((tool) => tool.name.length > 0);
     const name = String(body.name || url.hostname).trim().slice(0, 100);
-    const { data, error } = await a.admin.from("xedrion_plugin_connections").upsert({
-      account_id: a.userId, name, server_url: url.toString(), description: String(body.description || "").slice(0, 500),
-      status: "connected", server_info: listed.result.serverInfo || {}, tools, last_checked_at: new Date().toISOString(), last_error: null,
-    }, { onConflict: "account_id,server_url" }).select("id,name,server_url,description,status,server_info,tools,last_checked_at,last_error,created_at").single();
-    if (error) throw new Error("Could not save this plugin connection.");
+    const description = String(body.description || "").slice(0, 500);
+    const serverInfo = listed.result.serverInfo && typeof listed.result.serverInfo === "object" ? listed.result.serverInfo : {};
+    let data: Record<string, unknown> | undefined;
+    try {
+      const rows = await a.sql`
+        insert into xedrion_plugin_connections
+          (account_id, name, server_url, description, status, server_info, tools, last_checked_at, last_error)
+        values
+          (${a.userId}, ${name}, ${url.toString()}, ${description}, 'connected',
+           ${JSON.stringify(serverInfo)}::jsonb, ${JSON.stringify(tools)}::jsonb, now(), null)
+        on conflict (account_id, server_url) do update set
+          name = excluded.name, description = excluded.description, status = 'connected',
+          server_info = excluded.server_info, tools = excluded.tools,
+          last_checked_at = now(), last_error = null, updated_at = now()
+        returning id, name, server_url, description, status, server_info, tools, last_checked_at, last_error, created_at`;
+      data = rows[0];
+    } catch {
+      throw new Error("Could not save this plugin connection.");
+    }
     return NextResponse.json({ plugin: data, message: "MCP server connected and tools discovered." });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not connect to this MCP server." }, { status: 400 });
@@ -127,8 +133,13 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
     if (typeof body.id !== "string" || !["connected", "disabled"].includes(body.status)) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
-    const { data, error } = await a.admin.from("xedrion_plugin_connections").update({ status: body.status, updated_at: new Date().toISOString() }).eq("id", body.id).eq("account_id", a.userId).select("id,status").single();
-    if (error || !data) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
+    if (!UUID_PATTERN.test(body.id)) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
+    const rows = await a.sql`
+      update xedrion_plugin_connections set status = ${body.status}, updated_at = now()
+      where id = ${body.id}::uuid and account_id = ${a.userId}
+      returning id, status`;
+    const data = rows[0];
+    if (!data) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
     return NextResponse.json({ plugin: data });
   } catch { return NextResponse.json({ error: "Could not update plugin." }, { status: 400 }); }
 }
@@ -136,7 +147,12 @@ export async function DELETE(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
   const id = new URL(request.url).searchParams.get("id");
   if (!id) return NextResponse.json({ error: "Plugin ID is required." }, { status: 400 });
-  const { error, count } = await a.admin.from("xedrion_plugin_connections").delete({ count: "exact" }).eq("id", id).eq("account_id", a.userId);
-  if (error || count === 0) return NextResponse.json({ error: "Plugin connection could not be removed." }, { status: 404 });
+  if (!UUID_PATTERN.test(id)) return NextResponse.json({ error: "Plugin connection could not be removed." }, { status: 404 });
+  try {
+    const rows = await a.sql`delete from xedrion_plugin_connections where id = ${id}::uuid and account_id = ${a.userId} returning id`;
+    if (!rows.length) return NextResponse.json({ error: "Plugin connection could not be removed." }, { status: 404 });
+  } catch {
+    return NextResponse.json({ error: "Plugin connection could not be removed." }, { status: 500 });
+  }
   return NextResponse.json({ success: true });
 }

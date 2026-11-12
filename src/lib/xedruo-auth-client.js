@@ -71,7 +71,7 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     window.history.replaceState({}, "", url.pathname);
     return { ...session, returnTo: safePath(storage.getItem(returnKey)) };
   }
-  async function getAccess() {
+  async function freshSession() {
     let session = read();
     if (!session?.access_token) throw new XedruoAuthError("unauthenticated", "Sign in required.", 401);
     if (session.expires_at && session.expires_at <= Date.now() + 30000) {
@@ -80,6 +80,14 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
       session = { access_token: rotated.session.access_token, refresh_token: rotated.session.refresh_token, expires_at: Date.now() + Number(rotated.session.expires_in || 900) * 1000 };
       save(session);
     }
+    return session;
+  }
+  // Returns a valid access token (refreshing it when close to expiry) without a validate round trip.
+  async function getAccessToken() {
+    return (await freshSession()).access_token;
+  }
+  async function getAccess() {
+    const session = await freshSession();
     return request("/session/validate", { method: "POST", token: session.access_token, body: {} });
   }
   async function signOut() {
@@ -87,5 +95,5 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     try { if (session?.access_token) await request("/session/logout", { method: "POST", token: session.access_token, body: {} }); }
     finally { storage.removeItem(key); storage.removeItem(verifierKey); storage.removeItem(stateKey); storage.removeItem(returnKey); }
   }
-  return { companySlug: slug, callbackUrl, signInWithGoogle, handleCallback, getAccess, signOut, getSession: read, consumeReturnTo: () => { const path = safePath(storage.getItem(returnKey)); storage.removeItem(returnKey); return path; } };
+  return { companySlug: slug, callbackUrl, signInWithGoogle, handleCallback, getAccess, getAccessToken, signOut, getSession: read, consumeReturnTo: () => { const path = safePath(storage.getItem(returnKey)); storage.removeItem(returnKey); return path; } };
 }

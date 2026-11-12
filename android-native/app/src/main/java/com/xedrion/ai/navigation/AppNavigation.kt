@@ -1,5 +1,6 @@
 package com.xedrion.ai.navigation
 
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.*
@@ -13,12 +14,13 @@ import com.xedrion.ai.ui.auth.LoginScreen
 import com.xedrion.ai.ui.chat.ChatScreen
 
 @Composable
-fun AppNavigation() {
+fun AppNavigation(callbackUri: Uri? = null, onCallbackHandled: () -> Unit = {}) {
     val nav = rememberNavController()
     val context = LocalContext.current
     val authRepository = remember { AuthRepository(context.applicationContext) }
     var accountEmail by remember { mutableStateOf("") }
     var initialRoute by remember { mutableStateOf<String?>(null) }
+    var authNotice by remember { mutableStateOf("") }
 
     LaunchedEffect(Unit) {
         val session = authRepository.restoreSession()
@@ -27,6 +29,22 @@ fun AppNavigation() {
             initialRoute = "identity"
         } else {
             initialRoute = "login"
+        }
+    }
+
+    // Finish sign-in when the browser returns to the app through xedrion://auth/finish.
+    LaunchedEffect(callbackUri, initialRoute) {
+        val uri = callbackUri ?: return@LaunchedEffect
+        if (initialRoute == null) return@LaunchedEffect
+        try {
+            val session = authRepository.completeSignIn(uri)
+            accountEmail = session.email.orEmpty()
+            authNotice = ""
+            nav.navigate("identity") { popUpTo(nav.graph.id) { inclusive = true } }
+        } catch (e: Exception) {
+            authNotice = e.message ?: "Could not complete sign-in."
+        } finally {
+            onCallbackHandled()
         }
     }
 
@@ -39,10 +57,7 @@ fun AppNavigation() {
 
     NavHost(navController = nav, startDestination = initialRoute!!) {
         composable("login") {
-            LoginScreen(authRepository) { email ->
-                accountEmail = email
-                nav.navigate("identity") { popUpTo("login") { inclusive = true } }
-            }
+            LoginScreen(authRepository, authNotice)
         }
         composable("identity") {
             IdentityScreen(
