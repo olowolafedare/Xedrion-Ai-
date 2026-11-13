@@ -9,10 +9,16 @@
     "lint": "eslint .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
+    "deploy:cron": "wrangler deploy --config cron-worker/wrangler.jsonc",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.0",
+    "@opennextjs/cloudflare": "latest",
     "docx": "^9.5.1",
     "drizzle-orm": "^0.44.0",
     "next": "^15.5.3",
@@ -30,7 +36,7 @@
     "drizzle-kit": "^0.31.0",
     "eslint": "^9.35.0",
     "eslint-config-next": "^15.5.3",
-    "pg": "^8.23.1",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "wrangler": "latest"
   }
 }

@@ -1,0 +1,28 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "main": ".open-next/worker.js",
+  "name": "xedrion-ai",
+  // If wrangler warns that this date is newer than the installed runtime, use the date it suggests.
+  "compatibility_date": "2026-11-12",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "services": [
+    {
+      // Required by the OpenNext adapter; must match "name" above.
+      "binding": "WORKER_SELF_REFERENCE",
+      "service": "xedrion-ai"
+    }
+  ],
+  "observability": { "enabled": true },
+  // Non-secret settings only. Secrets (API keys, DATABASE_URL, ...) are set with `wrangler secret put`.
+  "vars": {
+    "GROQ_MODEL": "openai/gpt-oss-120b",
+    "OPENROUTER_BACKUP_MODEL": "qwen/qwen3-4b:free",
+    "GEMINI_BACKUP_MODEL": "gemini-3.1-flash-lite",
+    "XEDRION_MODEL_NAME": "Qwen/Qwen3-8B",
+    "XEDRUO_AUTH_ORIGIN": "https://xedruo.com"
+  }
+}

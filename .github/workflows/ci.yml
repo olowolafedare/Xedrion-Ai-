@@ -38,7 +38,7 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
 
   deploy:
-    name: Deploy production to Vercel
+    name: Deploy production to Cloudflare Workers
     needs: validate
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -46,29 +46,34 @@ jobs:
     steps:
       - name: Check out validated commit
         uses: actions/checkout@v4
-      - name: Configure Vercel deployment
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Deploy app and scheduled jobs
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: team_uFKKtU1PX1tutHEtZQzCgmjY
-          VERCEL_PROJECT_ID: prj_9E84642HGYXReY3XfP0i2Ml4g8uh
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NEXT_TELEMETRY_DISABLED: "1"
         run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            echo "VERCEL_TOKEN is not configured; deployment must be performed through the connected Vercel workspace."
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "Cloudflare credentials are not configured; skipping deployment."
             exit 0
           fi
-          npm install --global vercel@65.1.0
-          mkdir -p .vercel
-          printf '{"orgId":"%s","projectId":"%s"}' "$VERCEL_ORG_ID" "$VERCEL_PROJECT_ID" > .vercel/project.json
-          vercel pull --yes --environment=production
-          vercel build --prod
-          vercel deploy --prebuilt --prod --yes
+          npm run deploy
+          npm run deploy:cron
       - name: Verify production health endpoint
-        if: always()
         env:
-          HEALTH_URL: https://xedrion-ai.vercel.app/api/health
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
         run: |
+          if [ -z "$PRODUCTION_URL" ]; then
+            echo "Repository variable PRODUCTION_URL is not set; skipping health check."
+            exit 0
+          fi
           for attempt in $(seq 1 12); do
-            status=$(curl --silent --output /tmp/xedrion-health.json --write-out '%{http_code}' "$HEALTH_URL" || true)
+            status=$(curl --silent --output /tmp/xedrion-health.json --write-out '%{http_code}' "$PRODUCTION_URL/api/health" || true)
             if [ "$status" = "200" ]; then
               cat /tmp/xedrion-health.json
               echo "Production health check passed."
@@ -78,5 +83,5 @@ jobs:
             sleep 10
           done
           cat /tmp/xedrion-health.json || true
-          echo "::error::Production health check failed after deployment. Inspect Vercel runtime logs before retrying or rolling back."
+          echo "::error::Production health check failed after deployment. Inspect Cloudflare Worker logs, or roll back from the Workers dashboard."
           exit 1

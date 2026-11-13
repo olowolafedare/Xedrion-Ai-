@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 
-const AUTH_ORIGIN = (process.env.XEDRUO_AUTH_ORIGIN || "https://xedruo.com").replace(/\/$/, "");
+function authOrigin() {
+  return (process.env.XEDRUO_AUTH_ORIGIN || "https://xedruo.com").replace(/\/$/, "");
+}
 const COMPANY_SLUG = "xedrion-ai";
 const CACHE_TTL_MS = 30_000;
 const CACHE_MAX = 500;
@@ -26,7 +28,7 @@ export async function verifyUser(request: NextRequest): Promise<AuthedUser | nul
   if (hit && hit.expires > Date.now()) return { userId: hit.userId };
 
   try {
-    const response = await fetch(AUTH_ORIGIN + "/api/auth/session/validate", {
+    const response = await fetch(authOrigin() + "/api/auth/session/validate", {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=UTF-8", Authorization: "Bearer " + token },
       body: JSON.stringify({ companySlug: COMPANY_SLUG }),

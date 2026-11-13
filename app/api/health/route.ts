@@ -31,7 +31,7 @@ export async function GET() {
   if (!sql) {
     return NextResponse.json({
       status: "degraded",
-      hosting: "vercel",
+      hosting: "cloudflare",
       services: { aiConfigured, modelProvider, selfHostedModelConfigured, openRouterBackupConfigured, geminiBackupConfigured, webSearchConfigured: langSearchConfigured, database: "not_configured" },
       timestamp: new Date().toISOString(),
     }, { status: 503 });
@@ -61,7 +61,7 @@ export async function GET() {
 
     return NextResponse.json({
       status,
-      hosting: "vercel",
+      hosting: "cloudflare",
       services: {
         aiConfigured,
         modelProvider,
@@ -85,7 +85,7 @@ export async function GET() {
   } catch {
     return NextResponse.json({
       status: "degraded",
-      hosting: "vercel",
+      hosting: "cloudflare",
       services: { aiConfigured, modelProvider, selfHostedModelConfigured, openRouterBackupConfigured, webSearchConfigured: langSearchConfigured, database: "error" },
       timestamp: new Date().toISOString(),
     }, { status: 503 });

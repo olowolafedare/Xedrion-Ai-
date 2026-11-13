@@ -21,7 +21,7 @@ export async function POST(request: NextRequest) {
     const apiToken = process.env.CLOUDFLARE_API_TOKEN?.trim();
     if (!accountId || !apiToken) {
       return NextResponse.json({
-        error: "Cloudflare image generation is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the Xedrion AI Vercel project.",
+        error: "Cloudflare image generation is not configured. Add CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in the Xedrion AI Cloudflare Worker settings.",
         setupRequired: true,
       }, { status: 503 });
     }

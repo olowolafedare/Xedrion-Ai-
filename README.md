@@ -25,7 +25,7 @@ The application tries the next configured provider when a provider is unavailabl
 
 ## Application architecture
 
-- **Frontend/API:** Next.js 15 on Vercel.
+- **Frontend/API:** Next.js 15 on Cloudflare Workers (OpenNext adapter).
 - **Database/search index/cache:** Neon Postgres.
 - **Primary model:** Groq.
 - **Backup models:** Qwen via OpenRouter, then Gemini.
@@ -98,6 +98,10 @@ Release checks should cover ordinary knowledge, coding, writing, calculations, u
 
 - Keep this repository as the single source of truth for Xedrion AI web and API code.
 - Merge reviewed changes into `main`; do not deploy from unrelated or unreviewed contributor commits.
-- Vercel production deployments must be created by an authorized Xedruo team member and must pass the repository's lint and build checks.
+- Cloudflare production deployments must be created by an authorized Xedruo team member and must pass the repository's lint and build checks.
 - Keep secrets in Cloudflare secrets (`wrangler secret put`); never commit credentials.
 - Verify the production URL, authentication, database connectivity, model-provider fallback, search freshness, and file workflows after each release.
+
+## Cloudflare deployment
+
+See `CLOUDFLARE.md` for the one-time setup (secrets, deploy, scheduled jobs) and the deploy workflow.

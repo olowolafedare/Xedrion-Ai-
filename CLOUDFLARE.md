@@ -1,0 +1,54 @@
+# Deploying Xedrion AI on Cloudflare Workers
+
+The app runs as a Worker using the OpenNext adapter (`@opennextjs/cloudflare`). A second tiny Worker (`cron-worker/`) runs the daily scheduled jobs. The database is Neon.
+
+## One-time setup
+
+1. `npm install` (installs the adapter and Wrangler).
+2. `npx wrangler login` (or set `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
+3. Run database migrations once (see README, "Database schema and migrations").
+4. Set secrets on the app Worker. Each command prompts for the value:
+
+```
+npx wrangler secret put DATABASE_URL        # pooled Neon string
+npx wrangler secret put GROQ_API_KEY
+npx wrangler secret put LANGSEARCH_API_KEY
+npx wrangler secret put CRON_SECRET
+npx wrangler secret put XEDRION_CRAWL_SECRET
+```
+
+Optional secrets: `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `XEDRION_MODEL_BASE_URL`, `XEDRION_MODEL_API_KEY`, `SPORT_API_KEY`, `NEWS_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (image generation), `XEDRION_COMPANY_API_KEY`, `AUTOMATION_ADMIN_SECRET`, `APP_URL`.
+Non-secret settings (model names, `XEDRUO_AUTH_ORIGIN`) live in `wrangler.jsonc` under `vars`.
+
+5. Deploy the app, then the scheduled-jobs Worker:
+
+```
+npm run deploy
+npx wrangler secret put CRON_SECRET --config cron-worker/wrangler.jsonc   # same value as the app's CRON_SECRET
+npm run deploy:cron
+```
+
+6. Open `https://xedrion-ai.<your-subdomain>.workers.dev/api/health`. `database` and `answerCache` should be `ok`.
+
+## Local checks
+
+- `npm run dev` runs the normal Next dev server using `.env.local`.
+- `npm run preview` builds and runs in the real Workers runtime. Copy `.dev.vars.example` to `.dev.vars` and add your secrets first.
+
+## Automatic deploys
+
+Either:
+- connect the GitHub repo in the Cloudflare dashboard (Workers & Pages, Create, Import a repository) with build command `npm install && npm run deploy`, or
+- use `.github/workflows/ci.yml`, which deploys on push to `main` when the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` exist. Set the repository variable `PRODUCTION_URL` (for example `https://xedrion-ai.example.workers.dev`) to enable the post-deploy health check.
+
+Do not use both at once.
+
+## Schedules
+
+`cron-worker/wrangler.jsonc` and `cron-worker/src/index.js` define the daily crawl (03:00 UTC) and feedback evaluation (03:30 UTC). To change a schedule, edit both files and run `npm run deploy:cron`.
+
+## Things to watch
+
+- Worker size limit: the file-generation libraries (`docx`, `pptxgenjs`, `xlsx`, `pdfkit`) are large. If deploy fails with a size error, upgrade to the Workers Paid plan or move `/api/files/generate` into its own Worker.
+- `/api/files/generate` PDF output reads font files from `pdfkit`; test it on the deployed Worker.
+- The plugin route's DNS-based private-address check uses `node:dns`; test that a private address is still rejected after deploy.

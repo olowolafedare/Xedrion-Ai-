@@ -13,7 +13,7 @@ export async function POST(request: NextRequest) {
     const endpoint = process.env.VIDEO_API_URL;
     const apiKey = process.env.VIDEO_API_KEY;
     if (!endpoint || !apiKey) return NextResponse.json({
-      error: "Video generation is not connected yet. Configure VIDEO_API_URL and VIDEO_API_KEY for your chosen video provider in Vercel.",
+      error: "Video generation is not connected yet. Configure VIDEO_API_URL and VIDEO_API_KEY for your chosen video provider in the Cloudflare Worker settings.",
       setupRequired: true,
     }, { status: 503 });
 

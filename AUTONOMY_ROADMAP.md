@@ -46,7 +46,7 @@ Autonomy is not permission to execute arbitrary code or spend unlimited money. A
 - Separate web/API serving from crawl workers as the system grows.
 
 ### E. Auto-deploy and reliability
-- Use GitHub as source control and Vercel's connected Git integration for deployment.
+- Use GitHub as source control and Cloudflare Workers Builds (or the GitHub Actions workflow) for deployment.
 - Run lint/build/security checks before production releases.
 - Prefer preview/staged releases, smoke tests, gradual rollout where available, and automatic rollback on health regression.
 - Never expose provider secrets to browser code or untrusted pull-request builds.

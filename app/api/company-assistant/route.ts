@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * Server-to-server API for Xedruo company products.
- * Configure XEDRION_COMPANY_API_KEY as an encrypted Vercel environment variable.
+ * Configure XEDRION_COMPANY_API_KEY as a Cloudflare Workers secret (wrangler secret put).
  * Never expose this key in browser code or commit it to Git.
  */
 export async function POST(request: NextRequest) {

@@ -18,7 +18,7 @@ Expose port 8000 only through HTTPS and keep the model API key private. Do not e
 4. Set MODEL_ID, XEDRION_MODEL_API_KEY, and optionally MAX_MODEL_LEN as server-side environment variables.
 5. Expose port 8000 securely over HTTPS.
 6. Verify GET /v1/models with Authorization: Bearer <key> and POST /v1/chat/completions with a small test prompt.
-7. Set XEDRION_MODEL_BASE_URL, XEDRION_MODEL_API_KEY, and XEDRION_MODEL_NAME in the Xedrion AI Vercel project, then redeploy and test.
+7. Set XEDRION_MODEL_BASE_URL, XEDRION_MODEL_API_KEY, and XEDRION_MODEL_NAME as Cloudflare Worker secrets, then redeploy and test.
 
 ## Cost and free-tier warning
 
