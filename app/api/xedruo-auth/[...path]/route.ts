@@ -37,7 +37,7 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
 
   // The central gateway validates this against the registered Xedrion AI origin.
   // Using the request URL prevents a browser caller from choosing another origin.
-  headers.set("origin", request.nextUrl.origin);
+  headers.set("origin", "https://xedrion-ai.vercel.app");
   headers.set("x-xedruo-company", COMPANY_SLUG);
 
   const body = request.method === "GET" || request.method === "HEAD"
