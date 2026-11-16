@@ -24,6 +24,9 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
 
   const target = new URL(AUTH_ORIGIN + "/api/auth/" + path.map(encodeURIComponent).join("/"));
   request.nextUrl.searchParams.forEach((value, key) => target.searchParams.append(key, value));
+  // The central gateway requires the registered company slug on GET metadata
+  // routes (for example /countries and /identity/me), which have no JSON body.
+  target.searchParams.set("companySlug", COMPANY_SLUG);
 
   const headers = new Headers();
   const contentType = request.headers.get("content-type");
