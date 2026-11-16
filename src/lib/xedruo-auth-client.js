@@ -2,7 +2,7 @@
 export class XedruoAuthError extends Error {
   constructor(code, message, status = 0) { super(message); this.name = "XedruoAuthError"; this.code = code; this.status = status; }
 }
-const DEFAULT_AUTH_ORIGIN = "https://xedruo.com";
+const DEFAULT_AUTH_ORIGIN = "https://xedruo-platform.vercel.app";
 const b64url = (bytes) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
