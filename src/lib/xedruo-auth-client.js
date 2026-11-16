@@ -21,7 +21,7 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
   const verifierKey = key + ".pkce";
   const stateKey = key + ".oauth-state";
   const returnKey = key + ".return";
-  const callbackUrl = callbackUrlOverride || new URL(callbackPath, window.location.origin).toString();
+  const callbackUrl = callbackUrlOverride || new URL(callbackPath, "https://xedrion-ai.vercel.app").toString();
   const read = () => { try { return JSON.parse(storage.getItem(key) || "null"); } catch { return null; } };
   const save = (session) => storage.setItem(key, JSON.stringify(session));
   async function request(path, { method = "GET", token, body } = {}) {
