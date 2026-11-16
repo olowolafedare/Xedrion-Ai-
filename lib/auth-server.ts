@@ -28,9 +28,11 @@ export async function verifyUser(request: NextRequest): Promise<AuthedUser | nul
   if (hit && hit.expires > Date.now()) return { userId: hit.userId };
 
   try {
+    // The gateway only answers requests whose Origin matches this app's registered origin.
+    const appOrigin = (process.env.XEDRION_APP_ORIGIN || new URL(request.url).origin).replace(/\/$/, "");
     const response = await fetch(authOrigin() + "/api/auth/session/validate", {
       method: "POST",
-      headers: { "Content-Type": "text/plain;charset=UTF-8", Authorization: "Bearer " + token },
+      headers: { "Content-Type": "text/plain;charset=UTF-8", Authorization: "Bearer " + token, Origin: appOrigin },
       body: JSON.stringify({ companySlug: COMPANY_SLUG }),
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
