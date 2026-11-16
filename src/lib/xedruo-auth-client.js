@@ -15,7 +15,7 @@ const safePath = (value) => typeof value === "string" && value.startsWith("/") &
 export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/auth/finish", callbackUrl: callbackUrlOverride, authOrigin = DEFAULT_AUTH_ORIGIN, storage = typeof window !== "undefined" ? window.sessionStorage : null } = {}) {
   if (typeof window === "undefined" || !storage) throw new Error("XedruoAuth must be initialized in a browser.");
   const slug = String(companySlug).trim().toLowerCase();
-  const api = authOrigin.replace(/\/$/, "") + "/api/auth";
+  // Keep browser requests same-origin; the server route securely proxies to the central Xedruo gateway.\n  const api = "/api/xedruo-auth";
   const key = "xedruo.central." + slug;
   const verifierKey = key + ".pkce";
   const stateKey = key + ".oauth-state";
@@ -28,7 +28,7 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     try {
       response = await fetch(api + path, {
         method,
-        headers: { ...(body ? { "Content-Type": "text/plain;charset=UTF-8" } : {}), ...(token ? { Authorization: "Bearer " + token } : {}) },
+        headers: { ...(body ? { "Content-Type": "application/json" } : {}), "X-Xedruo-Company": slug, ...(token ? { Authorization: "Bearer " + token } : {}) },
         ...(body ? { body: JSON.stringify({ ...body, companySlug: slug }) } : {}),
         cache: "no-store",
       });
