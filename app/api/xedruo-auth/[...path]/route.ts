@@ -3,7 +3,8 @@ import { NextRequest } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const AUTH_ORIGIN = (process.env.XEDRUO_AUTH_ORIGIN || "https://xedruo.com").replace(/\/+$/, "");
+// Call the central auth service directly on Vercel. The public xedruo.com hostname is behind Cloudflare, which currently challenges API requests and breaks server-to-server token exchange.
+const AUTH_ORIGIN = (process.env.XEDRUO_AUTH_ORIGIN || "https://xedruo-platform.vercel.app").replace(/\/+$/, "");
 const COMPANY_SLUG = "xedrion-ai";
 const ALLOWED_PATHS = new Set([
   "countries",
