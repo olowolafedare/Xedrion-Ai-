@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const AUTH_ORIGIN = (process.env.XEDRUO_AUTH_ORIGIN || "https://xedruo.com").replace(/\\/+$/, "");
+const AUTH_ORIGIN = (process.env.XEDRUO_AUTH_ORIGIN || "https://xedruo.com").replace(/\/+$/, "");
 const COMPANY_SLUG = "xedrion-ai";
 const ALLOWED_PATHS = new Set([
   "countries",
