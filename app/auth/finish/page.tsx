@@ -17,7 +17,20 @@ export default function AuthFinish() {
     started.current = true;
     void createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).handleCallback()
       .then(() => router.replace("/"))
-      .catch((error) => setMessage(error instanceof Error ? error.message : "Sign-in could not be completed. Please start again."));
+      .catch((error) => {
+        // Surface only safe diagnostic metadata. Never display or log OAuth codes,
+        // PKCE verifiers, tokens, cookies, email addresses, or personal details.
+        if (error instanceof Error) {
+          const diagnostic = error as Error & { code?: string; status?: number };
+          const details = [
+            diagnostic.code ? "Code: " + diagnostic.code : "",
+            typeof diagnostic.status === "number" ? "HTTP: " + diagnostic.status : "",
+          ].filter(Boolean).join(" · ");
+          setMessage(error.message + (details ? " (" + details + ")" : ""));
+        } else {
+          setMessage("Sign-in could not be completed. Please start again.");
+        }
+      });
   }, [router]);
 
   return (
