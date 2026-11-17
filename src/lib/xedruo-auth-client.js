@@ -32,8 +32,8 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
   const backupGet = (name) => {
     try {
       const item = JSON.parse(backup?.getItem(name) || "null");
-      if (!item || item.expiresAt < Date.now() || typeof item.value !== "string") { backup?.removeItem(name); return null; }
-      return item.value;
+      if (item && item.expiresAt >= Date.now() && typeof item.value === "string") return item.value;
+      if (item) backup?.removeItem(name);
     } catch {}
     try {
       const prefix = encodeURIComponent(name) + "=";
