@@ -19,6 +19,7 @@ const ALLOWED_PATHS = new Set([
 async function forward(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
   const { path = [] } = await context.params;
   const route = path.join("/");
+  console.info("xedrion_auth_proxy_in", { method: request.method, route, origin: AUTH_ORIGIN });
   if (!ALLOWED_PATHS.has(route)) {
     return Response.json({ error: "not_found", message: "Unknown authentication route." }, { status: 404 });
   }
@@ -53,11 +54,13 @@ async function forward(request: NextRequest, context: { params: Promise<{ path: 
       redirect: "manual",
       signal: AbortSignal.timeout(15000),
     });
+    console.info("xedrion_auth_proxy_upstream", { method: request.method, route, status: upstream.status, contentType: upstream.headers.get("content-type") || "unknown", requestId: upstream.headers.get("x-vercel-id") || null });
     const responseHeaders = new Headers();
     responseHeaders.set("content-type", upstream.headers.get("content-type") || "application/json; charset=utf-8");
     responseHeaders.set("cache-control", "no-store");
     return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
-  } catch {
+  } catch (error) {
+    console.error("xedrion_auth_proxy_error", { method: request.method, route, error: error instanceof Error ? error.name : "unknown" });
     return Response.json(
       { error: "central_auth_unreachable", message: "Xedruo central authentication is temporarily unreachable. Please try again." },
       { status: 502, headers: { "cache-control": "no-store" } },
