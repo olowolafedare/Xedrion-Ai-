@@ -25,18 +25,27 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
   // OAuth may return in a fresh tab on some mobile browsers. Keep a short-lived
   // same-origin backup so the PKCE verifier/state survive that tab boundary.
   const backup = (() => { try { return window.localStorage; } catch { return null; } })();
-  const backupSet = (name, value) => { try { backup?.setItem(name, JSON.stringify({ value, expiresAt: Date.now() + 10 * 60 * 1000 })); } catch {} };
+  const backupSet = (name, value) => {
+    try { backup?.setItem(name, JSON.stringify({ value, expiresAt: Date.now() + 10 * 60 * 1000 })); } catch {}
+    try { document.cookie = encodeURIComponent(name) + "=" + encodeURIComponent(value) + "; Path=/; Max-Age=600; SameSite=Lax; Secure"; } catch {}
+  };
   const backupGet = (name) => {
     try {
       const item = JSON.parse(backup?.getItem(name) || "null");
       if (!item || item.expiresAt < Date.now() || typeof item.value !== "string") { backup?.removeItem(name); return null; }
       return item.value;
+    } catch {}
+    try {
+      const prefix = encodeURIComponent(name) + "=";
+      const cookie = document.cookie.split("; ").find((part) => part.startsWith(prefix));
+      return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : null;
     } catch { return null; }
   };
   const clearOAuthState = () => {
     for (const name of [verifierKey, stateKey]) {
       try { storage.removeItem(name); } catch {}
       try { backup?.removeItem(name); } catch {}
+      try { document.cookie = encodeURIComponent(name) + "=; Path=/; Max-Age=0; SameSite=Lax; Secure"; } catch {}
     }
   };
   const read = () => { try { return JSON.parse(storage.getItem(key) || "null"); } catch { return null; } };
@@ -79,7 +88,9 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     if (!googleCode || !googleState) throw new XedruoAuthError("missing_callback_data", "Google did not return the required sign-in code and state.", 400);
     const verifier = storage.getItem(verifierKey) || backupGet(verifierKey);
     const expectedState = storage.getItem(stateKey) || backupGet(stateKey);
-    if (!verifier || !expectedState) throw new XedruoAuthError("oauth_state_missing", "This sign-in session expired. Please start again.", 400);
+    if (!verifier && !expectedState) throw new XedruoAuthError("oauth_state_missing", "Xedrion could not recover this browser's sign-in session. Please restart sign-in.", 400);
+    if (!verifier) throw new XedruoAuthError("oauth_verifier_missing", "Xedrion could not recover the PKCE verifier for this sign-in.", 400);
+    if (!expectedState) throw new XedruoAuthError("oauth_state_missing", "Xedrion could not recover the original sign-in state.", 400);
     if (googleState !== expectedState) throw new XedruoAuthError("oauth_state_invalid", "The sign-in response could not be verified.", 400);
     // Google returns to Xedruo's single central callback. Xedruo then redirects
     // this short-lived authorization code to this company's registered callback.
