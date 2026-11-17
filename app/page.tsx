@@ -672,19 +672,8 @@ export default function Home() {
     if (view === "New chat") newChat();
   }
 
-  if (!accountEmail) {
-    return (
-      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#171717", color: "#f5f5f5", padding: 24, fontFamily: "Arial, sans-serif" }}>
-        <section style={{ width: "100%", maxWidth: 440, background: "#242424", border: "1px solid #414141", borderRadius: 18, padding: 28, boxSizing: "border-box" }}>
-          <div style={{ fontWeight: 900, letterSpacing: 2, fontSize: 13 }}>XEDRION AI</div>
-          <h1 style={{ fontSize: 28, margin: "24px 0 8px" }}>Get started with Xedrion AI</h1>
-          <p style={{ color: "#c4c4c4", fontSize: 14, lineHeight: 1.6 }}>Start here on Xedrion AI. The shared Xedruo login and registration experience will open securely, then return you to this Xedrion AI workspace.</p>
-          {authError && <p role="alert" style={{ background: "#4b2028", color: "#ffd6dc", padding: 12, borderRadius: 9, fontSize: 13 }}>{authError}</p>}
-          <button type="button" onClick={() => void googleSignIn()} disabled={authBusy} style={{ width: "100%", padding: 13, borderRadius: 999, border: "1px solid #666", background: "#fff", color: "#171717", fontWeight: 800, marginTop: 12, cursor: "pointer" }}>{authBusy ? "Opening secure login…" : "Get Started"}</button>
-        </section>
-      </main>
-    );
-  }
+  // Keep the AI search workspace available to guests. Central Xedruo authentication
+  // enables account-linked features, but must never block the core search interface.
 
   return (
     <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
