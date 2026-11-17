@@ -52,3 +52,13 @@ Do not use both at once.
 - Worker size limit: the file-generation libraries (`docx`, `pptxgenjs`, `xlsx`, `pdfkit`) are large. If deploy fails with a size error, upgrade to the Workers Paid plan or move `/api/files/generate` into its own Worker.
 - `/api/files/generate` PDF output reads font files from `pdfkit`; test it on the deployed Worker.
 - The plugin route's DNS-based private-address check uses `node:dns`; test that a private address is still rejected after deploy.
+
+## Custom domain and Xedruo sign-in
+
+The app is served at `https://xedrion-ai.xedruo.com` (custom domain in `wrangler.jsonc`). Sign-in uses the central gateway at `https://xedruo.com`; the callback URL is built from the page's own origin, so the registry row for `xedrion-ai` in `xedruo_company_app_registry` must hold exactly:
+
+- `app_origin`: `https://xedrion-ai.xedruo.com`
+- `allowed_callbacks`: `{https://xedrion-ai.xedruo.com/auth/finish}`
+- `allowed_logout_urls`: `{https://xedrion-ai.xedruo.com/}`
+
+Before deploying, delete any existing DNS record for `xedrion-ai.xedruo.com` (Cloudflare will not attach a custom domain over one).
