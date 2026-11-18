@@ -2,5 +2,8 @@ node_modules/
 .next/
 .env
 .env.local
-.vercel/
+.dev.vars
+.open-next/
+.wrangler/
+cloudflare-env.d.ts
 *.log

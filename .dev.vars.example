@@ -1,0 +1,8 @@
+# Copy to .dev.vars (git-ignored) for `npm run preview` (local Workers runtime).
+NEXTJS_ENV=development
+# Plus the same secrets you keep in .env.local, e.g.:
+# DATABASE_URL=
+# GROQ_API_KEY=
+# LANGSEARCH_API_KEY=
+# CRON_SECRET=
+# XEDRION_CRAWL_SECRET=

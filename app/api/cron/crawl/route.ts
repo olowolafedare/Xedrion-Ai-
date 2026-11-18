@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { POST as runCrawl } from "../../crawl/route";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,8 +16,8 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "XEDRION_CRAWL_SECRET is not configured." }, { status: 503 });
   }
 
-  const baseUrl = new URL("/api/crawl", request.url);
-  const response = await fetch(baseUrl, {
+  // Call the crawler in-process: no network hop and no self-request through the public URL.
+  const crawlRequest = new NextRequest(new URL("/api/crawl", request.url), {
     method: "POST",
     headers: { "Content-Type": "application/json", "x-crawl-secret": crawlSecret },
     body: JSON.stringify({
@@ -26,8 +27,8 @@ export async function GET(request: NextRequest) {
         "https://www.gov.uk/",
       ],
     }),
-    signal: AbortSignal.timeout(55000),
   });
+  const response = await runCrawl(crawlRequest);
   const payload = await response.json().catch(() => ({ error: "Crawler returned a non-JSON response." }));
   return NextResponse.json({ scheduled: true, crawlStatus: response.status, result: payload }, { status: response.ok ? 200 : 502 });
 }

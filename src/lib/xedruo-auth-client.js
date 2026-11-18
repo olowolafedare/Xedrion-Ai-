@@ -2,7 +2,7 @@
 export class XedruoAuthError extends Error {
   constructor(code, message, status = 0) { super(message); this.name = "XedruoAuthError"; this.code = code; this.status = status; }
 }
-const DEFAULT_AUTH_ORIGIN = "https://xedruo.com";
+const DEFAULT_AUTH_ORIGIN = "https://xedruo-platform.vercel.app";
 const b64url = (bytes) => {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -15,12 +15,39 @@ const safePath = (value) => typeof value === "string" && value.startsWith("/") &
 export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/auth/finish", callbackUrl: callbackUrlOverride, authOrigin = DEFAULT_AUTH_ORIGIN, storage = typeof window !== "undefined" ? window.sessionStorage : null } = {}) {
   if (typeof window === "undefined" || !storage) throw new Error("XedruoAuth must be initialized in a browser.");
   const slug = String(companySlug).trim().toLowerCase();
-  const api = authOrigin.replace(/\/$/, "") + "/api/auth";
+  // Keep browser requests same-origin; the server route securely proxies to the central Xedruo gateway.
+  const api = "/api/xedruo-auth";
   const key = "xedruo.central." + slug;
   const verifierKey = key + ".pkce";
   const stateKey = key + ".oauth-state";
   const returnKey = key + ".return";
-  const callbackUrl = callbackUrlOverride || new URL(callbackPath, window.location.origin).toString();
+  const callbackUrl = callbackUrlOverride || new URL(callbackPath, "https://xedrion-ai.vercel.app").toString();
+  // OAuth may return in a fresh tab on some mobile browsers. Keep a short-lived
+  // same-origin backup so the PKCE verifier/state survive that tab boundary.
+  const backup = (() => { try { return window.localStorage; } catch { return null; } })();
+  const backupSet = (name, value) => {
+    try { backup?.setItem(name, JSON.stringify({ value, expiresAt: Date.now() + 10 * 60 * 1000 })); } catch {}
+    try { document.cookie = encodeURIComponent(name) + "=" + encodeURIComponent(value) + "; Path=/; Max-Age=600; SameSite=Lax; Secure"; } catch {}
+  };
+  const backupGet = (name) => {
+    try {
+      const item = JSON.parse(backup?.getItem(name) || "null");
+      if (item && item.expiresAt >= Date.now() && typeof item.value === "string") return item.value;
+      if (item) backup?.removeItem(name);
+    } catch {}
+    try {
+      const prefix = encodeURIComponent(name) + "=";
+      const cookie = document.cookie.split("; ").find((part) => part.startsWith(prefix));
+      return cookie ? decodeURIComponent(cookie.slice(prefix.length)) : null;
+    } catch { return null; }
+  };
+  const clearOAuthState = () => {
+    for (const name of [verifierKey, stateKey]) {
+      try { storage.removeItem(name); } catch {}
+      try { backup?.removeItem(name); } catch {}
+      try { document.cookie = encodeURIComponent(name) + "=; Path=/; Max-Age=0; SameSite=Lax; Secure"; } catch {}
+    }
+  };
   const read = () => { try { return JSON.parse(storage.getItem(key) || "null"); } catch { return null; } };
   const save = (session) => storage.setItem(key, JSON.stringify(session));
   async function request(path, { method = "GET", token, body } = {}) {
@@ -28,7 +55,7 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     try {
       response = await fetch(api + path, {
         method,
-        headers: { ...(body ? { "Content-Type": "text/plain;charset=UTF-8" } : {}), ...(token ? { Authorization: "Bearer " + token } : {}) },
+        headers: { ...(body ? { "Content-Type": "application/json" } : {}), "X-Xedruo-Company": slug, ...(token ? { Authorization: "Bearer " + token } : {}) },
         ...(body ? { body: JSON.stringify({ ...body, companySlug: slug }) } : {}),
         cache: "no-store",
       });
@@ -43,6 +70,8 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     const challenge = await sha256(verifier);
     storage.setItem(verifierKey, verifier);
     storage.setItem(stateKey, state);
+    backupSet(verifierKey, verifier);
+    backupSet(stateKey, state);
     const path = safePath(returnTo);
     if (path) storage.setItem(returnKey, path); else storage.removeItem(returnKey);
     // Company keeps the Get Started action; the shared authentication UI is
@@ -57,9 +86,11 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     const googleState = url.searchParams.get("state");
     if (url.searchParams.has("error") || url.searchParams.has("error_description")) throw new XedruoAuthError("oauth_failed", "Google sign-in was cancelled or could not be completed.", 400);
     if (!googleCode || !googleState) throw new XedruoAuthError("missing_callback_data", "Google did not return the required sign-in code and state.", 400);
-    const verifier = storage.getItem(verifierKey);
-    const expectedState = storage.getItem(stateKey);
-    if (!verifier || !expectedState) throw new XedruoAuthError("oauth_state_missing", "This sign-in session expired. Please start again.", 400);
+    const verifier = storage.getItem(verifierKey) || backupGet(verifierKey);
+    const expectedState = storage.getItem(stateKey) || backupGet(stateKey);
+    if (!verifier && !expectedState) throw new XedruoAuthError("oauth_state_missing", "Xedrion could not recover this browser's sign-in session. Please restart sign-in.", 400);
+    if (!verifier) throw new XedruoAuthError("oauth_verifier_missing", "Xedrion could not recover the PKCE verifier for this sign-in.", 400);
+    if (!expectedState) throw new XedruoAuthError("oauth_state_missing", "Xedrion could not recover the original sign-in state.", 400);
     if (googleState !== expectedState) throw new XedruoAuthError("oauth_state_invalid", "The sign-in response could not be verified.", 400);
     // Google returns to Xedruo's single central callback. Xedruo then redirects
     // this short-lived authorization code to this company's registered callback.
@@ -67,7 +98,7 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
     const session = exchanged.session;
     if (!session?.access_token || !session?.refresh_token) throw new XedruoAuthError("invalid_session", "Xedruo did not return a valid company session.", 502);
     save({ access_token: session.access_token, refresh_token: session.refresh_token, expires_at: Date.now() + Number(session.expires_in || 900) * 1000 });
-    storage.removeItem(verifierKey); storage.removeItem(stateKey);
+    clearOAuthState();
     window.history.replaceState({}, "", url.pathname);
     return { ...session, returnTo: safePath(storage.getItem(returnKey)) };
   }
@@ -93,7 +124,7 @@ export function createXedruoAuth({ companySlug = "xedrion-ai", callbackPath = "/
   async function signOut() {
     const session = read();
     try { if (session?.access_token) await request("/session/logout", { method: "POST", token: session.access_token, body: {} }); }
-    finally { storage.removeItem(key); storage.removeItem(verifierKey); storage.removeItem(stateKey); storage.removeItem(returnKey); }
+    finally { storage.removeItem(key); clearOAuthState(); storage.removeItem(returnKey); }
   }
   return { companySlug: slug, callbackUrl, signInWithGoogle, handleCallback, getAccess, getAccessToken, signOut, getSession: read, consumeReturnTo: () => { const path = safePath(storage.getItem(returnKey)); storage.removeItem(returnKey); return path; } };
 }

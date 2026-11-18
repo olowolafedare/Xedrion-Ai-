@@ -21,7 +21,7 @@ export async function GET(request: NextRequest) {
 
   const modelConfigs = getXedrionModelConfigs();
   const githubAutomationConfigured = Boolean(process.env.GITHUB_AUTOMATION_TOKEN);
-  const vercelAutomationConfigured = Boolean(process.env.VERCEL_AUTOMATION_TOKEN);
+  const deployAutomationConfigured = Boolean(process.env.CLOUDFLARE_AUTOMATION_TOKEN);
   const databaseConfigured = isDbConfigured();
   const cronConfigured = Boolean(process.env.CRON_SECRET);
   const searchConfigured = Boolean(process.env.LANGSEARCH_API_KEY);
@@ -46,17 +46,17 @@ export async function GET(request: NextRequest) {
       },
       autoHost: {
         status: "existing_host",
-        detail: "The application is configured for Vercel hosting. Automatic provisioning of new services is not enabled by this diagnostic.",
+        detail: "The application is configured for Cloudflare Workers hosting. Automatic provisioning of new services is not enabled by this diagnostic.",
       },
       autoScale: {
         status: "host_managed",
-        detail: "Application capacity is governed by the Vercel plan and supported platform settings. This app does not independently provision unlimited capacity.",
+        detail: "Application capacity is governed by the Cloudflare Workers plan and supported platform settings. This app does not independently provision unlimited capacity.",
       },
       autoDeploy: {
-        status: vercelAutomationConfigured ? "integration_configured" : "needs_configuration",
-        detail: vercelAutomationConfigured
-          ? "A dedicated Vercel automation credential is configured. Preview, health checks, approval gates, and rollback must still be verified."
-          : "Configure VERCEL_AUTOMATION_TOKEN and verify the existing GitHub Actions/Vercel deployment workflow before relying on autonomous production deployment.",
+        status: deployAutomationConfigured ? "integration_configured" : "needs_configuration",
+        detail: deployAutomationConfigured
+          ? "A dedicated Cloudflare automation credential is configured. Preview, health checks, approval gates, and rollback must still be verified."
+          : "Configure CLOUDFLARE_AUTOMATION_TOKEN and verify the existing GitHub Actions/Cloudflare deployment workflow before relying on autonomous production deployment.",
       },
       webSearch: {
         status: searchConfigured ? "configured" : "fallback_only",
