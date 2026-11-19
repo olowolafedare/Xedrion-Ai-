@@ -103,22 +103,22 @@ export default function XedrionAuthDialog({
         )}
         {mode === "sign-up" && (
           <form onSubmit={(event) => void submit(event)} style={{ display: "grid", gap: 12, marginTop: 16 }}>
+            <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
+              Full name
+              <input required autoComplete="name" maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
+            </label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1.2fr", gap: 10 }}>
               <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
-                Full name
-                <input required autoComplete="name" maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
+                Country
+                <select required value={countryCode} onChange={(event) => setCountryCode(event.target.value)} style={{ padding: 12, borderRadius: 9 }}>
+                  {REGISTRATION_COUNTRIES.map((country) => <option key={country.code} value={country.code}>{country.name} (+{country.dialCode})</option>)}
+                </select>
               </label>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1.2fr", gap: 10 }}>
-                <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
-                  Country
-                  <select required value={countryCode} onChange={(event) => setCountryCode(event.target.value)} style={{ padding: 12, borderRadius: 9 }}>
-                    {REGISTRATION_COUNTRIES.map((country) => <option key={country.code} value={country.code}>{country.name} (+{country.dialCode})</option>)}
-                  </select>
-                </label>
-                <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
-                  Phone number
-                  <input required type="tel" autoComplete="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
-                </label>
-              </div>
+              <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
+                Phone number
+                <input required type="tel" autoComplete="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
+              </label>
+            </div>
           <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
             Password
             <input required minLength={8} maxLength={1024} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
