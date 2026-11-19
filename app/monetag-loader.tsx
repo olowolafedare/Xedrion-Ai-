@@ -18,7 +18,7 @@ export default function MonetagLoader() {
           registration.installing?.scriptURL ||
           "";
 
-        if (workerUrl.includes("/sw.js") || workerUrl.includes("3nbf4.com")) {
+        if (workerUrl.includes("3nbf4.com")) {
           void registration.unregister();
         }
       }
