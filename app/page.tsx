@@ -127,7 +127,7 @@ export default function Home() {
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
-  const [accountId, setAccountId] = useState("");
+  const [hasAccount, setHasAccount] = useState(false);
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -188,11 +188,11 @@ export default function Home() {
         cache: "no-store",
       });
       const session = await response.json();
-      if (!response.ok || session.authenticated !== true || typeof session.accountId !== "string") {
+      if (!response.ok || session.authenticated !== true) {
         throw new Error("No authenticated Xedrion session.");
       }
 
-      setAccountId(session.accountId);
+      setHasAccount(true);
       setAccountEmail(
         session.displayName ||
         session.email ||
@@ -211,7 +211,7 @@ export default function Home() {
       setPlugins(pluginsResponse.ok && Array.isArray(pluginsPayload.plugins) ? pluginsPayload.plugins : []);
     } catch {
       setAccountEmail("");
-      setAccountId("");
+      setHasAccount(false);
       setChats([]);
       setPlugins([]);
       setActiveChatId(null);
@@ -302,7 +302,7 @@ export default function Home() {
       setAuthError(error instanceof Error ? error.message : "Unable to complete sign-out.");
     }
     setAccountEmail("");
-    setAccountId("");
+    setHasAccount(false);
     setMessages([]);
     setActiveChatId(null);
     setChats([]);
@@ -340,14 +340,14 @@ export default function Home() {
     setMessages((items) => [...items, { role: "user", content: q }]);
     setQuery(""); setLoading(true); setError(""); setResult(null); setActiveView("Search");
     let chatId = activeChatId;
-    if (accountId && !chatId) {
+    if (hasAccount && !chatId) {
       try {
         const created = await chatFetch("/api/chats", "POST", { title: q.slice(0, 80) || "New chat" });
         const chat = created.chat as ChatItem | undefined;
         if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat, ...items.filter((item) => item.id !== chat.id)]); }
       } catch (error) { console.error("Could not create saved chat:", error instanceof Error ? error.message : error); }
     }
-    if (accountId && chatId) {
+    if (hasAccount && chatId) {
       try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "user", content: q, sources: [] }); }
       catch (error) { console.error("Could not save user message:", error instanceof Error ? error.message : error); }
     }
@@ -363,7 +363,7 @@ export default function Home() {
       }
       setResult(data);
       setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
-      if (accountId && chatId) {
+      if (hasAccount && chatId) {
         try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "assistant", content: data.answer, sources: data.sources || [] }); await loadChats(); }
         catch (error) { console.error("Could not save assistant message:", error instanceof Error ? error.message : error); }
       }
@@ -550,7 +550,7 @@ export default function Home() {
           setGeneratedImage(data.image);
           setToolMode("search");
           setMessages((items) => [...items, { role: "assistant", content: "Created one image based on your request.", imageUrl: data.image }]);
-          if (accountId) {
+          if (hasAccount) {
             try {
               let chatId = activeChatId;
               if (!chatId) {
@@ -638,7 +638,7 @@ export default function Home() {
       return;
     }
     if (!window.confirm("Delete this chat? This action cannot be undone.")) return;
-    if (!accountId) {
+    if (!hasAccount) {
       if (chatId === activeChatId) newChat();
       setChats((items) => items.filter((item) => item.id !== chatId));
       setPinnedChatIds((ids) => ids.filter((id) => id !== chatId));
