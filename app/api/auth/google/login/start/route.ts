@@ -35,6 +35,8 @@ export async function POST() {
     }
     console.error("Xedrion Google login initiation failed.", {
       errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : "Unknown error",
+      stack: error instanceof Error ? error.stack : undefined,
     });
     return NextResponse.json(
       { error: "Unable to start Google sign-in. Please try again." },

@@ -21,7 +21,6 @@ export default function XedrionAuthDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<AuthMode>("sign-in");
-  const [xedruoId, setXedruoId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [countryCode, setCountryCode] = useState("NG");
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -61,18 +60,13 @@ export default function XedrionAuthDialog({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch(
-        mode === "sign-in" ? "/api/auth/login" : "/api/auth/register",
-        {
-          method: "POST",
-          credentials: "same-origin",
-          cache: "no-store",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(mode === "sign-in"
-            ? { xedruoId, password }
-            : { displayName, countryCode, phoneNumber, password }),
-        },
-      );
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName, countryCode, phoneNumber, password }),
+      });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Authentication failed.");
 
@@ -97,27 +91,18 @@ export default function XedrionAuthDialog({
           {mode === "sign-up" ? "Create your Xedrion account" : "Welcome to Xedrion AI"}
         </h2>
         <p style={{ color: "#bbb", fontSize: 14, lineHeight: 1.6 }}>
-          Xedruo Central Auth manages your identity and password. Google linking is required to complete registration.
+          {mode === "sign-up"
+            ? "Xedruo Central Auth manages your identity and password. Google linking is required to complete registration."
+            : "Sign in securely to Xedrion AI with your Google account."}
         </p>
-        {mode === "sign-in" && (
-          <p style={{ color: "#999", fontSize: 12, lineHeight: 1.5 }}>
-            If you used Xedrion before, sign in once with your Xedruo ID and password to connect your saved chats and plugins.
-          </p>
-        )}
         {(error || errorMessage) && <p role="alert" style={{ background: "#51252b", padding: 10, borderRadius: 8, fontSize: 13 }}>{error || errorMessage}</p>}
         {mode === "sign-in" && (
           <button type="button" disabled={busy} onClick={() => void startGoogle("/api/auth/google/login/start")} style={{ ...buttonStyle, marginTop: 16 }}>
             {busy ? "Connecting…" : "Continue with Google"}
           </button>
         )}
-        <form onSubmit={(event) => void submit(event)} style={{ display: "grid", gap: 12, marginTop: 16 }}>
-          {mode === "sign-in" ? (
-            <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
-              Xedruo ID
-              <input required autoComplete="username" value={xedruoId} onChange={(event) => setXedruoId(event.target.value)} placeholder="Enter your country-prefixed Xedruo ID" style={{ padding: 12, borderRadius: 9 }} />
-            </label>
-          ) : (
-            <>
+        {mode === "sign-up" && (
+          <form onSubmit={(event) => void submit(event)} style={{ display: "grid", gap: 12, marginTop: 16 }}>
               <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
                 Full name
                 <input required autoComplete="name" maxLength={120} value={displayName} onChange={(event) => setDisplayName(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
@@ -134,16 +119,15 @@ export default function XedrionAuthDialog({
                   <input required type="tel" autoComplete="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
                 </label>
               </div>
-            </>
-          )}
           <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
             Password
-            <input required minLength={mode === "sign-up" ? 8 : undefined} maxLength={1024} type="password" autoComplete={mode === "sign-up" ? "new-password" : "current-password"} value={password} onChange={(event) => setPassword(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
+            <input required minLength={8} maxLength={1024} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
           </label>
           <button type="submit" disabled={busy} style={{ ...buttonStyle, background: "#6366f1", color: "#fff", border: 0 }}>
-            {busy ? "Please wait…" : mode === "sign-up" ? "Create account and link Google" : "Sign in with Xedruo ID"}
+              {busy ? "Please wait..." : "Create account and link Google"}
           </button>
-        </form>
+          </form>
+        )}
         <button
           type="button"
           disabled={busy}
