@@ -1,21 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { createXedruoAuth } from "@/src/lib/xedruo-auth-client";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import XedrionAuthDialog from "@/components/XedrionAuthDialog";
+import * as XLSX from "xlsx";
 
 async function chatFetch(path: string, method = "GET", body?: unknown) {
-  const token = await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).getAccessToken();
   const response = await fetch(path, {
     method,
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error((payload as { error?: string }).error || "Request failed.");
   return payload as Record<string, unknown>;
 }
-import * as XLSX from "xlsx";
 
 type Source = { title: string; url: string; snippet?: string; datePublished?: string };
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
@@ -127,6 +128,7 @@ export default function Home() {
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
   const [accountId, setAccountId] = useState("");
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [feedbackForIndex, setFeedbackForIndex] = useState<number | null>(null);
@@ -179,30 +181,61 @@ export default function Home() {
     try { localStorage.setItem("xedrion-pinned-chats", JSON.stringify(pinnedChatIds)); } catch { /* browser storage may be unavailable */ }
   }, [pinnedChatIds]);
 
-  useEffect(() => {
-    let active = true;
-    const syncAccount = async () => {
-      try {
-        const auth = createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" });
-        const session = auth.getSession();
-        if (!session?.access_token) throw new Error("No central session");
-        const result = await auth.getAccess();
-        if (!active) return;
-        const id = result?.identity?.xedruo_id;
-        setAccountEmail(id ? "Xedruo ID " + id : "Xedruo account");
-        setAccountId(id ? String(id) : "");
-        setActiveChatId(null);
-        if (id) await loadChats(); else setChats([]);
-      } catch {
-        if (!active) return;
-        setAccountEmail("");
-        setAccountId("");
-        setChats([]);
-        setActiveChatId(null);
+  const syncAccount = useCallback(async () => {
+    try {
+      const response = await fetch("/api/auth/session", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const session = await response.json();
+      if (!response.ok || session.authenticated !== true || typeof session.accountId !== "string") {
+        throw new Error("No authenticated Xedrion session.");
       }
-    };
+
+      setAccountId(session.accountId);
+      setAccountEmail(
+        session.displayName ||
+        session.email ||
+        (session.xedruoId ? "Xedruo ID " + session.xedruoId : "Xedruo account"),
+      );
+      setActiveChatId(null);
+      const [chatsResponse, pluginsResponse] = await Promise.all([
+        fetch("/api/chats", { credentials: "same-origin", cache: "no-store" }),
+        fetch("/api/plugins", { credentials: "same-origin", cache: "no-store" }),
+      ]);
+      const [chatsPayload, pluginsPayload] = await Promise.all([
+        chatsResponse.json().catch(() => ({})),
+        pluginsResponse.json().catch(() => ({})),
+      ]);
+      setChats(chatsResponse.ok && Array.isArray(chatsPayload.chats) ? chatsPayload.chats : []);
+      setPlugins(pluginsResponse.ok && Array.isArray(pluginsPayload.plugins) ? pluginsPayload.plugins : []);
+    } catch {
+      setAccountEmail("");
+      setAccountId("");
+      setChats([]);
+      setPlugins([]);
+      setActiveChatId(null);
+    }
+  }, []);
+
+  useEffect(() => {
     void syncAccount();
-    return () => { active = false; };
+  }, [syncAccount]);
+
+  useEffect(() => {
+    try {
+      for (const key of [
+        "xedruo.central.xedrion-ai",
+        "xedruo.central.xedrion-ai.pkce",
+        "xedruo.central.xedrion-ai.oauth-state",
+        "xedruo.central.xedrion-ai.return",
+      ]) {
+        sessionStorage.removeItem(key);
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Browser storage may be unavailable.
+    }
   }, []);
 
   async function loadChats() {
@@ -230,9 +263,18 @@ export default function Home() {
   async function googleSignIn(switchAccount = false) {
     setAuthBusy(true); setAuthError("");
     try {
-      const auth = createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" });
-      if (switchAccount) await auth.signOut();
-      await auth.signInWithGoogle();
+      if (switchAccount) await signOutXedrion();
+      const response = await fetch("/api/auth/google/login/start", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Google sign-in could not be started.");
+      if (typeof payload.authorizationUrl !== "string" || !payload.authorizationUrl.startsWith("https://")) {
+        throw new Error("Central Auth returned an invalid Google authorization URL.");
+      }
+      window.location.assign(payload.authorizationUrl);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Google sign-in failed.");
       setAuthBusy(false);
@@ -240,14 +282,22 @@ export default function Home() {
   }
 
   async function signOutXedrion() {
-    try { await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).signOut(); }
-    finally {
-      setAccountEmail("");
-      setAccountId("");
-      setMessages([]);
-      setActiveChatId(null);
-      setChats([]);
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Unable to complete sign-out.");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Unable to complete sign-out.");
     }
+    setAccountEmail("");
+    setAccountId("");
+    setMessages([]);
+    setActiveChatId(null);
+    setChats([]);
+    setPlugins([]);
   }
 
   function newChat() {
@@ -599,11 +649,14 @@ export default function Home() {
 
 
   async function pluginRequest(path: string, method = "GET", body?: unknown) {
-    let token = "";
-    try { token = await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).getAccessToken(); }
-    catch { throw new Error("Sign in to connect and manage plugins."); }
-    const response = await fetch(path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: body === undefined ? undefined : JSON.stringify(body) });
-    const payload = await response.json();
+    const response = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Plugin request failed.");
     return payload;
   }
@@ -684,7 +737,7 @@ export default function Home() {
             <span className="nav-grid-icon" aria-hidden="true"><i /><i /><i /><i /></span>
           </button>
         </div>
-        <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>Get Started</button>}<button type="button" className="top-icon-button" onClick={newChat} aria-label="New chat" title="New chat">✎</button><div className="top-actions-anchor"><button type="button" className="top-icon-button" aria-label="Current chat options" aria-expanded={topActionsOpen} onClick={() => { setTopActionsOpen((open) => !open); setChatMenuOpenId(null); }}>⋯</button>{topActionsOpen && <div className="chat-action-menu top-action-menu" role="menu"><button role="menuitem" onClick={() => void shareChat()}>↗ <span>Share current chat</span></button><button role="menuitem" onClick={() => activeChatId ? togglePin(activeChatId) : setActionNotice("Start and save a chat before pinning it.")}>⌖ <span>{activeChatId && pinnedChatIds.includes(activeChatId) ? "Unpin current chat" : "Pin current chat"}</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat()}>⌫ <span>Delete current chat</span></button></div>}</div></div>
+        <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => setAuthDialogOpen(true)}>Get Started</button>}<button type="button" className="top-icon-button" onClick={newChat} aria-label="New chat" title="New chat">✎</button><div className="top-actions-anchor"><button type="button" className="top-icon-button" aria-label="Current chat options" aria-expanded={topActionsOpen} onClick={() => { setTopActionsOpen((open) => !open); setChatMenuOpenId(null); }}>⋯</button>{topActionsOpen && <div className="chat-action-menu top-action-menu" role="menu"><button role="menuitem" onClick={() => void shareChat()}>↗ <span>Share current chat</span></button><button role="menuitem" onClick={() => activeChatId ? togglePin(activeChatId) : setActionNotice("Start and save a chat before pinning it.")}>⌖ <span>{activeChatId && pinnedChatIds.includes(activeChatId) ? "Unpin current chat" : "Pin current chat"}</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat()}>⌫ <span>Delete current chat</span></button></div>}</div></div>
       </header>
 
       {menuOpen && <button className="menu-backdrop" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
@@ -714,7 +767,7 @@ export default function Home() {
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
-        {activeView === "User" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "Sign in to your Xedrion AI account."}</p>{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => void googleSignIn()}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void signOutXedrion()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
+        {activeView === "User" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "Sign in to your Xedrion AI account."}</p>{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => setAuthDialogOpen(true)}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void signOutXedrion()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
           <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect MCP-compatible tools to your Xedrion workspace. Each connection belongs to your signed-in account.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div>
           {pluginError && <div className="notice error"><p>{pluginError}</p></div>}
           {pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
@@ -813,6 +866,14 @@ export default function Home() {
           <button className="ad-gate-skip" type="button" onClick={() => setShowVideoGate(false)}>Continue to AI</button>
         </section>
       </div>}
+      <XedrionAuthDialog
+        open={authDialogOpen}
+        onClose={() => setAuthDialogOpen(false)}
+        onAuthenticated={() => {
+          setAuthDialogOpen(false);
+          void syncAccount();
+        }}
+      />
       <footer className="footer">Xedrion can make mistakes. Check important information.</footer>
     </main>
   );
