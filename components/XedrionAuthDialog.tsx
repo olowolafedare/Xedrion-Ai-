@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { REGISTRATION_COUNTRIES } from "@/lib/auth/registration-phone";
 
 type Props = {
   open: boolean;
@@ -9,18 +10,6 @@ type Props = {
 };
 
 type AuthMode = "sign-in" | "sign-up";
-
-const countries = [
-  { code: "NG", name: "Nigeria", dialCode: "234" },
-  { code: "GH", name: "Ghana", dialCode: "233" },
-  { code: "KE", name: "Kenya", dialCode: "254" },
-  { code: "ZA", name: "South Africa", dialCode: "27" },
-  { code: "GB", name: "United Kingdom", dialCode: "44" },
-  { code: "US", name: "United States", dialCode: "1" },
-  { code: "CA", name: "Canada", dialCode: "1" },
-  { code: "IN", name: "India", dialCode: "91" },
-  { code: "AE", name: "United Arab Emirates", dialCode: "971" },
-] as const;
 
 export default function XedrionAuthDialog({ open, onClose, onAuthenticated }: Props) {
   const [busy, setBusy] = useState(false);
@@ -32,6 +21,11 @@ export default function XedrionAuthDialog({ open, onClose, onAuthenticated }: Pr
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   if (!open) return null;
+
+  function close() {
+    setPassword("");
+    onClose();
+  }
 
   async function startGoogle(path: "/api/auth/google/login/start" | "/api/auth/google/start") {
     setBusy(true);
@@ -80,8 +74,9 @@ export default function XedrionAuthDialog({ open, onClose, onAuthenticated }: Pr
         await startGoogle("/api/auth/google/start");
         return;
       }
+      setPassword("");
       onAuthenticated();
-      onClose();
+      close();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Authentication failed.");
       setBusy(false);
@@ -125,7 +120,7 @@ export default function XedrionAuthDialog({ open, onClose, onAuthenticated }: Pr
                 <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
                   Country
                   <select required value={countryCode} onChange={(event) => setCountryCode(event.target.value)} style={{ padding: 12, borderRadius: 9 }}>
-                    {countries.map((country) => <option key={country.code} value={country.code}>{country.name} (+{country.dialCode})</option>)}
+                    {REGISTRATION_COUNTRIES.map((country) => <option key={country.code} value={country.code}>{country.name} (+{country.dialCode})</option>)}
                   </select>
                 </label>
                 <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
@@ -151,7 +146,7 @@ export default function XedrionAuthDialog({ open, onClose, onAuthenticated }: Pr
         >
           {mode === "sign-up" ? "Already have an account? Sign in" : "Create an account"}
         </button>
-        <button type="button" onClick={onClose} style={{ width: "100%", padding: 10, border: 0, background: "transparent", color: "#aaa", cursor: "pointer" }}>Close</button>
+        <button type="button" onClick={close} style={{ width: "100%", padding: 10, border: 0, background: "transparent", color: "#aaa", cursor: "pointer" }}>Close</button>
       </section>
     </div>
   );
