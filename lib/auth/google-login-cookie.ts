@@ -34,7 +34,7 @@ export function openGoogleLoginTransaction(value: string | undefined) {
 }
 
 export function matchesGoogleLoginState(expected: string, returned: string | null) {
-  if (!returned) return false;
+  if (!returned || returned.length < 32 || returned.length > 200) return false;
   const expectedBytes = Buffer.from(expected);
   const returnedBytes = Buffer.from(returned);
   return expectedBytes.length === returnedBytes.length &&
