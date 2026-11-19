@@ -4,6 +4,7 @@ import {
   centralAuthMe,
   CentralAuthError,
   type CentralAuthLoginResult,
+  type CentralAuthPendingRegistration,
 } from "@/lib/auth/central-auth";
 import { centralAuthErrorResponse } from "@/lib/auth/http";
 import { createSession } from "@/lib/auth/session-store";
@@ -18,8 +19,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function isPendingRegistration(
-  result: Awaited<ReturnType<typeof centralAuthLogin>>,
-): result is Extract<typeof result, { registrationPending: true }> {
+  result: CentralAuthLoginResult | CentralAuthPendingRegistration,
+): result is CentralAuthPendingRegistration {
   return "registrationPending" in result && result.registrationPending === true;
 }
 
