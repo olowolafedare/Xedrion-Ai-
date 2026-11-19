@@ -199,3 +199,28 @@ export const xedrionPluginConnections = pgTable(
     index("xedrion_plugin_connections_account_idx").on(t.accountId, t.createdAt.desc()),
   ],
 );
+
+export const xedrionSessions = pgTable(
+  "xedrion_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: text("account_id").notNull(),
+    authMode: text("auth_mode").notNull(),
+    sessionTokenHash: text("session_token_hash").notNull().unique(),
+    accessTokenEncrypted: text("access_token_encrypted"),
+    refreshTokenEncrypted: text("refresh_token_encrypted"),
+    accessTokenExpiresAt: timestamptz("access_token_expires_at"),
+    expiresAt: timestamptz("expires_at").notNull(),
+    revokedAt: timestamptz("revoked_at"),
+    lastUsedAt: timestamptz("last_used_at"),
+    userAgent: text("user_agent"),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("xedrion_sessions_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
+    check("xedrion_sessions_auth_mode_check", sql`${t.authMode} in ('central_auth', 'local_application_google')`),
+    index("xedrion_sessions_account_idx").on(t.accountId),
+    index("xedrion_sessions_expiry_idx").on(t.expiresAt),
+  ],
+);
