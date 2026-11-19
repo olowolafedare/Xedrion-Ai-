@@ -46,6 +46,7 @@ export async function POST(request: NextRequest) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
       query,
+      responseMode: ["normal", "report", "code"].includes(String(body.responseMode)) ? String(body.responseMode) : "normal",
       conversation: Array.isArray(body.conversation) ? body.conversation : [],
     }),
   });
