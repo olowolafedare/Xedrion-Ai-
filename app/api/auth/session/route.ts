@@ -23,7 +23,6 @@ export async function GET(request: NextRequest) {
     }
     return NextResponse.json({
       authenticated: true,
-      accountId: user.userId,
       xedruoId: user.identity?.xedruo_id ?? null,
       displayName: user.identity?.display_name ?? null,
       email: user.identity?.email ?? null,
