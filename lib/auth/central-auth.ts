@@ -7,6 +7,7 @@ export class CentralAuthError extends Error {
     message: string,
     public readonly status: number,
     public readonly retryAfter: string | null = null,
+    public readonly rateLimitHeaders: Readonly<Record<string, string>> = {},
   ) {
     super(message);
     this.name = "CentralAuthError";
@@ -64,7 +65,26 @@ async function authRequest<T>(path: string, options: RequestInit = {}): Promise<
       : typeof body.error === "string"
         ? body.error
         : "Central Auth request failed.";
-    throw new CentralAuthError(message, response.status, response.headers.get("Retry-After"));
+    const rateLimitHeaders: Record<string, string> = {};
+    for (const name of [
+      "RateLimit",
+      "RateLimit-Policy",
+      "RateLimit-Limit",
+      "RateLimit-Remaining",
+      "RateLimit-Reset",
+      "X-RateLimit-Limit",
+      "X-RateLimit-Remaining",
+      "X-RateLimit-Reset",
+    ]) {
+      const value = response.headers.get(name);
+      if (value) rateLimitHeaders[name] = value;
+    }
+    throw new CentralAuthError(
+      message,
+      response.status,
+      response.headers.get("Retry-After"),
+      rateLimitHeaders,
+    );
   }
 
   return body as T;

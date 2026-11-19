@@ -8,6 +8,9 @@ export function centralAuthErrorResponse(
   const status = error.status >= 400 && error.status <= 599 ? error.status : 502;
   const headers = new Headers({ "Cache-Control": "no-store" });
   if (error.retryAfter) headers.set("Retry-After", error.retryAfter);
+  for (const [name, value] of Object.entries(error.rateLimitHeaders)) {
+    headers.set(name, value);
+  }
   const message = messages[status] ??
     (status === 429
       ? "Too many authentication attempts. Please wait before trying again."
