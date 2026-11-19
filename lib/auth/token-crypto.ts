@@ -10,17 +10,27 @@ import {
 
 const ALGORITHM = "aes-256-gcm";
 
+
 function getEncryptionKey() {
   const encoded = process.env.XEDRION_SESSION_ENCRYPTION_KEY;
+
   if (!encoded) {
     throw new Error("XEDRION_SESSION_ENCRYPTION_KEY is not configured.");
   }
-  const key = Buffer.from(encoded, "base64");
+
+  const key = /^[0-9a-fA-F]{64}$/.test(encoded)
+    ? Buffer.from(encoded, "hex")
+    : Buffer.from(encoded, "base64");
+
   if (key.length !== 32) {
-    throw new Error("XEDRION_SESSION_ENCRYPTION_KEY must decode to 32 bytes.");
+    throw new Error(
+      "XEDRION_SESSION_ENCRYPTION_KEY must decode to 32 bytes."
+    );
   }
+
   return key;
 }
+
 
 export function encryptToken(value: string) {
   const iv = randomBytes(12);
