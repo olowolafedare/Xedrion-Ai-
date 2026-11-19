@@ -6,3 +6,7 @@ NEXTJS_ENV=development
 # LANGSEARCH_API_KEY=
 # CRON_SECRET=
 # XEDRION_CRAWL_SECRET=
+# XEDRUO_CENTRAL_AUTH_URL=https://auth.xedruo.com
+# XEDRUO_CENTRAL_AUTH_API_KEY=Added By Bright Emmanuel Emeka
+# XEDRION_SESSION_ENCRYPTION_KEY=Added By Bright Emmanuel Emeka
+# XEDRION_APP_ORIGIN=https://xedrion-ai.xedruo.com
