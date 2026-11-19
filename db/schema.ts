@@ -135,8 +135,6 @@ export const xedrionAiFeedbackEvaluations = pgTable(
   ],
 );
 
-// ---------------------------------------------------------------- chats & plugins
-// account_id is the Xedruo account id returned by the central authentication gateway.
 
 export const xedrionChats = pgTable(
   "xedrion_chats",
