@@ -223,6 +223,15 @@ export default function Home() {
   }, [syncAccount]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("auth_error") === "oauth_failed") {
+      setAuthError("Google sign-in or account linking could not be completed. Please try again.");
+      setAuthDialogOpen(true);
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
+  useEffect(() => {
     try {
       for (const key of [
         "xedruo.central.xedrion-ai",
@@ -869,8 +878,10 @@ export default function Home() {
       <XedrionAuthDialog
         open={authDialogOpen}
         onClose={() => setAuthDialogOpen(false)}
+        errorMessage={authError}
         onAuthenticated={() => {
           setAuthDialogOpen(false);
+          setAuthError("");
           void syncAccount();
         }}
       />
