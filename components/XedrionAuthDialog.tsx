@@ -7,11 +7,17 @@ type Props = {
   open: boolean;
   onClose: () => void;
   onAuthenticated: () => void;
+  errorMessage?: string;
 };
 
 type AuthMode = "sign-in" | "sign-up";
 
-export default function XedrionAuthDialog({ open, onClose, onAuthenticated }: Props) {
+export default function XedrionAuthDialog({
+  open,
+  onClose,
+  onAuthenticated,
+  errorMessage = "",
+}: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<AuthMode>("sign-in");
@@ -98,7 +104,7 @@ export default function XedrionAuthDialog({ open, onClose, onAuthenticated }: Pr
             If you used Xedrion before, sign in once with your Xedruo ID and password to connect your saved chats and plugins.
           </p>
         )}
-        {error && <p role="alert" style={{ background: "#51252b", padding: 10, borderRadius: 8, fontSize: 13 }}>{error}</p>}
+        {(error || errorMessage) && <p role="alert" style={{ background: "#51252b", padding: 10, borderRadius: 8, fontSize: 13 }}>{error || errorMessage}</p>}
         {mode === "sign-in" && (
           <button type="button" disabled={busy} onClick={() => void startGoogle("/api/auth/google/login/start")} style={{ ...buttonStyle, marginTop: 16 }}>
             {busy ? "Connecting…" : "Continue with Google"}
