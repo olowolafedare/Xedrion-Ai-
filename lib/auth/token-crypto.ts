@@ -23,6 +23,16 @@ function getEncryptionKey() {
     : Buffer.from(encoded, "base64");
 
   if (key.length !== 32) {
+    console.error("Xedrion encryption key format diagnostic", {
+      configured: true,
+      length: encoded.length,
+      isHex: /^[0-9a-fA-F]{64}$/.test(encoded),
+      base64DecodedBytes: Buffer.from(encoded, "base64").length,
+      hexDecodedBytes: /^[0-9a-fA-F]+$/.test(encoded)
+        ? Buffer.from(encoded, "hex").length
+        : null,
+    });
+
     throw new Error(
       "XEDRION_SESSION_ENCRYPTION_KEY must decode to 32 bytes."
     );
