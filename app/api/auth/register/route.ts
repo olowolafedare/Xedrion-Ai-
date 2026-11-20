@@ -49,6 +49,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  let failureStage = "central_auth_register";
+
   try {
     const result = await centralAuthRegister({
       phoneNumber: normalizedPhoneNumber,
@@ -75,6 +77,8 @@ export async function POST(request: NextRequest) {
       { success: true, next: "google_link", xedruoId: result.user.xedruoId },
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
+
+      failureStage = "seal_registration_cookie";
     response.cookies.set(REGISTRATION_COOKIE, sealRegistration(registration), registrationCookieOptions());
     return response;
   } catch (error) {
@@ -86,7 +90,10 @@ export async function POST(request: NextRequest) {
       });
     }
     console.error("Xedrion Central Auth registration failed.", {
+      failureStage,
       errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : "Unknown error",
+      stack: error instanceof Error ? error.stack : undefined,
     });
     return NextResponse.json(
       { error: "Unable to complete registration. Please try again." },
