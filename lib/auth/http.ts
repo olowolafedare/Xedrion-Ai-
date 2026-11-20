@@ -13,7 +13,7 @@ export function centralAuthErrorResponse(
   }
   const message = messages[status] ??
     (status === 429
-      ? "Too many authentication attempts. Please wait before trying again."
+      ? "Too many attempts"
       : status >= 500
         ? "Central Auth is temporarily unavailable. Please try again."
         : "Authentication could not be completed. Check your details and try again.");

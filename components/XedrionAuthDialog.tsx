@@ -92,8 +92,8 @@ export default function XedrionAuthDialog({
         </h2>
         <p style={{ color: "#bbb", fontSize: 14, lineHeight: 1.6 }}>
           {mode === "sign-up"
-            ? "Xedruo Central Auth manages your identity and password. Google linking is required to complete registration."
-            : "Sign in securely to Xedrion AI with your Google account."}
+            ? "Create"
+            : "Sign in"}
         </p>
         {(error || errorMessage) && <p role="alert" style={{ background: "#51252b", padding: 10, borderRadius: 8, fontSize: 13 }}>{error || errorMessage}</p>}
         {mode === "sign-in" && (
