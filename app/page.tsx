@@ -28,6 +28,34 @@ type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "jso
 type ResponseMode = "normal" | "essay" | "article" | "report" | "business_proposal" | "professional_letter" | "code";
 
 const quickGreeting = /^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.?\s]*$/i;
+const quickThanks = /^(ok(ay)?[ ,]+)?(thanks?( you)?( (a lot|so much|very much))?|thank you( (so|very) much)?|cheers)[!.?\s]*$|^(ok(ay)?|cool|great|nice|got it|alright|perfect)[!.?\s]*$/i;
+
+/** Reads the server's event stream and reports the growing answer text as it arrives. */
+async function readAnswerStream(response: Response, onText: (fullText: string) => void): Promise<SearchResult> {
+  const reader = response.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let full = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let boundary: number;
+    while ((boundary = buffer.indexOf("\n\n")) >= 0) {
+      const block = buffer.slice(0, boundary);
+      buffer = buffer.slice(boundary + 2);
+      const line = block.split("\n").find((l) => l.startsWith("data:"));
+      if (!line) continue;
+      let event: { type?: string; text?: string; answer?: string; message?: string };
+      try { event = JSON.parse(line.slice(5).trim()); } catch { continue; }
+      if (event.type === "delta" && event.text) { full += event.text; onText(full); }
+      else if (event.type === "error") throw new Error(event.message || "I couldn't complete that search. Please try again.");
+      else if (event.type === "done") { await reader.cancel().catch(() => undefined); return { answer: event.answer ?? full, sources: [] }; }
+    }
+  }
+  if (full.trim()) return { answer: full, sources: [] };
+  throw new Error("The answer stream ended unexpectedly. Please try again.");
+}
 
 function isFileGenerationIntent(prompt: string) {
   const text = prompt.trim().toLowerCase();
@@ -98,6 +126,8 @@ export default function Home() {
   const [gateCountdown, setGateCountdown] = useState(30);
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [streaming, setStreaming] = useState(false);
+  const [pendingLabel, setPendingLabel] = useState("Thinking…");
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuExpanded, setUserMenuExpanded] = useState(false);
@@ -294,16 +324,32 @@ export default function Home() {
     }
     try {
       let data: SearchResult;
+      let streamedIntoMessage = false;
       if (quickGreeting.test(q)) {
         data = { answer: /good morning/i.test(q) ? "Good morning! ☀️ How can I help you today?" : "Hello! 👋 What would you like to explore?", sources: [] };
+      } else if (quickThanks.test(q)) {
+        data = { answer: "You're welcome! Let me know if there's anything else I can help with.", sources: [] };
       } else {
-        const response = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, responseMode, conversation: priorMessages.map((m) => ({ role: m.role, content: m.content })) }) });
-        const payload = await response.json() as SearchResult & { error?: string };
-        data = payload;
-        if (!response.ok) throw new Error(payload.error || "I couldn't complete that search. Please try again.");
+        setPendingLabel(/\b(latest|news|today|current|search|look up|research|weather|scores?|prices?|results?)\b/i.test(q) ? "Searching the web…" : "Thinking…");
+        const response = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, responseMode, stream: true, conversation: priorMessages.map((m) => ({ role: m.role, content: m.content })) }) });
+        if ((response.headers.get("content-type") || "").includes("text/event-stream") && response.body) {
+          data = await readAnswerStream(response, (fullText) => {
+            const addMessage = !streamedIntoMessage;
+            streamedIntoMessage = true;
+            setStreaming(true);
+            setMessages((items) => addMessage
+              ? [...items, { role: "assistant", content: fullText, sources: [], responseMode }]
+              : items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: fullText } : item));
+          });
+        } else {
+          const payload = await response.json() as SearchResult & { error?: string };
+          data = payload;
+          if (!response.ok) throw new Error(payload.error || "I couldn't complete that search. Please try again.");
+        }
       }
       setResult(data);
-      setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
+      if (streamedIntoMessage) setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: data.answer } : item));
+      else setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
       if (accountId && chatId) {
         try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "assistant", content: data.answer, sources: data.sources || [] }); await loadChats(); }
         catch (error) { console.error("Could not save assistant message:", error instanceof Error ? error.message : error); }
@@ -311,7 +357,7 @@ export default function Home() {
     } catch (e) {
       setMessages((items) => { const copy = [...items]; const last = copy[copy.length - 1]; if (last?.role === "user" && last.content === q) copy.pop(); return copy; });
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
-    } finally { setLoading(false); }
+    } finally { setLoading(false); setStreaming(false); }
   }
 
   async function copyAnswer(content: string, preserveFormatting = false) {
@@ -672,8 +718,19 @@ export default function Home() {
     if (view === "New chat") newChat();
   }
 
-  // Keep the AI search workspace available to guests. Central Xedruo authentication
-  // enables account-linked features, but must never block the core search interface.
+  if (!accountEmail) {
+    return (
+      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#171717", color: "#f5f5f5", padding: 24, fontFamily: "Arial, sans-serif" }}>
+        <section style={{ width: "100%", maxWidth: 440, background: "#242424", border: "1px solid #414141", borderRadius: 18, padding: 28, boxSizing: "border-box" }}>
+          <div style={{ fontWeight: 900, letterSpacing: 2, fontSize: 13 }}>XEDRION AI</div>
+          <h1 style={{ fontSize: 28, margin: "24px 0 8px" }}>Get started with Xedrion AI</h1>
+          <p style={{ color: "#c4c4c4", fontSize: 14, lineHeight: 1.6 }}>Start here on Xedrion AI. The shared Xedruo login and registration experience will open securely, then return you to this Xedrion AI workspace.</p>
+          {authError && <p role="alert" style={{ background: "#4b2028", color: "#ffd6dc", padding: 12, borderRadius: 9, fontSize: 13 }}>{authError}</p>}
+          <button type="button" onClick={() => void googleSignIn()} disabled={authBusy} style={{ width: "100%", padding: 13, borderRadius: 999, border: "1px solid #666", background: "#fff", color: "#171717", fontWeight: 800, marginTop: 12, cursor: "pointer" }}>{authBusy ? "Opening secure login…" : "Get Started"}</button>
+        </section>
+      </main>
+    );
+  }
 
   return (
     <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
@@ -796,7 +853,7 @@ export default function Home() {
             </div></div>}
           </div>;
           })}
-          {(loading || toolLoading) && <div className="response-wrap pending-response"><div className="assistant-response"><div className="answer-text"><span className="spinner" /> {toolLoading ? (toolMode === "image" ? "Creating one image from your request…" : toolMode === "video" ? "Creating your video…" : "Preparing your file…") : "Searching and thinking…"} {toolLoading && <button className="retry-button" type="button" onClick={() => { mediaAbortRef.current?.abort(); mediaAbortRef.current = null; setToolLoading(false); setToolMode("search"); setToolError(""); }}>Stop</button>}</div></div></div>}
+          {((loading && !streaming) || toolLoading) && <div className="response-wrap pending-response"><div className="assistant-response"><div className="answer-text"><span className="spinner" /> {toolLoading ? (toolMode === "image" ? "Creating one image from your request…" : toolMode === "video" ? "Creating your video…" : "Preparing your file…") : pendingLabel} {toolLoading && <button className="retry-button" type="button" onClick={() => { mediaAbortRef.current?.abort(); mediaAbortRef.current = null; setToolLoading(false); setToolMode("search"); setToolError(""); }}>Stop</button>}</div></div></div>}
           <div ref={resultsEndRef} />
 
         </section>

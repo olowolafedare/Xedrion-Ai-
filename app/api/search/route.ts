@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { getCachedAnswer, incrementCacheHit, saveCachedAnswer } from "@/lib/answer-cache";
-import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provider";
+import { getXedrionModelConfigs } from "@/lib/model-provider";
+import { generateWithFailover } from "@/lib/model-stream";
 import { buildTaskProfileSummary, buildUniversalTaskInstructions, classifyXedrionTask } from "@/lib/task-intelligence";
 import { detectSportsCategory, fetchStructuredSportsData } from "@/lib/sports-data";
 
@@ -438,11 +439,13 @@ async function searchDuckDuckGoInstantAnswer(query: string): Promise<Source[]> {
 }
 
 export async function POST(request: NextRequest) {
+  const startedAt = Date.now();
   try {
     const body: unknown = await request.json();
     if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     const input = body as Record<string, unknown>;
     const query = typeof input.query === "string" ? input.query.trim() : "";
+    const wantsStream = input.stream === true;
     const requestedMode = typeof input.responseMode === "string" ? input.responseMode : "normal";
     const allowedModes = new Set(["normal", "essay", "article", "report", "business_proposal", "professional_letter", "code"]);
     const responseMode = allowedModes.has(requestedMode) ? requestedMode : "normal";
@@ -459,6 +462,15 @@ export async function POST(request: NextRequest) {
       : [];
     if (!query) return NextResponse.json({ error: "Enter a question to search." }, { status: 400 });
     if (query.length > 18000) return NextResponse.json({ error: "Your request is too long. Please keep it under 18,000 characters." }, { status: 400 });
+
+    // Instant replies for pleasantries: no search, no database, no model call.
+    const thanksTalk = /^(ok(ay)?[ ,]+)?(thanks?( you)?( (a lot|so much|very much))?|thank you( (so|very) much)?|cheers)[!.?\s]*$/i;
+    const byeTalk = /^(bye|goodbye|good night|see you|see ya)[!.?\s]*$/i;
+    const ackTalk = /^(ok(ay)?|cool|great|nice|got it|alright|perfect|no problem|sure)[!.?\s]*$/i;
+    if (thanksTalk.test(query) || byeTalk.test(query) || ackTalk.test(query)) {
+      const answer = byeTalk.test(query) ? "Goodbye! Come back any time." : thanksTalk.test(query) ? "You're welcome! Let me know if there's anything else I can help with." : "Glad that helps! What would you like to do next?";
+      return NextResponse.json({ answer, sources: [], cached: false, answerMode: "small_talk" });
+    }
 
     const taskProfile = classifyXedrionTask(query);
     const taskInstructions = [buildUniversalTaskInstructions(taskProfile), responseModeInstructions[responseMode] || ""].filter(Boolean).join("\n\n");
@@ -680,78 +692,77 @@ export async function POST(request: NextRequest) {
       },
     ];
 
-    let aiResponse: Response | null = null;
-    type ChatCompletionResponse = { choices?: Array<{ message?: { content?: string } }> };
-    let aiData: ChatCompletionResponse | null = null;
-    let activeProvider = "";
-    const providerFailures: Array<{ provider: string; status?: number; error?: string }> = [];
+    const preparedAt = Date.now();
+    // Normal chat does not need long hidden reasoning; keep it for reports, code and complex advice.
+    const reasoning: "low" | "medium" = responseMode === "normal" && !explicitLongForm && adviceDepth !== "complex" ? "low" : "medium";
+    const logTiming = (provider: string, firstTokenMs: number | null) => console.info("xedrion_timing", JSON.stringify({
+      stream: wantsStream, provider, searched: needsWebSearch,
+      prepMs: preparedAt - startedAt, modelFirstTokenMs: firstTokenMs,
+      firstWordMs: firstTokenMs === null ? null : preparedAt - startedAt + firstTokenMs,
+      totalMs: Date.now() - startedAt,
+    }));
+    const failureInfo = (rateLimited: boolean) => ({
+      message: rateLimited
+        ? "AI providers are temporarily rate-limited or unavailable. Please try again shortly."
+        : "AI providers could not generate an answer. Please try again shortly.",
+      status: rateLimited ? 429 : 502,
+    });
+    const finalize = async (text: string) => {
+      const finalAnswer = responseMode === "code" ? text.trim() : cleanAnswerText(text);
+      if (canUseDb && !needsWebSearch) await saveCachedAnswer(cacheQuery, finalAnswer, mergeSources(sources).slice(0, 8), 12);
+      return finalAnswer;
+    };
 
-    // Try providers in order: Groq first, then OpenRouter Qwen, then optional own host.
-    for (const modelConfig of modelConfigs) {
-      try {
-        const response = await fetch(modelConfig.endpoint, {
-          method: "POST",
-          headers: modelRequestHeaders(modelConfig.apiKey),
-          body: JSON.stringify({
-            model: modelConfig.model,
-            temperature: 0.2,
-            max_tokens: responseTokenBudget,
-            messages,
-          }),
-          signal: AbortSignal.timeout(25000),
-        });
-
-        if (!response.ok) {
-          const errorText = (await response.text()).slice(0, 500);
-          providerFailures.push({ provider: modelConfig.provider, status: response.status, error: errorText });
-          console.error("Xedrion provider failed; trying next provider", JSON.stringify({
-            provider: modelConfig.provider,
-            status: response.status,
-            retryAfter: response.headers.get("retry-after"),
-            body: errorText,
-          }));
-          continue;
-        }
-
-        const data = await response.json();
-        const answer = data?.choices?.[0]?.message?.content;
-        if (typeof answer !== "string" || !answer.trim()) {
-          providerFailures.push({ provider: modelConfig.provider, error: "Empty response" });
-          console.error("Xedrion provider returned empty answer; trying next provider", modelConfig.provider);
-          continue;
-        }
-
-        aiResponse = response;
-        aiData = data;
-        activeProvider = modelConfig.provider;
-        break;
-      } catch (error) {
-        providerFailures.push({ provider: modelConfig.provider, error: error instanceof Error ? error.message : "Request failed" });
-        console.error("Xedrion provider request errored; trying next provider", modelConfig.provider);
+    if (!wantsStream) {
+      const generated = await generateWithFailover(modelConfigs, messages, responseTokenBudget, { reasoning });
+      if (!generated.ok) {
+        const info = failureInfo(generated.rateLimited);
+        return NextResponse.json({
+          error: info.message, sources: [],
+          providerAttempts: generated.failures.map(({ provider, status }) => ({ provider, status })),
+        }, { status: info.status });
       }
+      logTiming(generated.provider, generated.firstTokenMs);
+      const finalAnswer = await finalize(generated.text);
+      return NextResponse.json({ answer: finalAnswer, sources: [], cached: false, searchProvider, modelProvider: generated.provider });
     }
 
-    if (!aiResponse || !aiData) {
-      const wasRateLimited = providerFailures.some((failure) => failure.status === 429);
-      return NextResponse.json({
-        error: wasRateLimited
-          ? "AI providers are temporarily rate-limited or unavailable. Please try again shortly."
-          : "AI providers could not generate an answer. Please try again shortly.",
-        sources: [],
-        providerAttempts: providerFailures.map(({ provider, status }) => ({ provider, status })),
-      }, { status: wasRateLimited ? 429 : 502 });
-    }
-
-    console.info("Xedrion answer generated", JSON.stringify({ provider: activeProvider, fallbackUsed: activeProvider !== modelConfigs[0]?.provider }));
-    const answer = aiData.choices?.[0]?.message?.content;
-    if (typeof answer !== "string" || !answer.trim()) {
-      return NextResponse.json({ error: "The configured AI model returned an empty answer. Please try again.", sources }, { status: 502 });
-    }
-
-    const finalAnswer = responseMode === "code" ? answer.trim() : cleanAnswerText(answer);
-    const responseSources: Source[] = mergeSources(sources).slice(0, 8);
-    if (canUseDb && !needsWebSearch) await saveCachedAnswer(cacheQuery, finalAnswer, responseSources, 12);
-    return NextResponse.json({ answer: finalAnswer, sources: [], cached: false, searchProvider, modelProvider: activeProvider });
+    // Streaming: the browser receives words as they are written instead of waiting for the whole answer.
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        const send = (payload: unknown) => {
+          try { controller.enqueue(encoder.encode("data: " + JSON.stringify(payload) + "\n\n")); } catch { /* client went away */ }
+        };
+        try {
+          send({ type: "start" });
+          const generated = await generateWithFailover(modelConfigs, messages, responseTokenBudget, {
+            reasoning,
+            onDelta: (text) => send({ type: "delta", text }),
+          });
+          if (!generated.ok) {
+            const info = failureInfo(generated.rateLimited);
+            send({ type: "error", status: info.status, message: info.message });
+          } else {
+            logTiming(generated.provider, generated.firstTokenMs);
+            const finalAnswer = await finalize(generated.text);
+            send({ type: "done", answer: finalAnswer, modelProvider: generated.provider, searchProvider });
+          }
+        } catch (error) {
+          console.error("Xedrion stream error:", error);
+          send({ type: "error", status: 500, message: "The answer could not be completed. Please try again." });
+        } finally {
+          try { controller.close(); } catch { /* already closed */ }
+        }
+      },
+    });
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        "X-Accel-Buffering": "no",
+      },
+    });
   } catch (error) {
     console.error("Xedrion search API error:", error);
     return NextResponse.json({ error: "The search request timed out or failed. Please try again." }, { status: 500 });
