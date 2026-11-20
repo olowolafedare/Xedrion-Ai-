@@ -1,55 +1,96 @@
-import type { NextRequest } from "next/server";
+import "server-only";
 
-function authOrigin() {
-  return (process.env.XEDRUO_AUTH_ORIGIN || "https://xedruo.com").replace(/\/$/, "");
+import {
+  centralAuthMe,
+  centralAuthRefresh,
+  CentralAuthError,
+  type CentralAuthIdentity,
+} from "./auth/central-auth";
+import {
+  getCurrentSession,
+  revokeCurrentSession,
+  updateSessionTokens,
+} from "./auth/session-store";
+
+export type AuthedUser = {
+  userId: string;
+  identity: CentralAuthIdentity | null;
+};
+
+async function refreshAccessToken(input: {
+  sessionId: string;
+  refreshToken: string;
+}) {
+  const tokens = await centralAuthRefresh(input.refreshToken);
+  await updateSessionTokens({
+    sessionId: input.sessionId,
+    accessToken: tokens.accessToken,
+    refreshToken: tokens.refreshToken,
+    expiresIn: tokens.expiresIn,
+  });
+  return tokens.accessToken;
 }
-const COMPANY_SLUG = "xedrion-ai";
-const CACHE_TTL_MS = 30_000;
-const CACHE_MAX = 500;
 
-const cache = new Map<string, { userId: string; expires: number }>();
+export async function verifyUser(_request?: Request): Promise<AuthedUser | null> {
+  const current = await getCurrentSession();
+  if (!current) return null;
 
-export type AuthedUser = { userId: string };
+  if (current.session.authMode === "local_application_google") {
+    return { userId: current.accountId, identity: null };
+  }
 
-export function bearerToken(request: NextRequest): string {
-  return (request.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-}
-
-/**
- * Verifies the caller's Xedruo session by asking the central authentication
- * gateway (the same /session/validate call the web client uses) and returns the
- * stable Xedruo account id. Returns null for missing or invalid sessions.
- */
-export async function verifyUser(request: NextRequest): Promise<AuthedUser | null> {
-  const token = bearerToken(request);
-  if (!token || token.length > 8192) return null;
-
-  const hit = cache.get(token);
-  if (hit && hit.expires > Date.now()) return { userId: hit.userId };
-
-  try {
-    // The gateway only answers requests whose Origin matches this app's registered origin.
-    const appOrigin = (process.env.XEDRION_APP_ORIGIN || new URL(request.url).origin).replace(/\/$/, "");
-    const response = await fetch(authOrigin() + "/api/auth/session/validate", {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=UTF-8", Authorization: "Bearer " + token, Origin: appOrigin },
-      body: JSON.stringify({ companySlug: COMPANY_SLUG }),
-      cache: "no-store",
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!response.ok) return null;
-    const data = (await response.json().catch(() => null)) as { identity?: { xedruo_id?: unknown } } | null;
-    const id = data?.identity?.xedruo_id;
-    if (typeof id !== "string" && typeof id !== "number") return null;
-    const userId = String(id).trim();
-    if (!userId || userId.length > 200) return null;
-
-    if (cache.size >= CACHE_MAX) cache.clear();
-    cache.set(token, { userId, expires: Date.now() + CACHE_TTL_MS });
-    return { userId };
-  } catch {
+  const { accessTokenExpiresAt, accessToken, refreshToken } = current.session;
+  if (!accessToken || !refreshToken || !accessTokenExpiresAt) {
+    await revokeCurrentSession();
     return null;
+  }
+
+  let token = accessToken;
+  let refreshed = false;
+  try {
+    if (accessTokenExpiresAt.getTime() <= Date.now() + 60_000) {
+      token = await refreshAccessToken({
+        sessionId: current.session.id,
+        refreshToken,
+      });
+      refreshed = true;
+    }
+
+    let result;
+    try {
+      result = await centralAuthMe(token);
+    } catch (error) {
+      if (
+        error instanceof CentralAuthError &&
+        error.status === 401 &&
+        !refreshed
+      ) {
+        token = await refreshAccessToken({
+          sessionId: current.session.id,
+          refreshToken,
+        });
+        result = await centralAuthMe(token);
+      } else {
+        throw error;
+      }
+    }
+
+    if (!result.user?.id || result.user.id !== current.accountId) {
+      await revokeCurrentSession();
+      return null;
+    }
+    return { userId: current.accountId, identity: result.user };
+  } catch (error) {
+    if (
+      error instanceof CentralAuthError &&
+      [401, 403, 404].includes(error.status)
+    ) {
+      await revokeCurrentSession();
+      return null;
+    }
+    throw error;
   }
 }
 
-export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

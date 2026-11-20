@@ -1,10 +1,21 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import MonetagLoader from "./monetag-loader";
+import PwaRegister from "./pwa-register";
 
 export const metadata: Metadata = {
   title: "XEDRION AI — Search beyond limits",
   description: "A worldwide AI search engine with sourced answers, built for curious minds everywhere.",
+  manifest: "/manifest.webmanifest",
+  applicationName: "Xedrion AI",
+  appleWebApp: { capable: true, title: "Xedrion AI", statusBarStyle: "black-translucent" },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.svg", type: "image/svg+xml", sizes: "192x192" },
+      { url: "/icons/icon-512.svg", type: "image/svg+xml", sizes: "512x512" },
+    ],
+    apple: "/icons/icon-192.svg",
+  },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -30,6 +41,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       </head>
       <body>
         <MonetagLoader />
+        <PwaRegister />
         {children}
         <footer style={{ padding: "8px 12px", textAlign: "center", fontSize: "11px", color: "#64748b" }}>
           <a href="https://sportscore.com/" rel="dofollow" title="Sports data by SportScore" style={{ color: "inherit", textDecoration: "none" }}>Powered by SportScore</a>

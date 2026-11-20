@@ -1,21 +1,22 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { createXedruoAuth } from "@/src/lib/xedruo-auth-client";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import XedrionAuthDialog from "@/components/XedrionAuthDialog";
+import * as XLSX from "xlsx";
 
 async function chatFetch(path: string, method = "GET", body?: unknown) {
-  const token = await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).getAccessToken();
   const response = await fetch(path, {
     method,
-    headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error((payload as { error?: string }).error || "Request failed.");
   return payload as Record<string, unknown>;
 }
-import * as XLSX from "xlsx";
 
 type Source = { title: string; url: string; snippet?: string; datePublished?: string };
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
@@ -28,34 +29,6 @@ type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "jso
 type ResponseMode = "normal" | "essay" | "article" | "report" | "business_proposal" | "professional_letter" | "code";
 
 const quickGreeting = /^(hi|hello|hey|good morning|good afternoon|good evening|how are you)[!.?\s]*$/i;
-const quickThanks = /^(ok(ay)?[ ,]+)?(thanks?( you)?( (a lot|so much|very much))?|thank you( (so|very) much)?|cheers)[!.?\s]*$|^(ok(ay)?|cool|great|nice|got it|alright|perfect)[!.?\s]*$/i;
-
-/** Reads the server's event stream and reports the growing answer text as it arrives. */
-async function readAnswerStream(response: Response, onText: (fullText: string) => void): Promise<SearchResult> {
-  const reader = response.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  let full = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    let boundary: number;
-    while ((boundary = buffer.indexOf("\n\n")) >= 0) {
-      const block = buffer.slice(0, boundary);
-      buffer = buffer.slice(boundary + 2);
-      const line = block.split("\n").find((l) => l.startsWith("data:"));
-      if (!line) continue;
-      let event: { type?: string; text?: string; answer?: string; message?: string };
-      try { event = JSON.parse(line.slice(5).trim()); } catch { continue; }
-      if (event.type === "delta" && event.text) { full += event.text; onText(full); }
-      else if (event.type === "error") throw new Error(event.message || "I couldn't complete that search. Please try again.");
-      else if (event.type === "done") { await reader.cancel().catch(() => undefined); return { answer: event.answer ?? full, sources: [] }; }
-    }
-  }
-  if (full.trim()) return { answer: full, sources: [] };
-  throw new Error("The answer stream ended unexpectedly. Please try again.");
-}
 
 function isFileGenerationIntent(prompt: string) {
   const text = prompt.trim().toLowerCase();
@@ -126,8 +99,6 @@ export default function Home() {
   const [gateCountdown, setGateCountdown] = useState(30);
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [streaming, setStreaming] = useState(false);
-  const [pendingLabel, setPendingLabel] = useState("Thinking…");
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [userMenuExpanded, setUserMenuExpanded] = useState(false);
@@ -156,7 +127,8 @@ export default function Home() {
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
-  const [accountId, setAccountId] = useState("");
+  const [hasAccount, setHasAccount] = useState(false);
+  const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
   const [feedbackForIndex, setFeedbackForIndex] = useState<number | null>(null);
@@ -209,30 +181,70 @@ export default function Home() {
     try { localStorage.setItem("xedrion-pinned-chats", JSON.stringify(pinnedChatIds)); } catch { /* browser storage may be unavailable */ }
   }, [pinnedChatIds]);
 
-  useEffect(() => {
-    let active = true;
-    const syncAccount = async () => {
-      try {
-        const auth = createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" });
-        const session = auth.getSession();
-        if (!session?.access_token) throw new Error("No central session");
-        const result = await auth.getAccess();
-        if (!active) return;
-        const id = result?.identity?.xedruo_id;
-        setAccountEmail(id ? "Xedruo ID " + id : "Xedruo account");
-        setAccountId(id ? String(id) : "");
-        setActiveChatId(null);
-        if (id) await loadChats(); else setChats([]);
-      } catch {
-        if (!active) return;
-        setAccountEmail("");
-        setAccountId("");
-        setChats([]);
-        setActiveChatId(null);
+  const syncAccount = useCallback(async () => {
+    try {
+      const response = await fetch("/api/auth/session", {
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const session = await response.json();
+      if (!response.ok || session.authenticated !== true) {
+        throw new Error("No authenticated Xedrion session.");
       }
-    };
+
+      setHasAccount(true);
+      setAccountEmail(
+        session.displayName ||
+        session.email ||
+        (session.xedruoId ? "Xedruo ID " + session.xedruoId : "Xedruo account"),
+      );
+      setActiveChatId(null);
+      const [chatsResponse, pluginsResponse] = await Promise.all([
+        fetch("/api/chats", { credentials: "same-origin", cache: "no-store" }),
+        fetch("/api/plugins", { credentials: "same-origin", cache: "no-store" }),
+      ]);
+      const [chatsPayload, pluginsPayload] = await Promise.all([
+        chatsResponse.json().catch(() => ({})),
+        pluginsResponse.json().catch(() => ({})),
+      ]);
+      setChats(chatsResponse.ok && Array.isArray(chatsPayload.chats) ? chatsPayload.chats : []);
+      setPlugins(pluginsResponse.ok && Array.isArray(pluginsPayload.plugins) ? pluginsPayload.plugins : []);
+    } catch {
+      setAccountEmail("");
+      setHasAccount(false);
+      setChats([]);
+      setPlugins([]);
+      setActiveChatId(null);
+    }
+  }, []);
+
+  useEffect(() => {
     void syncAccount();
-    return () => { active = false; };
+  }, [syncAccount]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("auth_error") === "oauth_failed") {
+      setAuthError("Google sign-in or account linking could not be completed. Please try again.");
+      setAuthDialogOpen(true);
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      for (const key of [
+        "xedruo.central.xedrion-ai",
+        "xedruo.central.xedrion-ai.pkce",
+        "xedruo.central.xedrion-ai.oauth-state",
+        "xedruo.central.xedrion-ai.return",
+      ]) {
+        sessionStorage.removeItem(key);
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Browser storage may be unavailable.
+    }
   }, []);
 
   async function loadChats() {
@@ -260,9 +272,18 @@ export default function Home() {
   async function googleSignIn(switchAccount = false) {
     setAuthBusy(true); setAuthError("");
     try {
-      const auth = createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" });
-      if (switchAccount) await auth.signOut();
-      await auth.signInWithGoogle();
+      if (switchAccount) await signOutXedrion();
+      const response = await fetch("/api/auth/google/login/start", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Google sign-in could not be started.");
+      if (typeof payload.authorizationUrl !== "string" || !payload.authorizationUrl.startsWith("https://")) {
+        throw new Error("Central Auth returned an invalid Google authorization URL.");
+      }
+      window.location.assign(payload.authorizationUrl);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : "Google sign-in failed.");
       setAuthBusy(false);
@@ -270,14 +291,22 @@ export default function Home() {
   }
 
   async function signOutXedrion() {
-    try { await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).signOut(); }
-    finally {
-      setAccountEmail("");
-      setAccountId("");
-      setMessages([]);
-      setActiveChatId(null);
-      setChats([]);
+    try {
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+      if (!response.ok) throw new Error("Unable to complete sign-out.");
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : "Unable to complete sign-out.");
     }
+    setAccountEmail("");
+    setHasAccount(false);
+    setMessages([]);
+    setActiveChatId(null);
+    setChats([]);
+    setPlugins([]);
   }
 
   function newChat() {
@@ -311,53 +340,37 @@ export default function Home() {
     setMessages((items) => [...items, { role: "user", content: q }]);
     setQuery(""); setLoading(true); setError(""); setResult(null); setActiveView("Search");
     let chatId = activeChatId;
-    if (accountId && !chatId) {
+    if (hasAccount && !chatId) {
       try {
         const created = await chatFetch("/api/chats", "POST", { title: q.slice(0, 80) || "New chat" });
         const chat = created.chat as ChatItem | undefined;
         if (chat) { chatId = chat.id; setActiveChatId(chat.id); setChats((items) => [chat, ...items.filter((item) => item.id !== chat.id)]); }
       } catch (error) { console.error("Could not create saved chat:", error instanceof Error ? error.message : error); }
     }
-    if (accountId && chatId) {
+    if (hasAccount && chatId) {
       try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "user", content: q, sources: [] }); }
       catch (error) { console.error("Could not save user message:", error instanceof Error ? error.message : error); }
     }
     try {
       let data: SearchResult;
-      let streamedIntoMessage = false;
       if (quickGreeting.test(q)) {
         data = { answer: /good morning/i.test(q) ? "Good morning! ☀️ How can I help you today?" : "Hello! 👋 What would you like to explore?", sources: [] };
-      } else if (quickThanks.test(q)) {
-        data = { answer: "You're welcome! Let me know if there's anything else I can help with.", sources: [] };
       } else {
-        setPendingLabel(/\b(latest|news|today|current|search|look up|research|weather|scores?|prices?|results?)\b/i.test(q) ? "Searching the web…" : "Thinking…");
-        const response = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, responseMode, stream: true, conversation: priorMessages.map((m) => ({ role: m.role, content: m.content })) }) });
-        if ((response.headers.get("content-type") || "").includes("text/event-stream") && response.body) {
-          data = await readAnswerStream(response, (fullText) => {
-            const addMessage = !streamedIntoMessage;
-            streamedIntoMessage = true;
-            setStreaming(true);
-            setMessages((items) => addMessage
-              ? [...items, { role: "assistant", content: fullText, sources: [], responseMode }]
-              : items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: fullText } : item));
-          });
-        } else {
-          const payload = await response.json() as SearchResult & { error?: string };
-          data = payload;
-          if (!response.ok) throw new Error(payload.error || "I couldn't complete that search. Please try again.");
-        }
+        const response = await fetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query: q, responseMode, conversation: priorMessages.map((m) => ({ role: m.role, content: m.content })) }) });
+        const payload = await response.json() as SearchResult & { error?: string };
+        data = payload;
+        if (!response.ok) throw new Error(payload.error || "I couldn't complete that search. Please try again.");
       }
       setResult(data);
-      if (streamedIntoMessage) setMessages((items) => items.map((item, index) => index === items.length - 1 && item.role === "assistant" ? { ...item, content: data.answer } : item));
-      else setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
-      if (accountId && chatId) {
+      setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
+      if (hasAccount && chatId) {
         try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "assistant", content: data.answer, sources: data.sources || [] }); await loadChats(); }
         catch (error) { console.error("Could not save assistant message:", error instanceof Error ? error.message : error); }
       }
     } catch (e) {
       setMessages((items) => { const copy = [...items]; const last = copy[copy.length - 1]; if (last?.role === "user" && last.content === q) copy.pop(); return copy; });
       setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
-    } finally { setLoading(false); setStreaming(false); }
+    } finally { setLoading(false); }
   }
 
   async function copyAnswer(content: string, preserveFormatting = false) {
@@ -537,7 +550,7 @@ export default function Home() {
           setGeneratedImage(data.image);
           setToolMode("search");
           setMessages((items) => [...items, { role: "assistant", content: "Created one image based on your request.", imageUrl: data.image }]);
-          if (accountId) {
+          if (hasAccount) {
             try {
               let chatId = activeChatId;
               if (!chatId) {
@@ -625,7 +638,7 @@ export default function Home() {
       return;
     }
     if (!window.confirm("Delete this chat? This action cannot be undone.")) return;
-    if (!accountId) {
+    if (!hasAccount) {
       if (chatId === activeChatId) newChat();
       setChats((items) => items.filter((item) => item.id !== chatId));
       setPinnedChatIds((ids) => ids.filter((id) => id !== chatId));
@@ -645,11 +658,14 @@ export default function Home() {
 
 
   async function pluginRequest(path: string, method = "GET", body?: unknown) {
-    let token = "";
-    try { token = await createXedruoAuth({ companySlug: "xedrion-ai", callbackPath: "/auth/finish" }).getAccessToken(); }
-    catch { throw new Error("Sign in to connect and manage plugins."); }
-    const response = await fetch(path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: body === undefined ? undefined : JSON.stringify(body) });
-    const payload = await response.json();
+    const response = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "Plugin request failed.");
     return payload;
   }
@@ -718,19 +734,8 @@ export default function Home() {
     if (view === "New chat") newChat();
   }
 
-  if (!accountEmail) {
-    return (
-      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#171717", color: "#f5f5f5", padding: 24, fontFamily: "Arial, sans-serif" }}>
-        <section style={{ width: "100%", maxWidth: 440, background: "#242424", border: "1px solid #414141", borderRadius: 18, padding: 28, boxSizing: "border-box" }}>
-          <div style={{ fontWeight: 900, letterSpacing: 2, fontSize: 13 }}>XEDRION AI</div>
-          <h1 style={{ fontSize: 28, margin: "24px 0 8px" }}>Get started with Xedrion AI</h1>
-          <p style={{ color: "#c4c4c4", fontSize: 14, lineHeight: 1.6 }}>Start here on Xedrion AI. The shared Xedruo login and registration experience will open securely, then return you to this Xedrion AI workspace.</p>
-          {authError && <p role="alert" style={{ background: "#4b2028", color: "#ffd6dc", padding: 12, borderRadius: 9, fontSize: 13 }}>{authError}</p>}
-          <button type="button" onClick={() => void googleSignIn()} disabled={authBusy} style={{ width: "100%", padding: 13, borderRadius: 999, border: "1px solid #666", background: "#fff", color: "#171717", fontWeight: 800, marginTop: 12, cursor: "pointer" }}>{authBusy ? "Opening secure login…" : "Get Started"}</button>
-        </section>
-      </main>
-    );
-  }
+  // Keep the AI search workspace available to guests. Central Xedruo authentication
+  // enables account-linked features, but must never block the core search interface.
 
   return (
     <main className={`app-shell ${menuOpen ? "menu-open" : ""}`}>
@@ -741,7 +746,7 @@ export default function Home() {
             <span className="nav-grid-icon" aria-hidden="true"><i /><i /><i /><i /></span>
           </button>
         </div>
-        <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => void googleSignIn()} disabled={authBusy}>Get Started</button>}<button type="button" className="top-icon-button" onClick={newChat} aria-label="New chat" title="New chat">✎</button><div className="top-actions-anchor"><button type="button" className="top-icon-button" aria-label="Current chat options" aria-expanded={topActionsOpen} onClick={() => { setTopActionsOpen((open) => !open); setChatMenuOpenId(null); }}>⋯</button>{topActionsOpen && <div className="chat-action-menu top-action-menu" role="menu"><button role="menuitem" onClick={() => void shareChat()}>↗ <span>Share current chat</span></button><button role="menuitem" onClick={() => activeChatId ? togglePin(activeChatId) : setActionNotice("Start and save a chat before pinning it.")}>⌖ <span>{activeChatId && pinnedChatIds.includes(activeChatId) ? "Unpin current chat" : "Pin current chat"}</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat()}>⌫ <span>Delete current chat</span></button></div>}</div></div>
+        <div className="topbar-right">{!accountEmail && <button className="signin-top" onClick={() => setAuthDialogOpen(true)}>Get Started</button>}<button type="button" className="top-icon-button" onClick={newChat} aria-label="New chat" title="New chat">✎</button><div className="top-actions-anchor"><button type="button" className="top-icon-button" aria-label="Current chat options" aria-expanded={topActionsOpen} onClick={() => { setTopActionsOpen((open) => !open); setChatMenuOpenId(null); }}>⋯</button>{topActionsOpen && <div className="chat-action-menu top-action-menu" role="menu"><button role="menuitem" onClick={() => void shareChat()}>↗ <span>Share current chat</span></button><button role="menuitem" onClick={() => activeChatId ? togglePin(activeChatId) : setActionNotice("Start and save a chat before pinning it.")}>⌖ <span>{activeChatId && pinnedChatIds.includes(activeChatId) ? "Unpin current chat" : "Pin current chat"}</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat()}>⌫ <span>Delete current chat</span></button></div>}</div></div>
       </header>
 
       {menuOpen && <button className="menu-backdrop" aria-label="Close menu" onClick={() => setMenuOpen(false)} />}
@@ -771,7 +776,7 @@ export default function Home() {
       <input ref={photoInput} className="hidden-file-input" type="file" accept="image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
-        {activeView === "User" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "Sign in to your Xedrion AI account."}</p>{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => void googleSignIn()}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void signOutXedrion()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
+        {activeView === "User" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "Sign in to your Xedrion AI account."}</p>{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => setAuthDialogOpen(true)}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void signOutXedrion()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
           <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect MCP-compatible tools to your Xedrion workspace. Each connection belongs to your signed-in account.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div>
           {pluginError && <div className="notice error"><p>{pluginError}</p></div>}
           {pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
@@ -853,7 +858,7 @@ export default function Home() {
             </div></div>}
           </div>;
           })}
-          {((loading && !streaming) || toolLoading) && <div className="response-wrap pending-response"><div className="assistant-response"><div className="answer-text"><span className="spinner" /> {toolLoading ? (toolMode === "image" ? "Creating one image from your request…" : toolMode === "video" ? "Creating your video…" : "Preparing your file…") : pendingLabel} {toolLoading && <button className="retry-button" type="button" onClick={() => { mediaAbortRef.current?.abort(); mediaAbortRef.current = null; setToolLoading(false); setToolMode("search"); setToolError(""); }}>Stop</button>}</div></div></div>}
+          {(loading || toolLoading) && <div className="response-wrap pending-response"><div className="assistant-response"><div className="answer-text"><span className="spinner" /> {toolLoading ? (toolMode === "image" ? "Creating one image from your request…" : toolMode === "video" ? "Creating your video…" : "Preparing your file…") : "Searching and thinking…"} {toolLoading && <button className="retry-button" type="button" onClick={() => { mediaAbortRef.current?.abort(); mediaAbortRef.current = null; setToolLoading(false); setToolMode("search"); setToolError(""); }}>Stop</button>}</div></div></div>}
           <div ref={resultsEndRef} />
 
         </section>
@@ -870,6 +875,16 @@ export default function Home() {
           <button className="ad-gate-skip" type="button" onClick={() => setShowVideoGate(false)}>Continue to AI</button>
         </section>
       </div>}
+      <XedrionAuthDialog
+        open={authDialogOpen}
+        onClose={() => setAuthDialogOpen(false)}
+        errorMessage={authError}
+        onAuthenticated={() => {
+          setAuthDialogOpen(false);
+          setAuthError("");
+          void syncAccount();
+        }}
+      />
       <footer className="footer">Xedrion can make mistakes. Check important information.</footer>
     </main>
   );
