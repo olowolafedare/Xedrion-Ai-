@@ -442,7 +442,7 @@ async function searchDuckDuckGoInstantAnswer(query: string): Promise<Source[]> {
 export async function POST(request: NextRequest) {
   const startedAt = Date.now();
   try {
-    const body: unknown = await readLimitedJson(request, 96 * 1024);
+    const body: unknown = await readLimitedJson(request, 192 * 1024);
     if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     const input = body as Record<string, unknown>;
     const query = typeof input.query === "string" ? input.query.trim() : "";
