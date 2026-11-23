@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readLimitedJson, RequestBodyError } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const parsed = await readLimitedJson(request, 8 * 1024);
+    const body = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
     if (!prompt) return NextResponse.json({ error: "Describe the video you want to create." }, { status: 400 });
     if (prompt.length > 4000) return NextResponse.json({ error: "Video descriptions must be under 4,000 characters." }, { status: 400 });
@@ -42,6 +44,7 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ error: "The video provider returned neither a video URL nor a recognized job ID. Configure an adapter matching the provider's API response." }, { status: 502 });
   } catch (error) {
+    if (error instanceof RequestBodyError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error("Video generation error:", error);
     return NextResponse.json({ error: "Video generation request timed out or failed. Please try again." }, { status: 500 });
   }
