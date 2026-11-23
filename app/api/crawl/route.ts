@@ -68,6 +68,31 @@ function extractPage(html: string, pageUrl: string) {
   return { title: title || pageUrl, description, content, language, links: [...new Set(links)] };
 }
 
+async function readTextLimited(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) throw new Error("Response body is unavailable.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let text = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel("Response exceeded the configured size limit.");
+        throw new Error("Response is too large.");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function robotsAllows(url: URL): Promise<boolean> {
   try {
     const robotsUrl = new URL("/robots.txt", url.origin);
@@ -78,7 +103,7 @@ async function robotsAllows(url: URL): Promise<boolean> {
     });
     if (response.status === 404) return true;
     if (!response.ok) return false;
-    const text = (await response.text()).slice(0, 100_000);
+    const text = await readTextLimited(response, 100_000);
     let applies = false;
     const disallow: string[] = [];
     for (const rawLine of text.split(/\r?\n/)) {
@@ -122,7 +147,7 @@ async function fetchPublicHtml(startUrl: URL) {
     if (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) throw new Error("Not an HTML page.");
     const length = Number(response.headers.get("content-length") || 0);
     if (length > MAX_HTML_CHARS) throw new Error("Page is too large.");
-    const html = (await response.text()).slice(0, MAX_HTML_CHARS);
+    const html = await readTextLimited(response, MAX_HTML_CHARS);
     return { url: current, html };
   }
   throw new Error("Too many redirects.");
