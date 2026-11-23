@@ -31,7 +31,12 @@ export async function POST(request: NextRequest) {
     const parsed = await readLimitedJson(request, 8 * 1024);
     body = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
   } catch (error) {
-    if (error instanceof RequestBodyError) return NextResponse.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+    if (error instanceof RequestBodyError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
     return NextResponse.json({ error: "Invalid sign-in request." }, { status: 400, headers: { "Cache-Control": "no-store" } });
   }
   const xedruoId = typeof body?.xedruoId === "string" ? body.xedruoId.trim() : "";
