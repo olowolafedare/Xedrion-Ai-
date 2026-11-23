@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
 
-      failureStage = "seal_registration_cookie";
+    failureStage = "seal_registration_cookie";
     response.cookies.set(REGISTRATION_COOKIE, sealRegistration(registration), registrationCookieOptions());
     return response;
   } catch (error) {
