@@ -740,6 +740,7 @@ export async function POST(request: NextRequest) {
           const generated = await generateWithFailover(modelConfigs, messages, responseTokenBudget, {
             reasoning,
             onDelta: (text) => send({ type: "delta", text }),
+            onReset: () => send({ type: "reset" }),
           });
           if (!generated.ok) {
             const info = failureInfo(generated.rateLimited);
