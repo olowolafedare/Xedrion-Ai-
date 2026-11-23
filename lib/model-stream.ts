@@ -24,7 +24,7 @@ function orderByHealth(configs: XedrionModelConfig[]): XedrionModelConfig[] {
 
 function visibleText(raw: string) {
   // Some models emit hidden reasoning in <think> tags; never show it.
-  return raw.replace(/<think>[\\s\\S]*?<\\/think>/g, "").replace(/<think>[\\s\\S]*$/, "");
+  return raw.replace(/<think>[\s\S]*?<\/think>/g, "").replace(/<think>[\s\S]*$/, "");
 }
 
 async function streamOne(
@@ -67,7 +67,7 @@ async function streamOne(
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
         let newline: number;
-        while ((newline = buffer.indexOf("\\n")) >= 0) {
+        while ((newline = buffer.indexOf("\n")) >= 0) {
           const line = buffer.slice(0, newline).trim();
           buffer = buffer.slice(newline + 1);
           if (!line.startsWith("data:")) continue;
