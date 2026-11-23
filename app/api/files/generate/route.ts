@@ -11,7 +11,9 @@ export const dynamic = "force-dynamic";
 type FileKind = "txt" | "md" | "csv" | "json" | "xlsx" | "docx" | "pptx" | "pdf";
 
 function csvCell(value: string) {
-  return '"' + value.replace(/"/g, '""') + '"';
+  // Quoting alone does not stop spreadsheet applications evaluating formulas.
+  const safeValue = /^[\\u0000-\\u0020]*[=+\\-@]/.test(value) ? "'" + value : value;
+  return '"' + safeValue.replace(/"/g, '""') + '"';
 }
 function safeName(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "xedrion-document";
@@ -81,6 +83,9 @@ export async function POST(request: NextRequest) {
       pptx.layout = "LAYOUT_WIDE";
       const chunks = content.split(/\n(?=\s*(?:#{1,3}\s|\d+[.)]\s))/).filter(Boolean);
       const slides = chunks.length ? chunks : [content];
+      if (slides.length > 100) {
+        return NextResponse.json({ error: "PowerPoint generation is limited to 100 slides per file." }, { status: 413 });
+      }
       for (let i = 0; i < slides.length; i++) {
         const slide = pptx.addSlide();
         const lines = slides[i].split(/\r?\n/);
