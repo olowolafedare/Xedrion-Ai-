@@ -118,7 +118,7 @@ html,body{background:#fff;color:#171717}
 .feedback-panel button[type=submit]{background:#171717;color:#fff;border-color:#171717}
 
 
-/* Chat history actions and ChatGPT-style conversation navigation */
+/* Chat history actions and conversation navigation */
 .topbar-right{gap:7px}
 .top-icon-button{width:36px;height:36px;display:grid;place-items:center;flex:0 0 36px;border:1px solid transparent;border-radius:10px;background:transparent;color:#222;font:24px/1 'Inter',sans-serif;cursor:pointer}
 .top-icon-button:hover,.top-icon-button[aria-expanded="true"]{background:#f4f4f4;border-color:#e5e5e5}
