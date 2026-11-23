@@ -45,7 +45,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true, message: "Feedback saved for review." });
   } catch (error) {
-    if (error instanceof RequestBodyError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof RequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Xedrion feedback endpoint error:", error);
     return NextResponse.json({ error: "Could not save feedback right now." }, { status: 500 });
   }
