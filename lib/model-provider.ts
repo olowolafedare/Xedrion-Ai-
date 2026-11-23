@@ -34,7 +34,7 @@ export function getXedrionModelConfigs(): XedrionModelConfig[] {
       provider: "openrouter",
       endpoint: "https://openrouter.ai/api/v1/chat/completions",
       apiKey: openRouterKey,
-      model: process.env.OPENROUTER_BACKUP_MODEL?.trim() || "qwen/qwen3-4b:free",
+      model: process.env.OPENROUTER_BACKUP_MODEL?.trim() || "openrouter/free",
     });
   }
 
