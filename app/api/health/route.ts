@@ -12,6 +12,9 @@ export async function GET() {
   const modelConfigs = getXedrionModelConfigs();
   const aiProviders = modelConfigs.map((config) => config.provider);
   const aiConfigured = modelConfigs.length > 0;
+  const selfHostedModelConfigured = aiProviders.includes("self_hosted");
+  const openRouterBackupConfigured = aiProviders.includes("openrouter");
+  const geminiBackupConfigured = aiProviders.includes("gemini");
   const modelProvider = aiProviders.length
     ? aiProviders.map((provider, index) => index === 0 ? provider + "_primary" : provider + "_fallback").join("_then_")
     : "not_configured";
@@ -19,6 +22,9 @@ export async function GET() {
 
   const baseServices = {
     aiConfigured,
+    selfHostedModelConfigured,
+    openRouterBackupConfigured,
+    geminiBackupConfigured,
     aiProviders,
     aiConnectivity: "not_checked",
     modelProvider,
