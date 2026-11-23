@@ -32,7 +32,7 @@ function pdfBuffer(title: string, content: string): Promise<Buffer> {
 
 export async function POST(request: NextRequest) {
   try {
-    const parsed = await readLimitedJson(request, 512 * 1024);
+    const parsed = await readLimitedJson(request, 1024 * 1024);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     }
