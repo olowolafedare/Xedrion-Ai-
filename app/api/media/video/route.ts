@@ -7,17 +7,25 @@ export const dynamic = "force-dynamic";
 export async function POST(request: NextRequest) {
   try {
     const parsed = await readLimitedJson(request, 8 * 1024);
-    const body = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : {};
+    const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? parsed as Record<string, unknown>
+      : {};
     const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
-    if (!prompt) return NextResponse.json({ error: "Describe the video you want to create." }, { status: 400 });
-    if (prompt.length > 4000) return NextResponse.json({ error: "Video descriptions must be under 4,000 characters." }, { status: 400 });
+    if (!prompt) {
+      return NextResponse.json({ error: "Describe the video you want to create." }, { status: 400 });
+    }
+    if (prompt.length > 4000) {
+      return NextResponse.json({ error: "Video descriptions must be under 4,000 characters." }, { status: 400 });
+    }
 
     const endpoint = process.env.VIDEO_API_URL;
     const apiKey = process.env.VIDEO_API_KEY;
-    if (!endpoint || !apiKey) return NextResponse.json({
-      error: "Video generation is not connected yet. Configure VIDEO_API_URL and VIDEO_API_KEY for your chosen video provider in the Cloudflare Worker settings.",
-      setupRequired: true,
-    }, { status: 503 });
+    if (!endpoint || !apiKey) {
+      return NextResponse.json({
+        error: "Video generation is not connected yet. Configure VIDEO_API_URL and VIDEO_API_KEY for your chosen video provider in the Cloudflare Worker settings.",
+        setupRequired: true,
+      }, { status: 503 });
+    }
 
     const response = await fetch(endpoint, {
       method: "POST",
@@ -44,8 +52,13 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ error: "The video provider returned neither a video URL nor a recognized job ID. Configure an adapter matching the provider's API response." }, { status: 502 });
   } catch (error) {
-    if (error instanceof RequestBodyError) return NextResponse.json({ error: error.message }, { status: error.status });
+    if (error instanceof RequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Video generation error:", error);
-    return NextResponse.json({ error: "Video generation request timed out or failed. Please try again." }, { status: 500 });
+    return NextResponse.json(
+      { error: "Video generation request timed out or failed. Please try again." },
+      { status: 500 },
+    );
   }
 }
