@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { readLimitedJson, RequestBodyError } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,7 +10,7 @@ const allowedTaskTypes = new Set(["general", "sports", "file_analysis", "coding"
 
 export async function POST(request: NextRequest) {
   try {
-    const body: unknown = await request.json();
+    const body: unknown = await readLimitedJson(request, 64 * 1024);
     if (!body || typeof body !== "object") {
       return NextResponse.json({ error: "Invalid feedback." }, { status: 400 });
     }
@@ -44,6 +45,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true, message: "Feedback saved for review." });
   } catch (error) {
+    if (error instanceof RequestBodyError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error("Xedrion feedback endpoint error:", error);
     return NextResponse.json({ error: "Could not save feedback right now." }, { status: 500 });
   }
