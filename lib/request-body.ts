@@ -13,7 +13,10 @@ export class RequestBodyError extends Error {
  * memory from oversized or chunked request bodies, not just requests carrying
  * a Content-Length header.
  */
-export async function readLimitedJson(request: Request, maxBytes: number): Promise<unknown> {
+export async function readLimitedJson(
+  request: Request,
+  maxBytes: number,
+): Promise<unknown> {
   const contentLength = Number(request.headers.get("content-length") || 0);
   if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     throw new RequestBodyError("Request body is too large.");
