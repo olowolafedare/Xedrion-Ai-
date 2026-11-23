@@ -1,38 +1,35 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
+import { getXedrionModelConfigs } from "@/lib/model-provider";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   const sql = getDb();
-  const selfHostedModelConfigured = Boolean(process.env.XEDRION_MODEL_BASE_URL);
-  const groqConfigured = Boolean(process.env.GROQ_API_KEY);
-  const openRouterBackupConfigured = Boolean(process.env.OPENROUTER_API_KEY);
-  const geminiBackupConfigured = Boolean(process.env.GEMINI_API_KEY);
-  const aiConfigured = selfHostedModelConfigured || groqConfigured || openRouterBackupConfigured || geminiBackupConfigured;
-  const modelProvider = groqConfigured && openRouterBackupConfigured && geminiBackupConfigured
-    ? "groq_primary_qwen_backup_gemini_third"
-    : groqConfigured && openRouterBackupConfigured
-      ? "groq_primary_openrouter_backup"
-      : groqConfigured && geminiBackupConfigured
-        ? "groq_primary_gemini_backup"
-        : groqConfigured
-          ? "groq_primary"
-          : openRouterBackupConfigured
-            ? "openrouter_only"
-            : geminiBackupConfigured
-              ? "gemini_only"
-              : selfHostedModelConfigured
-                ? "self_hosted"
-                : "not_configured";
+  // Report the actual configured provider order instead of hard-coding model names.
+  // This is configuration visibility, not a live credential/provider connectivity test.
+  const modelConfigs = getXedrionModelConfigs();
+  const aiProviders = modelConfigs.map((config) => config.provider);
+  const aiConfigured = modelConfigs.length > 0;
+  const modelProvider = aiProviders.length
+    ? aiProviders.map((provider, index) => index === 0 ? provider + "_primary" : provider + "_fallback").join("_then_")
+    : "not_configured";
   const langSearchConfigured = Boolean(process.env.LANGSEARCH_API_KEY);
+
+  const baseServices = {
+    aiConfigured,
+    aiProviders,
+    aiConnectivity: "not_checked",
+    modelProvider,
+    webSearchConfigured: langSearchConfigured,
+  };
 
   if (!sql) {
     return NextResponse.json({
       status: "degraded",
       hosting: "cloudflare",
-      services: { aiConfigured, modelProvider, selfHostedModelConfigured, openRouterBackupConfigured, geminiBackupConfigured, webSearchConfigured: langSearchConfigured, database: "not_configured" },
+      services: { ...baseServices, database: "not_configured" },
       timestamp: new Date().toISOString(),
     }, { status: 503 });
   }
@@ -63,10 +60,7 @@ export async function GET() {
       status,
       hosting: "cloudflare",
       services: {
-        aiConfigured,
-        modelProvider,
-        selfHostedModelConfigured,
-        webSearchConfigured: langSearchConfigured,
+        ...baseServices,
         database: databaseOk ? "ok" : "error",
         feedbackLoopConfigured: !feedback.error && !evaluations.error,
         answerCache: cache.error ? "error" : "ok",
@@ -86,7 +80,7 @@ export async function GET() {
     return NextResponse.json({
       status: "degraded",
       hosting: "cloudflare",
-      services: { aiConfigured, modelProvider, selfHostedModelConfigured, openRouterBackupConfigured, webSearchConfigured: langSearchConfigured, database: "error" },
+      services: { ...baseServices, database: "error" },
       timestamp: new Date().toISOString(),
     }, { status: 503 });
   }
