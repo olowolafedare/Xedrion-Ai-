@@ -12,7 +12,7 @@ type FileKind = "txt" | "md" | "csv" | "json" | "xlsx" | "docx" | "pptx" | "pdf"
 
 function csvCell(value: string) {
   // Quoting alone does not stop spreadsheet applications evaluating formulas.
-  const safeValue = /^[\\u0000-\\u0020]*[=+\\-@]/.test(value) ? "'" + value : value;
+  const safeValue = /^[\u0000-\u0020]*[=+\-@]/.test(value) ? "'" + value : value;
   return '"' + safeValue.replace(/"/g, '""') + '"';
 }
 function safeName(value: string) {
