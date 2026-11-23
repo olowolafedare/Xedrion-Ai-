@@ -1,3 +1,4 @@
+import { readLimitedJson, RequestBodyError } from "@/lib/request-body";
 import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { Document, Packer, Paragraph, HeadingLevel } from "docx";
@@ -31,7 +32,11 @@ function pdfBuffer(title: string, content: string): Promise<Buffer> {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const parsed = await readLimitedJson(request, 512 * 1024);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 160) : "Xedrion document";
     const content = typeof body.content === "string" ? body.content : "";
     const kind = body.format as FileKind;
@@ -97,6 +102,9 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof RequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("File generation failed:", error);
     return NextResponse.json({ error: "The file could not be generated. Check the content and try again." }, { status: 500 });
   }
