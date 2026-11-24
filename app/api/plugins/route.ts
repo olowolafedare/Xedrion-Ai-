@@ -5,8 +5,6 @@ import { assertPublicHost, validatePluginServerUrl } from "@/lib/plugin-network.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const PLUGIN_COLUMNS = "id, name, server_url, description, status, server_info, tools, last_checked_at, last_error, created_at";
-
 async function auth(request: NextRequest) {
   const user = await verifyUser(request);
   if (!user) return { error: NextResponse.json({ error: "Sign in to manage plugins." }, { status: 401 }) } as const;
