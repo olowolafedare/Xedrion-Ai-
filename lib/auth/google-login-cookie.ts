@@ -6,6 +6,7 @@ import { decryptToken, encryptToken } from "./token-crypto";
 export const GOOGLE_LOGIN_COOKIE = "xedrion_google_login";
 export const GOOGLE_LOGIN_MAX_AGE = 10 * 60;
 export const GOOGLE_LOGIN_COOKIE_PATH = "/api/auth/google/login";
+export const GOOGLE_LOGIN_NOTICE_COOKIE = "xedrion_google_login_notice";
 
 type GoogleLoginTransaction = { state: string; expiresAt: number };
 

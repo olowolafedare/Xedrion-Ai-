@@ -153,6 +153,12 @@ export interface CentralAuthApplicationGoogleExchangeResult {
   identity: { id: string };
 }
 
+export interface CentralAuthApplicationGoogleErrorResult {
+  verified: true;
+  error: "google_account_not_linked";
+  state: string;
+}
+
 export async function centralAuthRegister(input: {
   phoneNumber: string;
   countryCode: string;
@@ -236,6 +242,18 @@ export async function centralAuthApplicationGoogleExchange(code: string) {
       method: "POST",
       headers: { Authorization: `Bearer ${getApplicationApiKey()}` },
       body: JSON.stringify({ code }),
+    },
+  );
+}
+
+/** Consumes a Central Auth issued error handoff. The opaque token is single-use. */
+export async function centralAuthApplicationGoogleErrorExchange(errorToken: string) {
+  return authRequest<CentralAuthApplicationGoogleErrorResult>(
+    "/v1/oauth/google/application/error/exchange",
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${getApplicationApiKey()}` },
+      body: JSON.stringify({ errorToken }),
     },
   );
 }
