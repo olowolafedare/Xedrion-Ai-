@@ -226,7 +226,7 @@ export default function Home() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("auth_error") === "oauth_failed") {
-      setAuthError("Google sign-in or account linking could not be completed. Please try again.");
+      setAuthError("Account not found, Tap 'Create an account'");
       setAuthDialogOpen(true);
       window.history.replaceState({}, "", window.location.pathname);
     }
