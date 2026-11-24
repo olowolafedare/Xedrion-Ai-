@@ -83,8 +83,8 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
-          printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET
           npm run deploy
+          printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET
           printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET --config cron-worker/wrangler.jsonc
           npm run deploy:cron
       - name: Verify production health endpoint
