@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isPrivateAddress,
+  readLimitedResponseText,
   validatePluginServerUrl,
 } from "../lib/plugin-network.mjs";
 
@@ -109,4 +110,37 @@ test("accepts only standard-port HTTPS hostnames", () => {
   for (const value of blocked) {
     assert.throws(() => validatePluginServerUrl(value), value);
   }
+});
+
+test("reads MCP responses within the byte limit", async () => {
+  assert.equal(await readLimitedResponseText(new Response("small"), 5), "small");
+});
+
+test("rejects MCP responses with an oversized content-length header", async () => {
+  const response = new Response("payload", {
+    headers: { "content-length": "7" },
+  });
+
+  await assert.rejects(
+    readLimitedResponseText(response, 6),
+    /response exceeds the allowed size/,
+  );
+});
+
+test("cancels chunked MCP responses when they exceed the byte limit", async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new TextEncoder().encode("123456"));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+
+  await assert.rejects(
+    readLimitedResponseText(new Response(stream), 5),
+    /response exceeds the allowed size/,
+  );
+  assert.equal(cancelled, true);
 });
