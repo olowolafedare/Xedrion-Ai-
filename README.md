@@ -48,6 +48,7 @@ Never expose service-role keys, model-provider keys, crawl secrets or model-serv
 
 ```bash
 npm install
+npm test
 npm run lint
 npm run build
 ```
