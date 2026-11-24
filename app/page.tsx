@@ -131,6 +131,7 @@ export default function Home() {
   const [authDialogOpen, setAuthDialogOpen] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState("");
+  const [accountNotFoundNotice, setAccountNotFoundNotice] = useState(false);
   const [feedbackForIndex, setFeedbackForIndex] = useState<number | null>(null);
   const [feedbackReason, setFeedbackReason] = useState("incorrect");
   const [feedbackComment, setFeedbackComment] = useState("");
@@ -229,6 +230,13 @@ export default function Home() {
       setAuthDialogOpen(true);
       window.history.replaceState({}, "", window.location.pathname);
     }
+    void fetch("/api/auth/google/login/notice", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+    }).then((response) => response.json()).then((payload) => {
+      if (payload.notice === "google_account_not_found") setAccountNotFoundNotice(true);
+    }).catch(() => undefined);
   }, []);
 
   useEffect(() => {
@@ -877,6 +885,7 @@ export default function Home() {
       </div>}
       <XedrionAuthDialog
         open={authDialogOpen}
+        initialMode={accountNotFoundNotice ? "sign-up" : "sign-in"}
         onClose={() => setAuthDialogOpen(false)}
         errorMessage={authError}
         onAuthenticated={() => {
@@ -885,6 +894,11 @@ export default function Home() {
           void syncAccount();
         }}
       />
+      {accountNotFoundNotice && !authDialogOpen && <aside className="auth-result-toast" role="alert" aria-live="polite">
+        <span className="auth-result-message">Account not found.</span>
+        <button type="button" className="auth-result-create" onClick={() => { setAuthError(""); setAuthDialogOpen(true); }}>Create account</button>
+        <button type="button" className="auth-result-dismiss" aria-label="Dismiss notification" onClick={() => setAccountNotFoundNotice(false)}>×</button>
+      </aside>}
       <footer className="footer">Xedrion can make mistakes. Check important information.</footer>
     </main>
   );
