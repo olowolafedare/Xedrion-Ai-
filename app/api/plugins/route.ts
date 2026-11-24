@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
-import { assertPublicHost, validatePluginServerUrl } from "@/lib/plugin-network.mjs";
+import { assertPublicHost, readLimitedResponseText, validatePluginServerUrl } from "@/lib/plugin-network.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -35,9 +35,15 @@ async function rpc(url: URL, method: string, params: Record<string, unknown> = {
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
   });
-  if (response.status >= 300 && response.status < 400) throw new Error("MCP server redirects are not allowed.");
-  if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
-  const payload = parseRpc(await response.text());
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("MCP server redirects are not allowed.");
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("MCP server returned HTTP " + response.status + ".");
+  }
+  const payload = parseRpc(await readLimitedResponseText(response));
   const rpcError = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : null;
   if (rpcError) throw new Error(String(rpcError.message || "MCP request failed."));
   const rpcResult = payload.result && typeof payload.result === "object" ? payload.result as Record<string, unknown> : {};
