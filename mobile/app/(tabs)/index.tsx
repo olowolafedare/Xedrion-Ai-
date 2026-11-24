@@ -2,7 +2,7 @@ import React, { useRef, useState } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StatusBar, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 type Message = { id: string; text: string; sender: "user" | "ai" };
-const API_URL = "https://xedrion-ai.vercel.app/api/search";
+const API_URL = "https://xedrion-ai.xedruo.com/api/search";
 const suggestions = [
   { icon: "✦", title: "Write anything", prompt: "Help me write " },
   { icon: "⌘", title: "Code something", prompt: "Help me build " },
