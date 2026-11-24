@@ -8,7 +8,7 @@ const MODEL = "@cf/black-forest-labs/flux-1-schnell";
 
 export async function POST(request: NextRequest) {
   try {
-    const parsed = await readLimitedJson(request, 8 * 1024);
+    const parsed = await readLimitedJson(request, 20 * 1024);
     const body = parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? parsed as Record<string, unknown>
       : {};
