@@ -1,36 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
-import { lookup } from "node:dns/promises";
-function isPrivateAddress(address: string) {
-  const ip = address.toLowerCase();
-  if (ip.includes(":")) {
-    if (ip.startsWith("::ffff:")) return isPrivateAddress(ip.slice(7));
-    return ip === "::" || ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") || /^fe[89ab]/.test(ip);
-  }
-  const parts = ip.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
-  const [a, b] = parts;
-  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-}
-async function assertPublicHost(url: URL) {
-  const records = await lookup(url.hostname, { all: true, verbatim: true });
-  if (!records.length || records.some((record) => isPrivateAddress(record.address))) throw new Error("MCP server host resolves to a private or reserved network address.");
-}
-
-
+import { assertPublicHost, validatePluginServerUrl } from "@/lib/plugin-network.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function validateUrl(raw: string) {
-  const url = new URL(raw);
-  const host = url.hostname.toLowerCase();
-  if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443" ||
-      host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") ||
-      /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) throw new Error("This MCP host is not allowed.");
-  return url;
-}
+const validateUrl = validatePluginServerUrl;
+
 function parseRpc(text: string): Record<string, unknown> {
   try { return JSON.parse(text.trim()); } catch {}
   const lines = text.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim());
