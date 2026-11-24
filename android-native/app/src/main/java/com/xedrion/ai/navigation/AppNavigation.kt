@@ -71,7 +71,15 @@ fun AppNavigation(callbackUri: Uri? = null, onCallbackHandled: () -> Unit = {}) 
             )
         }
         composable("chat") {
-            ChatScreen(onAccount = { nav.popBackStack("identity", false) })
+            ChatScreen(
+                email = accountEmail,
+                onAccount = { nav.popBackStack("identity", false) },
+                onSignOut = {
+                    authRepository.signOut()
+                    accountEmail = ""
+                    nav.navigate("login") { popUpTo(nav.graph.id) { inclusive = true } }
+                }
+            )
         }
     }
 }

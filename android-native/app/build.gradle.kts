@@ -18,7 +18,7 @@ android {
 
         // Override in gradle.properties: xedruoAuthOrigin, xedrionApiBaseUrl
         buildConfigField("String", "XEDRUO_AUTH_ORIGIN", "\"${providers.gradleProperty("xedruoAuthOrigin").getOrElse("https://xedruo.com")}\"")
-        buildConfigField("String", "XEDRION_API_BASE_URL", "\"${providers.gradleProperty("xedrionApiBaseUrl").getOrElse("")}\"")
+        buildConfigField("String", "XEDRION_API_BASE_URL", "\"${providers.gradleProperty("xedrionApiBaseUrl").getOrElse("https://xedrion-ai.xedruo.com")}\"")
     }
 
     buildTypes {
@@ -47,6 +47,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

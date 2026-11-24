@@ -28,7 +28,7 @@ class ChatViewModel : ViewModel() {
             try {
                 val history = prior.takeLast(12).map { it.role to it.content }
                 val response = api.ask(prompt, history)
-                _messages.value = _messages.value + ChatMessage("assistant", response.answer)
+                _messages.value = _messages.value + ChatMessage("assistant", response.answer, response.sources)
             } catch (e: Exception) { _error.value = e.message ?: "Could not reach Xedrion AI." }
             finally { _loading.value = false }
         }

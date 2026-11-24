@@ -24,7 +24,15 @@ class XedrionApi {
             val body = stream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
             check(connection.responseCode in 200..299) { json.optString("error", "The request failed (${connection.responseCode}).") }
-            SearchResponse(json.optString("answer", ""))
+            val sources = json.optJSONArray("sources")?.let { arr ->
+                (0 until arr.length()).mapNotNull { i ->
+                    arr.optJSONObject(i)?.let { o ->
+                        val url = o.optString("url", "")
+                        if (url.isBlank()) null else com.xedrion.ai.data.models.Source(o.optString("title", url), url, o.optString("snippet").ifBlank { null })
+                    }
+                }
+            } ?: emptyList()
+            SearchResponse(json.optString("answer", ""), sources)
         } finally { connection.disconnect() }
     }
 }
