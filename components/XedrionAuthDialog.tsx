@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { REGISTRATION_COUNTRIES } from "@/lib/auth/registration-phone";
 
 type Props = {
@@ -8,6 +8,7 @@ type Props = {
   onClose: () => void;
   onAuthenticated: () => void;
   errorMessage?: string;
+  initialMode?: AuthMode;
 };
 
 type AuthMode = "sign-in" | "sign-up";
@@ -17,14 +18,18 @@ export default function XedrionAuthDialog({
   onClose,
   onAuthenticated,
   errorMessage = "",
+  initialMode = "sign-in",
 }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [mode, setMode] = useState<AuthMode>("sign-in");
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [displayName, setDisplayName] = useState("");
   const [countryCode, setCountryCode] = useState("NG");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
+  useEffect(() => {
+    if (open) setMode(initialMode);
+  }, [open, initialMode]);
   if (!open) return null;
 
   function close() {
