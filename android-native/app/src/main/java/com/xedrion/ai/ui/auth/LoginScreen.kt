@@ -21,10 +21,18 @@ import com.xedrion.ai.data.auth.AuthRepository
 import com.xedrion.ai.ui.theme.*
 
 @Composable
-fun LoginScreen(repository: AuthRepository, notice: String = "") {
+fun LoginScreen(
+    repository: AuthRepository,
+    notice: String = "",
+    onGuestContinue: () -> Unit = {},
+) {
     val context = LocalContext.current
     var error by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().background(XBg).statusBarsPadding().navigationBarsPadding().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(
+        Modifier.fillMaxSize().background(XBg).statusBarsPadding().navigationBarsPadding().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Xedrion", fontSize = 22.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = XInk)
             Spacer(Modifier.width(6.dp))
@@ -33,7 +41,10 @@ fun LoginScreen(repository: AuthRepository, notice: String = "") {
         Spacer(Modifier.height(28.dp))
         Text("Welcome to Xedrion AI", fontSize = 27.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1.1).sp, color = XInk, textAlign = TextAlign.Center)
         Spacer(Modifier.height(12.dp))
-        Text("Sign in securely with your Google account. Your Xedruo identity is managed centrally and you return to Xedrion AI.", fontSize = 13.sp, lineHeight = 21.sp, color = XMuted, textAlign = TextAlign.Center)
+        Text(
+            "Start with limited guest access, or sign in with your Google account to use your Xedruo identity and keep your account features.",
+            fontSize = 13.sp, lineHeight = 21.sp, color = XMuted, textAlign = TextAlign.Center,
+        )
         val message = error.ifBlank { notice }
         if (message.isNotBlank()) {
             Text(message, fontSize = 13.sp, color = XErrorInk, lineHeight = 20.sp, modifier = Modifier.padding(top = 16.dp).fillMaxWidth().background(XErrorBg, RoundedCornerShape(14.dp)).border(1.dp, XErrorLine, RoundedCornerShape(14.dp)).padding(14.dp))
@@ -47,7 +58,16 @@ fun LoginScreen(repository: AuthRepository, notice: String = "") {
             },
             contentAlignment = Alignment.Center,
         ) { Text("Continue with Google", color = XBg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(12.dp))
+        Box(
+            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp))
+                .border(1.dp, Color(0xFFDDDDDD), RoundedCornerShape(24.dp))
+                .clickable(onClick = onGuestContinue),
+            contentAlignment = Alignment.Center,
+        ) { Text("Continue as guest", color = XInk, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+        Spacer(Modifier.height(12.dp))
+        Text("Guest access is limited. Sign in to keep your account and saved features.", fontSize = 11.sp, color = XMuted2, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(18.dp))
         Text("Xedrion can make mistakes. Check important information.", fontSize = 10.sp, color = XMuted2)
     }
 }
