@@ -117,6 +117,8 @@ html,body{background:#fff;color:#171717}
 .feedback-panel button{border:1px solid #ddd;border-radius:8px;padding:8px 11px;background:#fff;color:#222;cursor:pointer}
 .feedback-panel button[type=submit]{background:#171717;color:#fff;border-color:#171717}
 
+.auth-result-toast{position:fixed;z-index:100001;right:20px;bottom:20px;display:flex;align-items:center;gap:12px;width:min(460px,calc(100vw - 32px));padding:14px 16px;border:1px solid #cbd9ce;border-radius:14px;background:#fff;box-shadow:0 14px 40px #0002;color:#202820;font-size:14px}.auth-result-message{font-weight:600}.auth-result-create{border:0;border-radius:9px;background:#171717;color:#fff;padding:10px 13px;font:600 13px 'Inter',sans-serif;cursor:pointer}.auth-result-create:hover{background:#383838}.auth-result-dismiss{margin-left:auto;border:0;background:transparent;color:#626262;font-size:23px;line-height:1;cursor:pointer;padding:4px}.auth-result-create:focus-visible,.auth-result-dismiss:focus-visible{outline:2px solid #477b57;outline-offset:3px}@media(max-width:600px){.auth-result-toast{right:12px;bottom:calc(12px + env(safe-area-inset-bottom));width:calc(100vw - 24px);gap:8px;padding:12px;font-size:13px}.auth-result-create{padding:10px;font-size:12px}}
+
 
 /* Chat history actions and ChatGPT-style conversation navigation */
 .topbar-right{gap:7px}
