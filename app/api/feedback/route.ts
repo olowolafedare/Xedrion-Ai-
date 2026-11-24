@@ -10,7 +10,7 @@ const allowedTaskTypes = new Set(["general", "sports", "file_analysis", "coding"
 
 export async function POST(request: NextRequest) {
   try {
-    const body: unknown = await readLimitedJson(request, 64 * 1024);
+    const body: unknown = await readLimitedJson(request, 160 * 1024);
     if (!body || typeof body !== "object") {
       return NextResponse.json({ error: "Invalid feedback." }, { status: 400 });
     }
