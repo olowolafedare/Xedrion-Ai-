@@ -32,6 +32,7 @@ npm run deploy:cron
 
 ## Local checks
 
+- `npm test` runs focused Node.js tests for plugin URL and address validation.
 - `npm run dev` runs the normal Next dev server using `.env.local`.
 - `npm run preview` builds and runs in the real Workers runtime. Copy `.dev.vars.example` to `.dev.vars` and add your secrets first.
 
@@ -51,7 +52,7 @@ Do not use both at once.
 
 - Worker size limit: the file-generation libraries (`docx`, `pptxgenjs`, `xlsx`, `pdfkit`) are large. If deploy fails with a size error, upgrade to the Workers Paid plan or move `/api/files/generate` into its own Worker.
 - `/api/files/generate` PDF output reads font files from `pdfkit`; test it on the deployed Worker.
-- The plugin route's DNS-based private-address check uses `node:dns`; test that a private address is still rejected after deploy.
+- Plugin URLs are checked for HTTPS, disallowed host forms, and private/reserved DNS results. The `global_fetch_strictly_public` compatibility flag is enabled. Verify private-address egress rejection in the deployed runtime; DNS validation and the later fetch are separate operations, so this check alone is not a complete DNS-rebinding defense.
 
 ## Custom domain and Xedruo sign-in
 
