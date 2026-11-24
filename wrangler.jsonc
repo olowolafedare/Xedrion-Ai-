@@ -20,7 +20,7 @@
   // Non-secret settings only. Secrets (API keys, DATABASE_URL, ...) are set with `wrangler secret put`.
   "vars": {
     "GROQ_MODEL": "openai/gpt-oss-120b",
-    "OPENROUTER_BACKUP_MODEL": "qwen/qwen3-4b:free",
+    "OPENROUTER_BACKUP_MODEL": "openrouter/free",
     "GEMINI_BACKUP_MODEL": "gemini-3.1-flash-lite",
     "XEDRION_MODEL_NAME": "Qwen/Qwen3-8B",
     "XEDRUO_CENTRAL_AUTH_URL": "https://auth.xedruo.com",
