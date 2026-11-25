@@ -81,7 +81,7 @@ async function readTextLimited(response: Response, maxBytes: number): Promise<st
       if (done) break;
       totalBytes += value.byteLength;
       if (totalBytes > maxBytes) {
-        await reader.cancel("Response exceeded the configured size limit.");
+        await reader.cancel("Response exceeded the configured size limit.").catch(() => undefined);
         throw new Error("Response is too large.");
       }
       text += decoder.decode(value, { stream: true });
