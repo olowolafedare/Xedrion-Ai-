@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "test": "node --test tests/*.test.mjs",
+    "test": "node --import tsx --test tests/*.test.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:studio": "drizzle-kit studio",
@@ -37,6 +37,7 @@
     "drizzle-kit": "^0.31.0",
     "eslint": "^9.35.0",
     "eslint-config-next": "^15.5.3",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.2",
     "wrangler": "latest"
   }
