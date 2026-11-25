@@ -21,7 +21,7 @@ npx wrangler secret put XEDRION_SESSION_ENCRYPTION_KEY
 
 Use the pooled Neon connection string for `DATABASE_URL`. Set `DIRECT_DATABASE_URL` only in the migration environment when Drizzle needs a direct connection.
 
-Optional provider secrets include `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `XEDRION_MODEL_BASE_URL`, `XEDRION_MODEL_API_KEY`, `SPORT_API_KEY`, `NEWS_API_KEY`, `XEDRION_COMPANY_API_KEY`, and `AUTOMATION_ADMIN_SECRET`. Image generation also needs the Cloudflare account ID and an API token with the required Workers AI permissions.
+Optional provider settings include `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `XEDRION_MODEL_BASE_URL`, `XEDRION_MODEL_API_KEY`, `SPORT_API_KEY`, `NEWS_API_KEY`, `XEDRION_COMPANY_API_KEY`, `AUTOMATION_ADMIN_SECRET`, `VIDEO_API_URL`, and `VIDEO_API_KEY`. Image generation also needs the Cloudflare account ID and an API token with the required Workers AI permissions.
 
 Non-secret Worker settings are in `wrangler.jsonc` under `vars`. The central identity URL variable is `XEDRUO_CENTRAL_AUTH_URL`; keep it aligned with the Xedruo Central Auth registration.
 
@@ -35,7 +35,7 @@ npm run deploy:cron
 
 Use the same `CRON_SECRET` value on both Workers.
 
-6. Check the configured production URL's `/api/health` endpoint. A healthy response requires the database tables, at least one configured model provider, Central Auth configuration, and both scheduled-job secrets. The endpoint reports configuration, not live provider connectivity; send a real, non-sensitive `/api/search` request after deployment to verify inference. Send a real, non-sensitive `/api/search` request after deployment to verify inference.
+6. Check the configured production URL's `/api/health` endpoint. A healthy response requires the database tables, at least one configured model provider, Central Auth configuration, and both scheduled-job secrets. The endpoint reports configuration, not live provider connectivity; send a real, non-sensitive `/api/search` request after deployment to verify inference.
 
 ## Local checks
 
@@ -59,7 +59,7 @@ The GitHub Actions production job now requires all of the following before it ca
 - Repository secret `XEDRION_CRAWL_SECRET`
 - Repository variable `PRODUCTION_URL`, set to the HTTPS production origin
 
-The workflow deploys the app, sets `CRON_SECRET` on both Workers, deploys the scheduled-jobs Worker, and checks `/api/health`. Missing deployment configuration fails the job instead of reporting a skipped deployment as successful.
+The workflow deploys the app, sets `XEDRION_CRAWL_SECRET` and `CRON_SECRET` on the app Worker, sets `CRON_SECRET` on the cron Worker, deploys scheduled jobs, and checks `/api/health`. Missing deployment configuration fails the job instead of reporting a skipped deployment as successful.
 
 Do not run the dashboard auto-deploy and GitHub Actions production deployment at the same time.
 
