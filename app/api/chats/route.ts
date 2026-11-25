@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
-  const user = await verifyUser();
+  const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to view your chat history." }, { status: 401 });
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Chat history is not configured." }, { status: 503 });
@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const user = await verifyUser();
+  const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to save chats." }, { status: 401 });
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Chat history is not configured." }, { status: 503 });
