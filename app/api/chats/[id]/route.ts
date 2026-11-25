@@ -10,7 +10,7 @@ type Context = { params: Promise<{ id: string }> };
 export async function GET(request: NextRequest, context: Context) {
   const { id } = await context.params;
   if (!UUID_PATTERN.test(id)) return NextResponse.json({ error: "Chat not found." }, { status: 404 });
-  const user = await verifyUser();
+  const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to view this chat." }, { status: 401 });
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Chat history is not configured." }, { status: 503 });
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest, context: Context) {
 export async function DELETE(request: NextRequest, context: Context) {
   const { id } = await context.params;
   if (!UUID_PATTERN.test(id)) return NextResponse.json({ error: "Chat not found." }, { status: 404 });
-  const user = await verifyUser();
+  const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to delete chats." }, { status: 401 });
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Chat history is not configured." }, { status: 503 });
