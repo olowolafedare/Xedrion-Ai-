@@ -31,7 +31,7 @@ async function refreshAccessToken(input: {
   return tokens.accessToken;
 }
 
-export async function verifyUser(_request?: Request): Promise<AuthedUser | null> {
+export async function verifyUser(): Promise<AuthedUser | null> {
   const current = await getCurrentSession();
   if (!current) return null;
 
