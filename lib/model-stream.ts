@@ -75,7 +75,7 @@ async function streamOne(
           if (data === "[DONE]") { finished = true; break; }
           let json: { choices?: Array<{ delta?: { content?: unknown } }>; error?: { message?: string } };
           try { json = JSON.parse(data); } catch { continue; }
-          if (json.error && !raw) throw new Error(json.error.message || "Provider error");
+          if (json.error) throw new Error(json.error.message || "Provider error");
           const delta = json.choices?.[0]?.delta?.content;
           if (typeof delta !== "string" || !delta) continue;
           raw += delta;
@@ -100,7 +100,7 @@ async function streamOne(
         if (data && data !== "[DONE]") {
           try {
             const json = JSON.parse(data) as { choices?: Array<{ delta?: { content?: unknown } }>; error?: { message?: string } };
-            if (json.error && !raw) throw new Error(json.error.message || "Provider error");
+            if (json.error) throw new Error(json.error.message || "Provider error");
             const delta = json.choices?.[0]?.delta?.content;
             if (typeof delta === "string" && delta) {
               raw += delta;
