@@ -155,14 +155,14 @@ export default function AccountWorkspace({ view }: { view: "dashboard" | "profil
         ) : (
           <form onSubmit={saveProfile} style={{ ...panel, maxWidth: 680, display: "grid", gap: 16 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 14, paddingBottom: 14, borderBottom: "1px solid #273244" }}>
-              {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" width="58" height="58" style={{ borderRadius: "50%", objectFit: "cover" }} /> : <div aria-hidden="true" style={{ width: 58, height: 58, borderRadius: "50%", background: "#27344b", display: "grid", placeItems: "center", fontSize: 22 }}>✦</div>}
+              <div aria-hidden="true" style={{ width: 58, height: 58, flex: "0 0 58px", borderRadius: "50%", background: "#27344b", display: "grid", placeItems: "center", fontSize: 22 }}>{(profile.displayName || profile.xedruoId || "X").slice(0, 1).toUpperCase()}</div>
               <div><strong>{profile.displayName || "Xedrion user"}</strong><p style={{ color: "#9eacbf", margin: "5px 0 0", fontSize: 13 }}>{profile.email || "Xedruo account"}</p></div>
             </div>
             <label style={{ display: "grid", gap: 7, color: "#c6d0df", fontSize: 13 }}>Display name<input value={displayName} onChange={(event) => setDisplayName(event.target.value)} maxLength={120} style={field} /></label>
             <label style={{ display: "grid", gap: 7, color: "#c6d0df", fontSize: 13 }}>About you<textarea value={bio} onChange={(event) => setBio(event.target.value)} maxLength={500} rows={4} style={{ ...field, resize: "vertical" }} /></label>
             <label style={{ display: "grid", gap: 7, color: "#c6d0df", fontSize: 13 }}>Timezone<input value={timezone} onChange={(event) => setTimezone(event.target.value)} maxLength={80} placeholder="Africa/Lagos" style={field} /></label>
             <label style={{ display: "grid", gap: 7, color: "#c6d0df", fontSize: 13 }}>Language code<input value={locale} onChange={(event) => setLocale(event.target.value)} minLength={2} maxLength={16} style={field} /></label>
-            <p style={{ color: "#8290a4", fontSize: 12, margin: 0 }}>Your Xedruo ID and verified email are managed by Central Auth. Profile preferences are stored securely in Xedrion's database.</p>
+            <p style={{ color: "#8290a4", fontSize: 12, margin: 0 }}>Your Xedruo ID and verified email are managed by Central Auth. Profile preferences are stored securely in Xedrion&apos;s database.</p>
             <button type="submit" disabled={saving} style={{ background: "#7185ff", color: "#08101e", border: 0, borderRadius: 10, padding: "13px 16px", fontWeight: 800, cursor: saving ? "wait" : "pointer" }}>{saving ? "Saving…" : "Save profile"}</button>
           </form>
         )}
