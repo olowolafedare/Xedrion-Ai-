@@ -35,7 +35,7 @@ npm run deploy:cron
 
 Use the same `CRON_SECRET` value on both Workers.
 
-6. Check the configured production URL's `/api/health` endpoint. A healthy response requires the database checks and at least one configured model provider. The endpoint reports `aiConnectivity: "not_checked"`; it does not prove that a provider accepts live requests. Send a real, non-sensitive `/api/search` request after deployment to verify inference.
+6. Check the configured production URL's `/api/health` endpoint. A healthy response requires the database tables, at least one configured model provider, Central Auth configuration, and both scheduled-job secrets. The endpoint reports configuration, not live provider connectivity; send a real, non-sensitive `/api/search` request after deployment to verify inference. Send a real, non-sensitive `/api/search` request after deployment to verify inference.
 
 ## Local checks
 
