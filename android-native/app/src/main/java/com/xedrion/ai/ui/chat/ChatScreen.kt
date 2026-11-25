@@ -45,9 +45,17 @@ fun ChatScreen(email: String = "", onAccount: () -> Unit, onSignOut: () -> Unit 
     var input by remember { mutableStateOf("") }
     val context = LocalContext.current
     val guestPrefs = remember { context.getSharedPreferences("xedrion_guest_usage", android.content.Context.MODE_PRIVATE) }
-    val today = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
-    var guestUsed by remember { mutableIntStateOf(if (guestPrefs.getString("day", "") == today) guestPrefs.getInt("count", 0) else 0) }
-    var guestLimitReached by remember { mutableStateOf(false) }
+    val initialGuestDay = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
+    var guestUsage by remember {
+        mutableStateOf(
+            guestUsageForDay(
+                savedDay = guestPrefs.getString("day", null),
+                savedCount = guestPrefs.getInt("count", 0),
+                currentDay = initialGuestDay,
+            ),
+        )
+    }
+    var guestLimitReached by remember { mutableStateOf(guestUsage.count >= GUEST_DAILY_MESSAGE_LIMIT) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -86,7 +94,7 @@ fun ChatScreen(email: String = "", onAccount: () -> Unit, onSignOut: () -> Unit 
                     }
                 }
             }
-            if (guestLimitReached) {
+            if (email.isBlank() && guestLimitReached) {
                 Text(
                     "Guest limit reached for today. Sign in to continue using Xedrion AI.",
                     color = XErrorInk, fontSize = 12.sp,
@@ -95,13 +103,21 @@ fun ChatScreen(email: String = "", onAccount: () -> Unit, onSignOut: () -> Unit 
                 )
             }
             if (error.isNotBlank()) ErrorNotice(error)
-            Composer(input, { input = it }, loading || guestLimitReached) {
+            Composer(input, { input = it }, loading) {
                 if (email.isBlank()) {
-                    if (guestUsed >= 10) {
+                    val currentDay = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    val nextUsage = nextGuestUsage(guestUsage, currentDay)
+                    if (nextUsage == null) {
+                        guestUsage = guestUsageForDay(
+                            savedDay = guestPrefs.getString("day", null),
+                            savedCount = guestPrefs.getInt("count", 0),
+                            currentDay = currentDay,
+                        )
                         guestLimitReached = true
                     } else {
-                        guestUsed += 1
-                        guestPrefs.edit().putString("day", today).putInt("count", guestUsed).apply()
+                        guestUsage = nextUsage
+                        guestLimitReached = false
+                        guestPrefs.edit().putString("day", nextUsage.day).putInt("count", nextUsage.count).apply()
                         model.send(input)
                         input = ""
                     }
