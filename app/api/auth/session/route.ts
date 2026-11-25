@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await verifyUser();
+    const user = await verifyUser(request);
     if (!user) {
       return NextResponse.json(
         { authenticated: false },
