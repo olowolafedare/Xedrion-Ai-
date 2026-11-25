@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
+import { readLimitedJson, RequestBodyError } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -71,13 +72,29 @@ export async function POST(request: NextRequest) {
   if (!user) return NextResponse.json({ error: "Sign in to save chats." }, { status: 401 });
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Chat history is not configured." }, { status: 503 });
+
+  let body: unknown;
   try {
-    const body = (await request.json().catch(() => ({}))) as { title?: unknown };
-    const title = (typeof body.title === "string" ? body.title.trim() : "").slice(0, 80) || "New chat";
+    body = await readLimitedJson(request, 8 * 1024);
+  } catch (error) {
+    if (error instanceof RequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
+
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "A valid chat object is required." }, { status: 400 });
+  }
+
+  const titleValue = (body as Record<string, unknown>).title;
+  const title = (typeof titleValue === "string" ? titleValue.trim() : "").slice(0, 80) || "New chat";
+
+  try {
     const rows = await sql`
       insert into xedrion_chats (account_id, title) values (${user.userId}, ${title})
       returning id, title, updated_at`;
-    return NextResponse.json({ chat: rows[0] });
+    return NextResponse.json({ chat: rows[0] }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     console.error("Could not create chat:", error instanceof Error ? error.message : error);
     return NextResponse.json({ error: "Could not create this chat." }, { status: 500 });
