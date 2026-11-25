@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { createRequire } from "node:module";
 import Module from "node:module";
 import test from "node:test";
 import ts from "typescript";
 
-const require = createRequire(import.meta.url);
 const sourcePath = resolve("lib/request-body.ts");
 const source = await readFile(sourcePath, "utf8");
 const compiled = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const loaded = new Module(sourcePath, module);
+const loaded = new Module(sourcePath);
 loaded.filename = sourcePath;
 loaded.paths = Module._nodeModulePaths(dirname(sourcePath));
 loaded._compile(compiled, sourcePath);
