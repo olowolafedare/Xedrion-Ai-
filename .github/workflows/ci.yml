@@ -61,10 +61,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          XEDRION_CRAWL_SECRET: ${{ secrets.XEDRION_CRAWL_SECRET }}
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
         run: |
           missing=0
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CRON_SECRET PRODUCTION_URL; do
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CRON_SECRET XEDRION_CRAWL_SECRET PRODUCTION_URL; do
             if [ -z "${!name}" ]; then
               echo "::error::Required GitHub secret/variable $name is not configured."
               missing=1
@@ -83,9 +84,11 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          XEDRION_CRAWL_SECRET: ${{ secrets.XEDRION_CRAWL_SECRET }}
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
           npm run deploy
+          printf '%s' "$XEDRION_CRAWL_SECRET" | npx wrangler secret put XEDRION_CRAWL_SECRET
           printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET
           printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET --config cron-worker/wrangler.jsonc
           npm run deploy:cron
