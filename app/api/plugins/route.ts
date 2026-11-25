@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
-import { assertPublicHost, readLimitedResponseText, validatePluginServerUrl } from "@/lib/plugin-network.mjs";
+import { assertPublicHost, PluginRequestBodyError, readLimitedRequestJson, readLimitedResponseText, validatePluginServerUrl } from "@/lib/plugin-network.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -72,7 +72,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
   try {
-    const body = await request.json();
+    const parsed = await readLimitedRequestJson(request, 16 * 1024);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new PluginRequestBodyError("Request body must be a JSON object.", 400);
+    }
+    const body = parsed as Record<string, unknown>;
     const url = validateServerUrl(body.serverUrl);
     await assertPublicHost(url);
     const sessionId = await initialize(url);
@@ -105,14 +109,21 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ plugin: data, message: "MCP server connected and tools discovered." });
   } catch (error) {
+    if (error instanceof PluginRequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not connect to this MCP server." }, { status: 400 });
   }
 }
 export async function PATCH(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
   try {
-    const body = await request.json();
-    if (typeof body.id !== "string" || !["connected", "disabled"].includes(body.status)) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
+    const parsed = await readLimitedRequestJson(request, 4 * 1024);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new PluginRequestBodyError("Request body must be a JSON object.", 400);
+    }
+    const body = parsed as Record<string, unknown>;
+    if (typeof body.id !== "string" || !["connected", "disabled"].includes(body.status as string)) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
     if (!UUID_PATTERN.test(body.id)) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
     const rows = await a.sql`
       update xedrion_plugin_connections set status = ${body.status}, updated_at = now()
@@ -121,7 +132,12 @@ export async function PATCH(request: NextRequest) {
     const data = rows[0];
     if (!data) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
     return NextResponse.json({ plugin: data });
-  } catch { return NextResponse.json({ error: "Could not update plugin." }, { status: 400 }); }
+  } catch (error) {
+    if (error instanceof PluginRequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    return NextResponse.json({ error: "Could not update plugin." }, { status: 400 });
+  }
 }
 export async function DELETE(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
