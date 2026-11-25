@@ -56,6 +56,7 @@ The GitHub Actions production job now requires all of the following before it ca
 - Repository secret `CLOUDFLARE_API_TOKEN`
 - Repository secret `CLOUDFLARE_ACCOUNT_ID`
 - Repository secret `CRON_SECRET`
+- Repository secret `XEDRION_CRAWL_SECRET`
 - Repository variable `PRODUCTION_URL`, set to the HTTPS production origin
 
 The workflow deploys the app, sets `CRON_SECRET` on both Workers, deploys the scheduled-jobs Worker, and checks `/api/health`. Missing deployment configuration fails the job instead of reporting a skipped deployment as successful.
