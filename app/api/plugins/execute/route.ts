@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
-import { assertPublicHost, PluginRequestBodyError, readLimitedRequestJson, readLimitedResponseText, validatePluginServerUrl } from "@/lib/plugin-network.mjs";
+import {
+  assertPublicHost,
+  PluginRequestBodyError,
+  readLimitedRequestJson,
+  readLimitedResponseText,
+  validatePluginServerUrl,
+} from "@/lib/plugin-network.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -54,7 +60,9 @@ export async function POST(request: NextRequest) {
     const availableTools: unknown[] = Array.isArray(plugin.tools) ? plugin.tools as unknown[] : [];
     const tool = availableTools.find((item: unknown) => item && typeof item === "object" && (item as Record<string, unknown>).name === body.toolName);
     if (!tool) throw new Error("This tool is not registered for this plugin.");
-    const args = body.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments) ? body.arguments : {};
+    const args = body.arguments && typeof body.arguments === "object" && !Array.isArray(body.arguments)
+      ? body.arguments as Record<string, unknown>
+      : {};
     const url = validateUrl(plugin.server_url);
     await assertPublicHost(url);
     const init = await rpc(url, "initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "Xedrion AI", version: "1.0.0" } });
