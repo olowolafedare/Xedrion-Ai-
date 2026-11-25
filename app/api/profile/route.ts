@@ -51,12 +51,28 @@ export async function PATCH(request: NextRequest) {
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Profile storage is not configured." }, { status: 503 });
   const body = await request.json().catch(() => null) as Record<string, unknown> | null;
-  const displayName = typeof body?.displayName === "string" ? body.displayName.trim() : "";
-  const bio = typeof body?.bio === "string" ? body.bio.trim() : "";
-  const timezone = typeof body?.timezone === "string" ? body.timezone.trim() : "UTC";
-  const locale = typeof body?.locale === "string" ? body.locale.trim() : "en";
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "A valid profile object is required." }, { status: 400 });
+  }
+  if (
+    typeof body.displayName !== "string" ||
+    typeof body.bio !== "string" ||
+    typeof body.timezone !== "string" ||
+    typeof body.locale !== "string"
+  ) {
+    return NextResponse.json({ error: "Display name, bio, timezone, and language are required." }, { status: 400 });
+  }
+  const displayName = body.displayName.trim();
+  const bio = body.bio.trim();
+  const timezone = body.timezone.trim();
+  const locale = body.locale.trim();
   if (displayName.length > 120 || bio.length > 500 || timezone.length < 1 || timezone.length > 80 || locale.length < 2 || locale.length > 16) {
     return NextResponse.json({ error: "Check the profile fields and their length limits." }, { status: 400 });
+  }
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: timezone });
+  } catch {
+    return NextResponse.json({ error: "Enter a valid IANA timezone, such as Africa/Lagos." }, { status: 400 });
   }
   try {
     const rows = await sql`
