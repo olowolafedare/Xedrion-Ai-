@@ -11,7 +11,7 @@ const MAX_IMAGE = 8_000_000;
 export async function POST(request: NextRequest, context: { params: Promise<{ id: string }> }) {
   const { id } = await context.params;
   if (!UUID_PATTERN.test(id)) return NextResponse.json({ error: "Chat not found." }, { status: 404 });
-  const user = await verifyUser();
+  const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to save messages." }, { status: 401 });
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Chat history is not configured." }, { status: 503 });
