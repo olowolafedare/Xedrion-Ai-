@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import XedrionAuthDialog from "@/components/XedrionAuthDialog";
 import * as XLSX from "xlsx";
@@ -98,6 +97,7 @@ export default function Home() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [showVideoGate, setShowVideoGate] = useState(false);
   const [gateCountdown, setGateCountdown] = useState(30);
+  const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -136,9 +136,10 @@ export default function Home() {
   const [feedbackReason, setFeedbackReason] = useState("incorrect");
   const [feedbackComment, setFeedbackComment] = useState("");
   const [toolMode, setToolMode] = useState<ToolMode>("search");
-  const responseMode: ResponseMode = "normal";
+  const [responseMode, setResponseMode] = useState<ResponseMode>("normal");
   const [toolLoading, setToolLoading] = useState(false);
   const [toolError, setToolError] = useState("");
+  const [generatedImage, setGeneratedImage] = useState("");
   const [generatedVideo, setGeneratedVideo] = useState("");
   const [fileFormat, setFileFormat] = useState<FileFormat>("pdf");
   const [fileTitle, setFileTitle] = useState("Xedrion document");
@@ -266,7 +267,7 @@ export default function Home() {
   useEffect(() => { resultsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, loading, toolLoading]);
 
   async function openChat(chat: ChatItem) {
-    setActiveChatId(chat.id); setQuery("");  setError(""); setMessages([]); setMenuOpen(false);
+    setActiveChatId(chat.id); setQuery(""); setResult(null); setError(""); setMessages([]); setMenuOpen(false);
     let data: Array<{ role: "user" | "assistant"; content: string; sources?: Source[]; image_url?: string | null }>;
     try {
       const payload = await chatFetch("/api/chats/" + encodeURIComponent(chat.id));
@@ -319,14 +320,14 @@ export default function Home() {
   function newChat() {
     setQuery("");
     
-    
+    setResult(null);
     setMessages([]);
     setActiveChatId(null);
     setError("");
     setLoading(false);
     setActiveView("Search");
     setToolError("");
-    
+    setGeneratedImage("");
     setGeneratedVideo("");
     setToolMode("search");
     setMenuOpen(false);
@@ -345,7 +346,7 @@ export default function Home() {
     try { localStorage.setItem("xedrion-prompt-count", String(nextPromptCount)); } catch {}
     const priorMessages = messages.slice(-16);
     setMessages((items) => [...items, { role: "user", content: q }]);
-    setQuery(""); setLoading(true); setError("");  setActiveView("Search");
+    setQuery(""); setLoading(true); setError(""); setResult(null); setActiveView("Search");
     let chatId = activeChatId;
     if (hasAccount && !chatId) {
       try {
@@ -368,7 +369,7 @@ export default function Home() {
         data = payload;
         if (!response.ok) throw new Error(payload.error || "I couldn't complete that search. Please try again.");
       }
-      
+      setResult(data);
       setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
       if (hasAccount && chatId) {
         try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "assistant", content: data.answer, sources: data.sources || [] }); await loadChats(); }
@@ -467,7 +468,7 @@ export default function Home() {
           setMessages((items) => [...items, { role: "user", content: (prompt || "Analyse this spreadsheet, perform the requested calculations and logical checks, and prepare a downloadable report.") + "\n\nUploaded spreadsheet: " + file.name }]);
           setLoading(true);
           setError("");
-          
+          setResult(null);
           setActiveView("Search");
           try {
             const response = await fetch("/api/files/analyze", {
@@ -542,7 +543,7 @@ export default function Home() {
     }
     setToolLoading(true);
     setToolError("");
-    
+    setGeneratedImage("");
     setGeneratedVideo("");
     try {
       if (mode === "image" || mode === "video") {
@@ -554,7 +555,7 @@ export default function Home() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "The media could not be generated.");
         if (mode === "image") {
-          
+          setGeneratedImage(data.image);
           setToolMode("search");
           setMessages((items) => [...items, { role: "assistant", content: "Created one image based on your request.", imageUrl: data.image }]);
           if (hasAccount) {
@@ -855,11 +856,12 @@ export default function Home() {
             const userQuestionNumber = message.role === "user"
               ? messages.slice(0, index + 1).filter((item) => item.role === "user").length
               : 0;
+            const showConversationAd = message.role === "user" && userQuestionNumber > 0 && userQuestionNumber % 6 === 0;
             const previousUserPrompt = message.role === "assistant" ? [...messages.slice(0, index)].reverse().find((item) => item.role === "user")?.content || "" : "";
             const documentResponse = message.role === "assistant" && message.content.length > 500 && (Boolean(message.responseMode && message.responseMode !== "normal" && message.responseMode !== "code") || /\b(essay|article|report|proposal|business plan|research paper|formal letter|application letter|speech|memo|assignment|write-up)\b/i.test(previousUserPrompt));
             return <div className="response-wrap" key={index}>
             {message.role === "user" ? <><div className="user-question"><p>{message.content}</p></div></> :
-            <div className="assistant-response"><div className="response-body"><div className="answer-text">{renderAnswer(message.content, documentResponse, () => void copyAnswer(message.content), message.responseMode === "code" || /\b(code|coding|debug|program|typescript|javascript|python|sql|function|script|repository)\b/i.test(previousUserPrompt))}</div>{message.imageUrl && <div className="generated-media"><Image src={message.imageUrl} alt="Image generated by Xedrion AI" width={1024} height={1024} unoptimized /><a className="tool-button" href={message.imageUrl} download="xedrion-image.png">Download image</a></div>}{message.downloadUrl && <div className="generated-media"><a className="tool-button" href={message.downloadUrl} download={message.downloadName || "xedrion-analysis.xlsx"}>Download generated file</a></div>}
+            <div className="assistant-response"><div className="response-body"><div className="answer-text">{renderAnswer(message.content, documentResponse, () => void copyAnswer(message.content), message.responseMode === "code" || /\b(code|coding|debug|program|typescript|javascript|python|sql|function|script|repository)\b/i.test(previousUserPrompt))}</div>{message.imageUrl && <div className="generated-media"><img src={message.imageUrl} alt="Image generated by Xedrion AI" /><a className="tool-button" href={message.imageUrl} download="xedrion-image.png">Download image</a></div>}{message.downloadUrl && <div className="generated-media"><a className="tool-button" href={message.downloadUrl} download={message.downloadName || "xedrion-analysis.xlsx"}>Download generated file</a></div>}
               <div className="response-actions"><button onClick={() => void copyAnswer(message.content, message.responseMode === "code" || /\b(code|coding|debug|program|typescript|javascript|python|sql|function|script|repository)\b/i.test(previousUserPrompt))} title="Copy answer text">Copy</button>{message.feedbackStatus === "helpful" || message.feedbackStatus === "needs_work" ? <span aria-live="polite">Feedback saved</span> : <><button type="button" onClick={() => void sendFeedback(index, "helpful")} disabled={message.feedbackStatus === "saving"} title="This answer was helpful">👍 Helpful</button><button type="button" onClick={() => { setFeedbackForIndex(feedbackForIndex === index ? null : index); setFeedbackReason("incorrect"); setFeedbackComment(""); }} disabled={message.feedbackStatus === "saving"} title="Tell us what went wrong">👎</button></>}</div>{feedbackForIndex === index && <form className="feedback-panel" onSubmit={(event) => { event.preventDefault(); void sendFeedback(index, "needs_work", feedbackComment); }}><strong>What went wrong?</strong><label><input type="radio" name={"feedback-reason-" + index} value="incorrect" checked={feedbackReason === "incorrect"} onChange={() => setFeedbackReason("incorrect")} /> Incorrect answer</label><label><input type="radio" name={"feedback-reason-" + index} value="outdated" checked={feedbackReason === "outdated"} onChange={() => setFeedbackReason("outdated")} /> Outdated information</label><label><input type="radio" name={"feedback-reason-" + index} value="did_not_follow_instructions" checked={feedbackReason === "did_not_follow_instructions"} onChange={() => setFeedbackReason("did_not_follow_instructions")} /> Didn’t follow my instructions</label><label><input type="radio" name={"feedback-reason-" + index} value="poorly_formatted" checked={feedbackReason === "poorly_formatted"} onChange={() => setFeedbackReason("poorly_formatted")} /> Poorly formatted or unclear</label><label><input type="radio" name={"feedback-reason-" + index} value="other" checked={feedbackReason === "other"} onChange={() => setFeedbackReason("other")} /> Other</label><textarea value={feedbackComment} onChange={(event) => setFeedbackComment(event.target.value)} rows={2} maxLength={2000} placeholder="Add details (optional)" /><div><button type="button" onClick={() => setFeedbackForIndex(null)}>Cancel</button><button type="submit">Send feedback</button></div></form>}
             </div></div>}
           </div>;
