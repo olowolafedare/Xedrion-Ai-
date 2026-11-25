@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
-import { assertPublicHost, PluginRequestBodyError, readLimitedRequestJson, readLimitedResponseText, validatePluginServerUrl } from "@/lib/plugin-network.mjs";
+import {
+  assertPublicHost,
+  PluginRequestBodyError,
+  readLimitedRequestJson,
+  readLimitedResponseText,
+  validatePluginServerUrl,
+} from "@/lib/plugin-network.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -123,7 +129,7 @@ export async function PATCH(request: NextRequest) {
       throw new PluginRequestBodyError("Request body must be a JSON object.", 400);
     }
     const body = parsed as Record<string, unknown>;
-    if (typeof body.id !== "string" || !["connected", "disabled"].includes(body.status as string)) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
+    if (typeof body.id !== "string" || (body.status !== "connected" && body.status !== "disabled")) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
     if (!UUID_PATTERN.test(body.id)) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
     const rows = await a.sql`
       update xedrion_plugin_connections set status = ${body.status}, updated_at = now()
