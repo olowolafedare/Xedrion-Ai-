@@ -23,13 +23,19 @@ export default function XedrionAuthDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [xedruoId, setXedruoId] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [countryCode, setCountryCode] = useState("NG");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
+
   useEffect(() => {
-    if (open) setMode(initialMode);
+    if (open) {
+      setMode(initialMode);
+      setError("");
+    }
   }, [open, initialMode]);
+
   if (!open) return null;
 
   function close() {
@@ -65,12 +71,15 @@ export default function XedrionAuthDialog({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/auth/register", {
+      const signingIn = mode === "sign-in";
+      const response = await fetch(signingIn ? "/api/auth/login" : "/api/auth/register", {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayName, countryCode, phoneNumber, password }),
+        body: JSON.stringify(signingIn
+          ? { xedruoId, password }
+          : { displayName, countryCode, phoneNumber, password }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || "Authentication failed.");
@@ -79,6 +88,7 @@ export default function XedrionAuthDialog({
         await startGoogle("/api/auth/google/start");
         return;
       }
+
       setPassword("");
       onAuthenticated();
       close();
@@ -96,16 +106,31 @@ export default function XedrionAuthDialog({
           {mode === "sign-up" ? "Create your Xedrion account" : "Welcome to Xedrion AI"}
         </h2>
         <p style={{ color: "#bbb", fontSize: 14, lineHeight: 1.6 }}>
-          {mode === "sign-up"
-            ? "Create"
-            : "Sign in"}
+          {mode === "sign-up" ? "Create an account to save your chats and connect tools." : "Sign in with your Xedruo ID and password, or continue with Google."}
         </p>
         {(error || errorMessage) && <p role="alert" style={{ background: "#51252b", padding: 10, borderRadius: 8, fontSize: 13 }}>{error || errorMessage}</p>}
+
         {mode === "sign-in" && (
-          <button type="button" disabled={busy} onClick={() => void startGoogle("/api/auth/google/login/start")} style={{ ...buttonStyle, marginTop: 16 }}>
-            {busy ? "Connecting…" : "Continue with Google"}
-          </button>
+          <>
+            <form onSubmit={(event) => void submit(event)} style={{ display: "grid", gap: 12, marginTop: 16 }}>
+              <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
+                Xedruo ID
+                <input required minLength={3} maxLength={64} autoComplete="username" value={xedruoId} onChange={(event) => setXedruoId(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
+              </label>
+              <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
+                Password
+                <input required maxLength={1024} type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
+              </label>
+              <button type="submit" disabled={busy} style={{ ...buttonStyle, background: "#6366f1", color: "#fff", border: 0 }}>
+                {busy ? "Signing in…" : "Sign in"}
+              </button>
+            </form>
+            <button type="button" disabled={busy} onClick={() => void startGoogle("/api/auth/google/login/start")} style={{ ...buttonStyle, marginTop: 12 }}>
+              {busy ? "Connecting…" : "Continue with Google"}
+            </button>
+          </>
         )}
+
         {mode === "sign-up" && (
           <form onSubmit={(event) => void submit(event)} style={{ display: "grid", gap: 12, marginTop: 16 }}>
             <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
@@ -124,24 +149,25 @@ export default function XedrionAuthDialog({
                 <input required type="tel" autoComplete="tel" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
               </label>
             </div>
-          <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
-            Password
-            <input required minLength={8} maxLength={1024} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
-          </label>
-          <button type="submit" disabled={busy} style={{ ...buttonStyle, background: "#6366f1", color: "#fff", border: 0 }}>
-              {busy ? "Please wait..." : "Create account and link Google"}
-          </button>
+            <label style={{ display: "grid", gap: 6, fontSize: 14 }}>
+              Password
+              <input required minLength={8} maxLength={1024} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} style={{ padding: 12, borderRadius: 9 }} />
+            </label>
+            <button type="submit" disabled={busy} style={{ ...buttonStyle, background: "#6366f1", color: "#fff", border: 0 }}>
+              {busy ? "Please wait…" : "Create account and link Google"}
+            </button>
           </form>
         )}
+
         <button
           type="button"
           disabled={busy}
-          onClick={() => { setMode((current) => current === "sign-in" ? "sign-up" : "sign-in"); setError(""); }}
+          onClick={() => { setMode((current) => current === "sign-in" ? "sign-up" : "sign-in"); setError(""); setPassword(""); }}
           style={{ width: "100%", marginTop: 12, padding: 10, border: 0, background: "transparent", color: "#9bbcff", cursor: "pointer" }}
         >
           {mode === "sign-up" ? "Already have an account? Sign in" : "Create an account"}
         </button>
-        <button type="button" onClick={close} style={{ width: "100%", padding: 10, border: 0, background: "transparent", color: "#aaa", cursor: "pointer" }}>Close</button>
+        <button type="button" onClick={close} disabled={busy} style={{ width: "100%", padding: 10, border: 0, background: "transparent", color: "#aaa", cursor: "pointer" }}>Close</button>
       </section>
     </div>
   );
