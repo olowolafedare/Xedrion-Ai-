@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
-import { assertPublicHost, readLimitedResponseText, validatePluginServerUrl } from "@/lib/plugin-network.mjs";
+import { assertPublicHost, PluginRequestBodyError, readLimitedRequestJson, readLimitedResponseText, validatePluginServerUrl } from "@/lib/plugin-network.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -39,7 +39,11 @@ export async function POST(request: NextRequest) {
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Plugin service is not configured." }, { status: 503 });
   try {
-    const body = await request.json();
+    const parsed = await readLimitedRequestJson(request, 1024 * 1024);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new PluginRequestBodyError("Request body must be a JSON object.", 400);
+    }
+    const body = parsed as Record<string, unknown>;
     if (typeof body.pluginId !== "string" || typeof body.toolName !== "string") throw new Error("Choose a plugin and tool.");
     if (!UUID_PATTERN.test(body.pluginId)) throw new Error("This plugin is not connected.");
     const found = await sql`
@@ -58,6 +62,9 @@ export async function POST(request: NextRequest) {
     const call = await rpc(url, "tools/call", { name: body.toolName, arguments: args }, init.sessionId || undefined);
     return NextResponse.json({ result: call.result });
   } catch (error) {
+    if (error instanceof PluginRequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     return NextResponse.json({ error: error instanceof Error ? error.message : "Plugin tool execution failed." }, { status: 400 });
   }
 }
