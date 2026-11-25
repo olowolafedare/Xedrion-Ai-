@@ -24,7 +24,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function auth(request: NextRequest) {
-  const user = await verifyUser();
+  const user = await verifyUser(request);
   if (!user) return { error: NextResponse.json({ error: "Sign in to manage plugins." }, { status: 401 }) } as const;
   const sql = getDb();
   if (!sql) return { error: NextResponse.json({ error: "Plugin service is not configured on the server." }, { status: 503 }) } as const;
