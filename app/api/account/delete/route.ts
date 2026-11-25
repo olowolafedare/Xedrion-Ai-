@@ -14,7 +14,7 @@ export async function POST(request: NextRequest) {
     const sql = getDb();
     if (!sql) return NextResponse.json({ error: "Account deletion is not configured." }, { status: 503 });
 
-    const user = await verifyUser(request);
+    const user = await verifyUser();
     if (!user) return NextResponse.json({ error: "Please sign in again to delete your data." }, { status: 401 });
 
     await sql`delete from xedrion_plugin_connections where account_id = ${user.userId}`;
