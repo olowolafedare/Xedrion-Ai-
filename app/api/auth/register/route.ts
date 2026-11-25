@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readLimitedJson, RequestBodyError } from "@/lib/request-body";
 import { centralAuthRegister, CentralAuthError } from "@/lib/auth/central-auth";
 import { centralAuthErrorResponse } from "@/lib/auth/http";
 import { normalizeRegistrationPhone } from "@/lib/auth/registration-phone";
@@ -21,7 +22,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const body = await request.json().catch(() => null);
+  let body: Record<string, unknown> | null;
+  try {
+    const parsed = await readLimitedJson(request, 8 * 1024);
+    body = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+  } catch (error) {
+    if (error instanceof RequestBodyError) return NextResponse.json({ error: error.message }, { status: error.status, headers: { "Cache-Control": "no-store" } });
+    return NextResponse.json({ error: "Invalid registration request." }, { status: 400, headers: { "Cache-Control": "no-store" } });
+  }
   const countryCode = typeof body?.countryCode === "string"
     ? body.countryCode.trim().toUpperCase()
     : "";
@@ -78,7 +86,7 @@ export async function POST(request: NextRequest) {
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
 
-      failureStage = "seal_registration_cookie";
+    failureStage = "seal_registration_cookie";
     response.cookies.set(REGISTRATION_COOKIE, sealRegistration(registration), registrationCookieOptions());
     return response;
   } catch (error) {

@@ -1,3 +1,4 @@
+import { readLimitedJson, RequestBodyError } from "@/lib/request-body";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, isDbConfigured } from "@/lib/db";
 import { getCachedAnswer, incrementCacheHit, saveCachedAnswer } from "@/lib/answer-cache";
@@ -441,7 +442,7 @@ async function searchDuckDuckGoInstantAnswer(query: string): Promise<Source[]> {
 export async function POST(request: NextRequest) {
   const startedAt = Date.now();
   try {
-    const body: unknown = await request.json();
+    const body: unknown = await readLimitedJson(request, 192 * 1024);
     if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
     const input = body as Record<string, unknown>;
     const query = typeof input.query === "string" ? input.query.trim() : "";
@@ -739,6 +740,7 @@ export async function POST(request: NextRequest) {
           const generated = await generateWithFailover(modelConfigs, messages, responseTokenBudget, {
             reasoning,
             onDelta: (text) => send({ type: "delta", text }),
+            onReset: () => send({ type: "reset" }),
           });
           if (!generated.ok) {
             const info = failureInfo(generated.rateLimited);
@@ -764,6 +766,9 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof RequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Xedrion search API error:", error);
     return NextResponse.json({ error: "The search request timed out or failed. Please try again." }, { status: 500 });
   }

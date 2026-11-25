@@ -1,3 +1,4 @@
+import { readLimitedJson, RequestBodyError } from "@/lib/request-body";
 import { NextRequest, NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 import { Document, Packer, Paragraph, HeadingLevel } from "docx";
@@ -10,7 +11,9 @@ export const dynamic = "force-dynamic";
 type FileKind = "txt" | "md" | "csv" | "json" | "xlsx" | "docx" | "pptx" | "pdf";
 
 function csvCell(value: string) {
-  return '"' + value.replace(/"/g, '""') + '"';
+  // Quoting alone does not stop spreadsheet applications evaluating formulas.
+  const safeValue = /^[\u0000-\u0020]*[=+\-@]/.test(value) ? "'" + value : value;
+  return '"' + safeValue.replace(/"/g, '""') + '"';
 }
 function safeName(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 70) || "xedrion-document";
@@ -31,7 +34,11 @@ function pdfBuffer(title: string, content: string): Promise<Buffer> {
 
 export async function POST(request: NextRequest) {
   try {
-    const body = await request.json();
+    const parsed = await readLimitedJson(request, 1024 * 1024);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    }
+    const body = parsed as Record<string, unknown>;
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 160) : "Xedrion document";
     const content = typeof body.content === "string" ? body.content : "";
     const kind = body.format as FileKind;
@@ -76,6 +83,9 @@ export async function POST(request: NextRequest) {
       pptx.layout = "LAYOUT_WIDE";
       const chunks = content.split(/\n(?=\s*(?:#{1,3}\s|\d+[.)]\s))/).filter(Boolean);
       const slides = chunks.length ? chunks : [content];
+      if (slides.length > 100) {
+        return NextResponse.json({ error: "PowerPoint generation is limited to 100 slides per file." }, { status: 413 });
+      }
       for (let i = 0; i < slides.length; i++) {
         const slide = pptx.addSlide();
         const lines = slides[i].split(/\r?\n/);
@@ -97,6 +107,9 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
+    if (error instanceof RequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("File generation failed:", error);
     return NextResponse.json({ error: "The file could not be generated. Check the content and try again." }, { status: 500 });
   }

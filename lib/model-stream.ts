@@ -75,7 +75,7 @@ async function streamOne(
           if (data === "[DONE]") { finished = true; break; }
           let json: { choices?: Array<{ delta?: { content?: unknown } }>; error?: { message?: string } };
           try { json = JSON.parse(data); } catch { continue; }
-          if (json.error && !raw) throw new Error(json.error.message || "Provider error");
+          if (json.error) throw new Error(json.error.message || "Provider error");
           const delta = json.choices?.[0]?.delta?.content;
           if (typeof delta !== "string" || !delta) continue;
           raw += delta;
@@ -91,10 +91,44 @@ async function streamOne(
           }
         }
       }
+
+      // Some compatible providers close the stream without a trailing newline.
+      buffer += decoder.decode();
+      const finalLine = buffer.trim();
+      if (finalLine.startsWith("data:")) {
+        const data = finalLine.slice(5).trim();
+        if (data && data !== "[DONE]") {
+          try {
+            const json = JSON.parse(data) as { choices?: Array<{ delta?: { content?: unknown } }>; error?: { message?: string } };
+            if (json.error) throw new Error(json.error.message || "Provider error");
+            const delta = json.choices?.[0]?.delta?.content;
+            if (typeof delta === "string" && delta) {
+              raw += delta;
+              const visible = visibleText(raw);
+              if (visible.length > emitted) {
+                if (firstTokenMs === null) {
+                  firstTokenMs = Date.now() - startedAt;
+                  clearTimeout(timer);
+                  timer = setTimeout(() => controller.abort(new Error("stream_timeout")), options.totalMs);
+                }
+                options.onDelta?.(visible.slice(emitted));
+                emitted = visible.length;
+              }
+            }
+          } catch (error) {
+            if (error instanceof Error && error.message !== "Unexpected end of JSON input") throw error;
+          }
+        }
+      }
     } catch (error) {
-      // A stream that breaks after some text arrived is returned as-is instead of discarded.
-      if (!visibleText(raw).trim()) throw error;
+      // Do not convert a broken/truncated stream into a successful partial answer.
+      // The caller can reset any already-streamed text before trying another provider.
+      await reader.cancel().catch(() => undefined);
+      throw error;
+    } finally {
+      reader.releaseLock();
     }
+
     const text = visibleText(raw);
     if (!text.trim()) throw new Error("Empty response");
     return { text, firstTokenMs };
@@ -111,7 +145,7 @@ export async function generateWithFailover(
   configs: XedrionModelConfig[],
   messages: ChatMessage[],
   maxTokens: number,
-  options: { reasoning?: "low" | "medium"; onDelta?: (text: string) => void } = {},
+  options: { reasoning?: "low" | "medium"; onDelta?: (text: string) => void; onReset?: () => void } = {},
 ): Promise<GenerationResult> {
   const ordered = orderByHealth(configs);
   const failures: ProviderFailure[] = [];
@@ -119,11 +153,22 @@ export async function generateWithFailover(
     const config = ordered[index];
     const isLast = index === ordered.length - 1;
     const firstTokenMs = isLast ? 25_000 : index === 0 ? 8_000 : 15_000;
+    let emittedAny = false;
     try {
-      const result = await streamOne(config, messages, maxTokens, { firstTokenMs, totalMs: 90_000, reasoning: options.reasoning, onDelta: options.onDelta });
+      const result = await streamOne(config, messages, maxTokens, {
+        firstTokenMs,
+        totalMs: 90_000,
+        reasoning: options.reasoning,
+        onDelta: (text) => {
+          emittedAny = true;
+          options.onDelta?.(text);
+        },
+      });
       cooldownUntil.delete(config.provider);
       return { ok: true, text: result.text, provider: config.provider, firstTokenMs: result.firstTokenMs, fallbackUsed: config.provider !== configs[0]?.provider };
     } catch (error) {
+      // A fallback answer must never be appended to a failed provider's partial answer.
+      if (emittedAny) options.onReset?.();
       const status = error instanceof ProviderHttpError ? error.status : undefined;
       const message = error instanceof Error ? error.message : "Request failed";
       failures.push({ provider: config.provider, status, error: message.slice(0, 200) });
