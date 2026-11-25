@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyUser } from "@/lib/auth-server";
 import { getDb } from "@/lib/db";
+import { readLimitedJson, RequestBodyError } from "@/lib/request-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,22 +51,35 @@ export async function PATCH(request: NextRequest) {
   if (!user) return NextResponse.json({ error: "Sign in to update your profile." }, { status: 401 });
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Profile storage is not configured." }, { status: 503 });
-  const body = await request.json().catch(() => null) as Record<string, unknown> | null;
+
+  let body: unknown;
+  try {
+    body = await readLimitedJson(request, 8 * 1024);
+  } catch (error) {
+    if (error instanceof RequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+  }
+
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return NextResponse.json({ error: "A valid profile object is required." }, { status: 400 });
   }
+
+  const fields = body as Record<string, unknown>;
   if (
-    typeof body.displayName !== "string" ||
-    typeof body.bio !== "string" ||
-    typeof body.timezone !== "string" ||
-    typeof body.locale !== "string"
+    typeof fields.displayName !== "string" ||
+    typeof fields.bio !== "string" ||
+    typeof fields.timezone !== "string" ||
+    typeof fields.locale !== "string"
   ) {
     return NextResponse.json({ error: "Display name, bio, timezone, and language are required." }, { status: 400 });
   }
-  const displayName = body.displayName.trim();
-  const bio = body.bio.trim();
-  const timezone = body.timezone.trim();
-  const locale = body.locale.trim();
+
+  const displayName = fields.displayName.trim();
+  const bio = fields.bio.trim();
+  const timezone = fields.timezone.trim();
+  const locale = fields.locale.trim();
   if (displayName.length > 120 || bio.length > 500 || timezone.length < 1 || timezone.length > 80 || locale.length < 2 || locale.length > 16) {
     return NextResponse.json({ error: "Check the profile fields and their length limits." }, { status: 400 });
   }
@@ -74,6 +88,7 @@ export async function PATCH(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: "Enter a valid IANA timezone, such as Africa/Lagos." }, { status: 400 });
   }
+
   try {
     const rows = await sql`
       insert into xedrion_user_profiles (account_id, display_name, bio, timezone, locale)
