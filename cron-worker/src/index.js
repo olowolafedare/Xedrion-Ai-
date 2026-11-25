@@ -4,7 +4,7 @@ const JOBS = {
   "30 3 * * *": "/api/feedback/evaluate", // daily feedback evaluation
 };
 
-const worker = {
+export default {
   async scheduled(controller, env) {
     const path = JOBS[controller.cron];
     if (!path) {
@@ -26,5 +26,3 @@ const worker = {
     if (!response.ok) throw new Error("Scheduled job " + path + " failed with HTTP " + response.status);
   },
 };
-
-export default worker;
