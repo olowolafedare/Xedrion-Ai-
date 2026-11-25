@@ -27,12 +27,30 @@ export async function GET() {
                 ? "self_hosted"
                 : "not_configured";
   const langSearchConfigured = Boolean(process.env.LANGSEARCH_API_KEY);
+  const centralAuthConfigured = Boolean(
+    process.env.XEDRUO_CENTRAL_AUTH_URL &&
+    process.env.XEDRUO_CENTRAL_AUTH_API_KEY &&
+    process.env.XEDRION_SESSION_ENCRYPTION_KEY,
+  );
+  const crawlerConfigured = Boolean(
+    process.env.CRON_SECRET && process.env.XEDRION_CRAWL_SECRET,
+  );
 
   if (!sql) {
     return NextResponse.json({
       status: "degraded",
       hosting: "cloudflare",
-      services: { aiConfigured, modelProvider, selfHostedModelConfigured, openRouterBackupConfigured, geminiBackupConfigured, webSearchConfigured: langSearchConfigured, database: "not_configured" },
+      services: {
+        aiConfigured,
+        modelProvider,
+        selfHostedModelConfigured,
+        openRouterBackupConfigured,
+        geminiBackupConfigured,
+        webSearchConfigured: langSearchConfigured,
+        centralAuth: centralAuthConfigured ? "configured" : "not_configured",
+        crawler: crawlerConfigured ? "configured" : "not_configured",
+        database: "not_configured",
+      },
       timestamp: new Date().toISOString(),
     }, { status: 503 });
   }
@@ -57,7 +75,7 @@ export async function GET() {
     // Chat history is handled by the auth layer and is not checked here.
     const databaseOk = !pages.error && !cache.error && !crawlQueue.error &&
       !feedback.error && !evaluations.error;
-    const status = databaseOk && aiConfigured ? "ok" : "degraded";
+    const status = databaseOk && aiConfigured && centralAuthConfigured && crawlerConfigured ? "ok" : "degraded";
 
     return NextResponse.json({
       status,
@@ -67,6 +85,8 @@ export async function GET() {
         modelProvider,
         selfHostedModelConfigured,
         webSearchConfigured: langSearchConfigured,
+        centralAuth: centralAuthConfigured ? "configured" : "not_configured",
+        crawler: crawlerConfigured ? "configured" : "not_configured",
         database: databaseOk ? "ok" : "error",
         feedbackLoopConfigured: !feedback.error && !evaluations.error,
         answerCache: cache.error ? "error" : "ok",
@@ -86,7 +106,17 @@ export async function GET() {
     return NextResponse.json({
       status: "degraded",
       hosting: "cloudflare",
-      services: { aiConfigured, modelProvider, selfHostedModelConfigured, openRouterBackupConfigured, webSearchConfigured: langSearchConfigured, database: "error" },
+      services: {
+        aiConfigured,
+        modelProvider,
+        selfHostedModelConfigured,
+        openRouterBackupConfigured,
+        geminiBackupConfigured,
+        webSearchConfigured: langSearchConfigured,
+        centralAuth: centralAuthConfigured ? "configured" : "not_configured",
+        crawler: crawlerConfigured ? "configured" : "not_configured",
+        database: "error",
+      },
       timestamp: new Date().toISOString(),
     }, { status: 503 });
   }
