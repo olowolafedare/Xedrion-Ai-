@@ -52,7 +52,7 @@ async function rpc(url: URL, method: string, params: Record<string, unknown>, se
   return { result: rpcResult, sessionId: response.headers.get("mcp-session-id") || sessionId };
 }
 export async function POST(request: NextRequest) {
-  const user = await verifyUser();
+  const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to run plugin tools." }, { status: 401 });
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Plugin service is not configured." }, { status: 503 });
