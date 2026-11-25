@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   isPrivateAddress,
+  PluginRequestBodyError,
+  readLimitedRequestJson,
   readLimitedResponseText,
   validatePluginServerUrl,
 } from "../lib/plugin-network.mjs";
@@ -143,4 +145,74 @@ test("cancels chunked MCP responses when they exceed the byte limit", async () =
     /response exceeds the allowed size/,
   );
   assert.equal(cancelled, true);
+});
+
+
+test("parses JSON requests within the byte limit", async () => {
+  const request = new Request("https://example.test/api/plugins", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ serverUrl: "https://mcp.example.com" }),
+  });
+
+  assert.deepEqual(await readLimitedRequestJson(request, 128), {
+    serverUrl: "https://mcp.example.com",
+  });
+});
+
+test("rejects oversized requests from Content-Length before parsing", async () => {
+  const request = new Request("https://example.test/api/plugins", {
+    method: "POST",
+    headers: { "content-type": "application/json", "content-length": "129" },
+    body: JSON.stringify({ value: "x".repeat(120) }),
+  });
+
+  await assert.rejects(
+    readLimitedRequestJson(request, 128),
+    (error) => error instanceof PluginRequestBodyError && error.status === 413,
+  );
+});
+
+test("cancels chunked request bodies that exceed the byte limit", async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(new TextEncoder().encode("123456"));
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const request = new Request("https://example.test/api/plugins", {
+    method: "POST",
+    body: stream,
+    duplex: "half",
+  });
+
+  await assert.rejects(
+    readLimitedRequestJson(request, 5),
+    (error) => error instanceof PluginRequestBodyError && error.status === 413,
+  );
+  assert.equal(cancelled, true);
+});
+
+test("returns a client error for malformed or non-UTF-8 JSON bodies", async () => {
+  const malformed = new Request("https://example.test/api/plugins", {
+    method: "POST",
+    body: "{",
+  });
+  await assert.rejects(
+    readLimitedRequestJson(malformed, 32),
+    (error) => error instanceof PluginRequestBodyError && error.status === 400,
+  );
+
+  const invalidUtf8 = new Request("https://example.test/api/plugins", {
+    method: "POST",
+    body: new Uint8Array([0xff, 0xfe]),
+    duplex: "half",
+  });
+  await assert.rejects(
+    readLimitedRequestJson(invalidUtf8, 32),
+    (error) => error instanceof PluginRequestBodyError && error.status === 400,
+  );
 });
