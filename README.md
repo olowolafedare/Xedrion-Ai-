@@ -105,3 +105,13 @@ Release checks should cover ordinary knowledge, coding, writing, calculations, u
 ## Cloudflare deployment
 
 See `CLOUDFLARE.md` for the one-time setup (secrets, deploy, scheduled jobs) and the deploy workflow.
+
+
+## Account profile and dashboard data flow
+
+- Central Xedruo Auth is the source of truth for the user's Xedruo ID, verified email, and identity. Xedrion verifies the HttpOnly session server-side through `lib/auth-server.ts`.
+- Neon Postgres stores Xedrion-owned account data. The `xedrion_user_profiles` table is keyed by the verified Central Auth account ID and stores app-level display-name preference, bio, timezone, and locale.
+- Chat history, messages, and plugin connections remain in their existing Neon tables and are scoped to the same verified account ID. API requests never accept an account ID from the browser as an ownership selector.
+- `GET/PATCH /api/profile` reads and updates the signed-in user's profile. `GET /api/account/overview` returns account-scoped activity counts.
+- `GET /api/chats` supports cursor pagination with a bounded page size (1–50); the existing `chats` response field is retained for compatibility.
+- The account UI is available at `/dashboard` and `/profile`. Apply the `0003_add_xedrion_user_profiles` Drizzle migration before enabling these pages in a database-backed environment.
