@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 
 type Profile = {
   accountId?: string;
@@ -17,7 +17,7 @@ type Profile = {
 type Chat = { id: string; title: string; updated_at: string };
 type Stats = { chats: number; messages: number; connectedPlugins: number };
 
-const panel: React.CSSProperties = {
+const panel: CSSProperties = {
   background: "#151a24", border: "1px solid #273244", borderRadius: 16, padding: 20,
 };
 const field: React.CSSProperties = {
