@@ -66,5 +66,5 @@ export function getXedrionOrigin() {
 }
 
 export function registrationGoogleCallbackUrl() {
-  return new URL("/api/auth/google/callback", getXedrionOrigin()).toString();
+  return new URL("/auth/finish", getXedrionOrigin()).toString();
 }
