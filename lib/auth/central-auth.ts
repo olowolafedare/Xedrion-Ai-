@@ -212,7 +212,7 @@ export async function centralAuthMe(accessToken: string) {
     if (result.status !== "granted" && result.status !== "onboarding_required") throw new CentralAuthError("Central Auth did not validate this session.", 401);
     return { user: {
       id: accountId, xedruo_id: result.identity?.xedruo_id ?? "",
-      country_code: result.identity?.country_code ?? null, legal_name: result.identity?.legal_name ?? null,
+      country_code: result.identity?.country_code ?? null,
       phone_e164: result.identity?.phone_e164 ?? null, phone_verified_at: null,
       phone_verification_method: null, status: "active", created_at: "",
       display_name: result.identity?.legal_name ?? null, email: null, avatar_url: null,
