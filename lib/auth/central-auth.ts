@@ -218,22 +218,32 @@ export async function centralAuthMe(accessToken: string) {
 }
 
 export async function centralAuthRefresh(refreshToken: string) {
-  const result = await authRequest<{ session: CentralSessionWire }>("/api/auth/session/refresh", {
-    method: "POST",
-    body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai", refreshToken }),
-  });
-  return mapSession(result.session);
+  try {
+    const result = await authRequest<{ session: CentralSessionWire }>("/api/auth/session/refresh", {
+      method: "POST",
+      body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai", refreshToken }),
+    });
+    return mapSession(result.session);
+  } catch (error) {
+    if (!(error instanceof CentralAuthError) || ![401, 404, 405].includes(error.status)) throw error;
+    return authRequest<CentralAuthTokens>("/v1/auth/refresh", { method: "POST", body: JSON.stringify({ refreshToken }) });
+  }
 }
 
 export async function centralAuthLogout(accessToken: string) {
-  return authRequest<{ status: string }>("/api/auth/session/logout", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai" }),
-  });
+  try {
+    return await authRequest<{ status: string }>("/api/auth/session/logout", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + accessToken },
+      body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai" }),
+    });
+  } catch (error) {
+    if (!(error instanceof CentralAuthError) || ![401, 404, 405].includes(error.status)) throw error;
+    return authRequest<{ status: string }>("/v1/auth/logout", { method: "POST", headers: { Authorization: "Bearer " + accessToken } });
+  }
 }
 
-export async function centralAuthGoogleStart(input: { callbackUrl: string; state: string; codeChallenge: string }) {
+export async function centralAuthGoogleLoginStart(input: { callbackUrl: string; state: string; codeChallenge: string }) {
   const result = await authRequest<{ authorization_url: string }>("/api/auth/google/start", {
     method: "POST",
     body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai", callbackUrl: input.callbackUrl, state: input.state, codeChallenge: input.codeChallenge }),
@@ -242,10 +252,19 @@ export async function centralAuthGoogleStart(input: { callbackUrl: string; state
   return { authorizationUrl: result.authorization_url };
 }
 
-export async function centralAuthGoogleExchange(input: { code: string; codeVerifier: string; callbackUrl: string }) {
+export async function centralAuthGoogleLoginExchange(input: { code: string; codeVerifier: string; callbackUrl: string }) {
   const result = await authRequest<{ session: CentralSessionWire }>("/api/auth/oauth/exchange", {
     method: "POST",
     body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai", code: input.code, codeVerifier: input.codeVerifier, callbackUrl: input.callbackUrl }),
   });
   return { session: mapSession(result.session) };
+}
+
+/** Legacy registration-linking flow retained until the registration API is migrated. */
+export async function centralAuthGoogleStart(input: { continuationToken: string; returnTo: string }) {
+  return authRequest<CentralAuthGoogleStartResult>("/v1/oauth/google/start", { method: "POST", body: JSON.stringify(input) });
+}
+
+export async function centralAuthGoogleExchange(code: string) {
+  return authRequest<CentralAuthGoogleExchangeResult>("/v1/oauth/google/exchange", { method: "POST", body: JSON.stringify({ code }) });
 }
