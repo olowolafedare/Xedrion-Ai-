@@ -21,8 +21,9 @@ export function providerClientSecret(provider: OAuthProvider) {
   return provider === "github" ? process.env.GITHUB_OAUTH_CLIENT_SECRET! : process.env.GOOGLE_DRIVE_CLIENT_SECRET!;
 }
 export function callbackUrl(origin: string, provider: OAuthProvider) {
-  const base = process.env.XEDRION_APP_ORIGIN || origin;
-  return new URL(`/api/plugins/oauth/${provider}/callback`, base).toString();
+  // Use the current host so the OAuth state cookie and callback share one origin,
+  // including isolated preview deployments.
+  return new URL(`/api/plugins/oauth/${provider}/callback`, origin).toString();
 }
 export function createOAuthState(provider: OAuthProvider, accountId: string): OAuthState {
   return { provider, accountId, state: randomBytes(32).toString("base64url"), verifier: randomBytes(48).toString("base64url"), issuedAt: Date.now() };
