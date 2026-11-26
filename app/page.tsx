@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import XedrionAuthDialog from "@/components/XedrionAuthDialog";
+import { appendUniqueChats } from "@/lib/chat-pagination";
 import * as XLSX from "xlsx";
 
 async function chatFetch(path: string, method = "GET", body?: unknown) {
@@ -22,6 +23,19 @@ type Source = { title: string; url: string; snippet?: string; datePublished?: st
 type SearchResult = { answer: string; sources: Source[]; cached?: boolean; message?: string };
 type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Source[]; imageUrl?: string; downloadUrl?: string; downloadName?: string; responseMode?: ResponseMode; feedbackStatus?: "helpful" | "needs_work" | "saving" };
 type ChatItem = { id: string; title: string; updated_at?: string };
+
+function getChatPageInfo(payload: Record<string, unknown>) {
+  const page = payload.page && typeof payload.page === "object"
+    ? payload.page as { hasMore?: unknown; nextCursor?: unknown }
+    : null;
+
+  return {
+    hasMore: page?.hasMore === true,
+    nextCursor: typeof page?.nextCursor === "string" && page.nextCursor.length > 0
+      ? page.nextCursor
+      : null,
+  };
+}
 type PluginTool = { name: string; description?: string; inputSchema?: Record<string, unknown> };
 type PluginConnection = { id: string; name: string; server_url: string; description: string; status: "pending" | "connected" | "error" | "disabled"; tools: PluginTool[]; server_info?: Record<string, unknown>; last_error?: string | null };
 type ToolMode = "search" | "image" | "video" | "file";
@@ -125,6 +139,9 @@ export default function Home() {
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chats, setChats] = useState<ChatItem[]>([]);
+  const [nextChatCursor, setNextChatCursor] = useState<string | null>(null);
+  const [hasMoreChats, setHasMoreChats] = useState(false);
+  const [loadingMoreChats, setLoadingMoreChats] = useState(false);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState("");
   const [hasAccount, setHasAccount] = useState(false);
@@ -201,7 +218,7 @@ export default function Home() {
       );
       setActiveChatId(null);
       const [chatsResponse, pluginsResponse] = await Promise.all([
-        fetch("/api/chats", { credentials: "same-origin", cache: "no-store" }),
+        fetch("/api/chats?limit=50", { credentials: "same-origin", cache: "no-store" }),
         fetch("/api/plugins", { credentials: "same-origin", cache: "no-store" }),
       ]);
       const [chatsPayload, pluginsPayload] = await Promise.all([
@@ -209,11 +226,16 @@ export default function Home() {
         pluginsResponse.json().catch(() => ({})),
       ]);
       setChats(chatsResponse.ok && Array.isArray(chatsPayload.chats) ? chatsPayload.chats : []);
+      const chatPage = getChatPageInfo(chatsPayload);
+      setHasMoreChats(chatsResponse.ok && chatPage.hasMore);
+      setNextChatCursor(chatsResponse.ok ? chatPage.nextCursor : null);
       setPlugins(pluginsResponse.ok && Array.isArray(pluginsPayload.plugins) ? pluginsPayload.plugins : []);
     } catch {
       setAccountEmail("");
       setHasAccount(false);
       setChats([]);
+      setHasMoreChats(false);
+      setNextChatCursor(null);
       setPlugins([]);
       setActiveChatId(null);
     }
@@ -261,10 +283,34 @@ export default function Home() {
 
   async function loadChats() {
     try {
-      const payload = await chatFetch("/api/chats");
+      const payload = await chatFetch("/api/chats?limit=50");
       setChats((Array.isArray(payload.chats) ? payload.chats : []) as ChatItem[]);
+      const chatPage = getChatPageInfo(payload);
+      setHasMoreChats(chatPage.hasMore);
+      setNextChatCursor(chatPage.nextCursor);
     } catch (error) {
       console.error("Could not load Xedrion chat history:", error instanceof Error ? error.message : error);
+    }
+  }
+
+  async function loadMoreChats() {
+    if (!hasMoreChats || !nextChatCursor || loadingMoreChats) return;
+
+    setLoadingMoreChats(true);
+    try {
+      const payload = await chatFetch(
+        "/api/chats?limit=50&cursor=" + encodeURIComponent(nextChatCursor),
+      );
+      const nextPage = (Array.isArray(payload.chats) ? payload.chats : []) as ChatItem[];
+      setChats((current) => appendUniqueChats(current, nextPage));
+      const chatPage = getChatPageInfo(payload);
+      setHasMoreChats(chatPage.hasMore);
+      setNextChatCursor(chatPage.nextCursor);
+    } catch (error) {
+      console.error("Could not load older Xedrion chats:", error instanceof Error ? error.message : error);
+      setActionNotice("Could not load older chats. Please try again.");
+    } finally {
+      setLoadingMoreChats(false);
     }
   }
 
@@ -318,6 +364,9 @@ export default function Home() {
     setMessages([]);
     setActiveChatId(null);
     setChats([]);
+    setHasMoreChats(false);
+    setNextChatCursor(null);
+    setLoadingMoreChats(false);
     setPlugins([]);
   }
 
@@ -778,6 +827,7 @@ export default function Home() {
         <div className="menu-section-label history-heading">CHAT HISTORY</div>
         <div className="history-scroll" aria-label="Scrollable chat history">
           {chats.length ? [...chats].sort((a, b) => Number(pinnedChatIds.includes(b.id)) - Number(pinnedChatIds.includes(a.id)) || new Date(b.updated_at || 0).getTime() - new Date(a.updated_at || 0).getTime()).map((chat) => <div className={`history-row ${chat.id === activeChatId ? "active" : ""}`} key={chat.id}><button className="history-item" onClick={() => void openChat(chat)} title={chat.title}>{pinnedChatIds.includes(chat.id) ? "⌖ " : ""}{chat.title}</button><div className="history-actions"><button type="button" className="history-more" aria-label={`Options for ${chat.title}`} aria-expanded={chatMenuOpenId === chat.id} onClick={() => { setChatMenuOpenId((id) => id === chat.id ? null : chat.id); setTopActionsOpen(false); }}>⋯</button>{chatMenuOpenId === chat.id && <div className="chat-action-menu history-action-menu" role="menu"><button role="menuitem" onClick={() => { setChatMenuOpenId(null); void openChat(chat); }}>↗ <span>View chat</span></button><button role="menuitem" onClick={() => togglePin(chat.id)}>⌖ <span>{pinnedChatIds.includes(chat.id) ? "Unpin chat" : "Pin chat"}</span></button><button role="menuitem" onClick={() => void shareChat(chat)}>⇧ <span>Share chat</span></button><button role="menuitem" className="danger-action" onClick={() => void deleteChat(chat)}>⌫ <span>Delete chat</span></button></div>}</div></div>) : <p className="empty-history">{accountEmail ? "Your saved chats will appear here." : "Sign in to save and reopen chats."}</p>}
+          {hasMoreChats && nextChatCursor && <button type="button" className="history-load-more" disabled={loadingMoreChats} onClick={() => void loadMoreChats()}>{loadingMoreChats ? "Loading…" : "Load older chats"}</button>}
         </div>
         <div className="menu-bottom"><div className="user-avatar">{accountEmail ? accountEmail[0].toUpperCase() : "•"}</div><div className="account-summary"><strong>{accountEmail ? "Signed in" : "Guest"}</strong><small>{accountEmail ? "Account active" : "Sign in to sync history"}</small>{accountEmail && <div className="account-actions"><Link href="/dashboard">Dashboard</Link><Link href="/profile">Profile</Link><button onClick={() => void googleSignIn(true)} disabled={authBusy}>Switch account</button><button onClick={async () => { await signOutXedrion(); }}>Sign out</button></div>}</div></div>
       </aside>
