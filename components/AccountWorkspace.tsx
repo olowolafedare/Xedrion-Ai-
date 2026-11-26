@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { appendUniqueChats } from "@/lib/chat-pagination";
 
 type Profile = {
   accountId?: string;
@@ -66,7 +67,8 @@ export default function AccountWorkspace({ view }: { view: "dashboard" | "profil
       setTimezone(nextProfile.timezone || "UTC");
       setLocale(nextProfile.locale || "en");
       setStats(statsPayload.stats as Stats);
-      setChats((current) => cursor ? [...current, ...(chatsPayload.chats as Chat[])] : chatsPayload.chats as Chat[]);
+      const nextChats = chatsPayload.chats as Chat[];
+      setChats((current) => cursor ? appendUniqueChats(current, nextChats) : nextChats);
       setNextCursor(chatsPayload.page?.nextCursor || null);
       setHasMore(Boolean(chatsPayload.page?.hasMore));
     } catch (cause) {
