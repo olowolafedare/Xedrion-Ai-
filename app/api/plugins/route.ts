@@ -1,29 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
-import { lookup } from "node:dns/promises";
-function isPrivateAddress(address: string) {
-  const ip = address.toLowerCase();
-  if (ip.includes(":")) {
-    if (ip.startsWith("::ffff:")) return isPrivateAddress(ip.slice(7));
-    return ip === "::" || ip === "::1" || ip.startsWith("fc") || ip.startsWith("fd") || /^fe[89ab]/.test(ip);
-  }
-  const parts = ip.split(".").map(Number);
-  if (parts.length !== 4 || parts.some((part) => !Number.isInteger(part) || part < 0 || part > 255)) return true;
-  const [a, b] = parts;
-  return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
-}
-async function assertPublicHost(url: URL) {
-  const records = await lookup(url.hostname, { all: true, verbatim: true });
-  if (!records.length || records.some((record) => isPrivateAddress(record.address))) throw new Error("MCP server host resolves to a private or reserved network address.");
-}
-
-
+import {
+  assertPublicHost,
+  PluginRequestBodyError,
+  readLimitedRequestJson,
+  readLimitedResponseText,
+  validatePluginServerUrl,
+} from "@/lib/plugin-network.mjs";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-const PLUGIN_COLUMNS = "id, name, server_url, description, status, server_info, tools, last_checked_at, last_error, created_at";
 
 async function auth(request: NextRequest) {
   const user = await verifyUser(request);
@@ -32,14 +18,8 @@ async function auth(request: NextRequest) {
   if (!sql) return { error: NextResponse.json({ error: "Plugin service is not configured on the server." }, { status: 503 }) } as const;
   return { userId: user.userId, sql } as const;
 }
-function validateServerUrl(raw: unknown): URL {
-  if (typeof raw !== "string" || raw.length > 2048) throw new Error("Enter a valid public HTTPS MCP server URL.");
-  const url = new URL(raw);
-  const host = url.hostname.toLowerCase();
-  if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") throw new Error("MCP servers must use public HTTPS on the standard port.");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) throw new Error("Private, local, and IP-address hosts are not allowed.");
-  return url;
-}
+const validateServerUrl = validatePluginServerUrl;
+
 function parseRpc(text: string): Record<string, unknown> {
   const trimmed = text.trim();
   if (!trimmed) return {};
@@ -61,9 +41,15 @@ async function rpc(url: URL, method: string, params: Record<string, unknown> = {
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
   });
-  if (response.status >= 300 && response.status < 400) throw new Error("MCP server redirects are not allowed.");
-  if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
-  const payload = parseRpc(await response.text());
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("MCP server redirects are not allowed.");
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("MCP server returned HTTP " + response.status + ".");
+  }
+  const payload = parseRpc(await readLimitedResponseText(response));
   const rpcError = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : null;
   if (rpcError) throw new Error(String(rpcError.message || "MCP request failed."));
   const rpcResult = payload.result && typeof payload.result === "object" ? payload.result as Record<string, unknown> : {};
@@ -92,7 +78,11 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
   try {
-    const body = await request.json();
+    const parsed = await readLimitedRequestJson(request, 16 * 1024);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new PluginRequestBodyError("Request body must be a JSON object.", 400);
+    }
+    const body = parsed as Record<string, unknown>;
     const url = validateServerUrl(body.serverUrl);
     await assertPublicHost(url);
     const sessionId = await initialize(url);
@@ -125,14 +115,21 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ plugin: data, message: "MCP server connected and tools discovered." });
   } catch (error) {
+    if (error instanceof PluginRequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     return NextResponse.json({ error: error instanceof Error ? error.message : "Could not connect to this MCP server." }, { status: 400 });
   }
 }
 export async function PATCH(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
   try {
-    const body = await request.json();
-    if (typeof body.id !== "string" || !["connected", "disabled"].includes(body.status)) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
+    const parsed = await readLimitedRequestJson(request, 4 * 1024);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new PluginRequestBodyError("Request body must be a JSON object.", 400);
+    }
+    const body = parsed as Record<string, unknown>;
+    if (typeof body.id !== "string" || (body.status !== "connected" && body.status !== "disabled")) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
     if (!UUID_PATTERN.test(body.id)) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
     const rows = await a.sql`
       update xedrion_plugin_connections set status = ${body.status}, updated_at = now()
@@ -141,7 +138,12 @@ export async function PATCH(request: NextRequest) {
     const data = rows[0];
     if (!data) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
     return NextResponse.json({ plugin: data });
-  } catch { return NextResponse.json({ error: "Could not update plugin." }, { status: 400 }); }
+  } catch (error) {
+    if (error instanceof PluginRequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    return NextResponse.json({ error: "Could not update plugin." }, { status: 400 });
+  }
 }
 export async function DELETE(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
