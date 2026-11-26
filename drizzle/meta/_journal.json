@@ -22,6 +22,13 @@
       "when": 1795105276001,
       "tag": "0002_add_xedrion_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795715000000,
+      "tag": "0003_add_plugin_oauth_connections",
+      "breakpoints": true
     }
   ]
 }
