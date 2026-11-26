@@ -162,6 +162,7 @@ export default function Home() {
   const [fileTitle, setFileTitle] = useState("Xedrion document");
   const resultsEndRef = useRef<HTMLDivElement>(null);
   const mediaAbortRef = useRef<AbortController | null>(null);
+  const chatListRequestRef = useRef(0);
 
   useEffect(() => {
     try {
@@ -200,6 +201,8 @@ export default function Home() {
   }, [pinnedChatIds]);
 
   const syncAccount = useCallback(async () => {
+    const requestId = ++chatListRequestRef.current;
+    setLoadingMoreChats(false);
     try {
       const response = await fetch("/api/auth/session", {
         credentials: "same-origin",
@@ -225,15 +228,18 @@ export default function Home() {
         chatsResponse.json().catch(() => ({})),
         pluginsResponse.json().catch(() => ({})),
       ]);
+      if (requestId !== chatListRequestRef.current) return;
       setChats(chatsResponse.ok && Array.isArray(chatsPayload.chats) ? chatsPayload.chats : []);
       const chatPage = getChatPageInfo(chatsPayload);
       setHasMoreChats(chatsResponse.ok && chatPage.hasMore);
       setNextChatCursor(chatsResponse.ok ? chatPage.nextCursor : null);
       setPlugins(pluginsResponse.ok && Array.isArray(pluginsPayload.plugins) ? pluginsPayload.plugins : []);
     } catch {
+      if (requestId !== chatListRequestRef.current) return;
       setAccountEmail("");
       setHasAccount(false);
       setChats([]);
+      setLoadingMoreChats(false);
       setHasMoreChats(false);
       setNextChatCursor(null);
       setPlugins([]);
@@ -282,13 +288,17 @@ export default function Home() {
   }, []);
 
   async function loadChats() {
+    const requestId = ++chatListRequestRef.current;
+    setLoadingMoreChats(false);
     try {
       const payload = await chatFetch("/api/chats?limit=50");
+      if (requestId !== chatListRequestRef.current) return;
       setChats((Array.isArray(payload.chats) ? payload.chats : []) as ChatItem[]);
       const chatPage = getChatPageInfo(payload);
       setHasMoreChats(chatPage.hasMore);
       setNextChatCursor(chatPage.nextCursor);
     } catch (error) {
+      if (requestId !== chatListRequestRef.current) return;
       console.error("Could not load Xedrion chat history:", error instanceof Error ? error.message : error);
     }
   }
@@ -296,21 +306,24 @@ export default function Home() {
   async function loadMoreChats() {
     if (!hasMoreChats || !nextChatCursor || loadingMoreChats) return;
 
+    const requestId = chatListRequestRef.current;
     setLoadingMoreChats(true);
     try {
       const payload = await chatFetch(
         "/api/chats?limit=50&cursor=" + encodeURIComponent(nextChatCursor),
       );
+      if (requestId !== chatListRequestRef.current) return;
       const nextPage = (Array.isArray(payload.chats) ? payload.chats : []) as ChatItem[];
       setChats((current) => appendUniqueChats(current, nextPage));
       const chatPage = getChatPageInfo(payload);
       setHasMoreChats(chatPage.hasMore);
       setNextChatCursor(chatPage.nextCursor);
     } catch (error) {
+      if (requestId !== chatListRequestRef.current) return;
       console.error("Could not load older Xedrion chats:", error instanceof Error ? error.message : error);
       setActionNotice("Could not load older chats. Please try again.");
     } finally {
-      setLoadingMoreChats(false);
+      if (requestId === chatListRequestRef.current) setLoadingMoreChats(false);
     }
   }
 
@@ -349,6 +362,7 @@ export default function Home() {
   }
 
   async function signOutXedrion() {
+    chatListRequestRef.current += 1;
     try {
       const response = await fetch("/api/auth/logout", {
         method: "POST",
