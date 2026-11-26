@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { centralAuthApplicationGoogleStart, CentralAuthError } from "@/lib/auth/central-auth";
+import { centralAuthGoogleStart, CentralAuthError } from "@/lib/auth/central-auth";
 import { centralAuthErrorResponse } from "@/lib/auth/http";
 import {
   createGoogleLoginTransaction,
