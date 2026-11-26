@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { centralAuthGoogleLoginExchange, centralAuthMe, CentralAuthError } from "@/lib/auth/central-auth";
 import { createSession } from "@/lib/auth/session-store";
+import { migrateLegacyAccountData } from "@/lib/auth/legacy-account-migration";
 import {
   clearGoogleLoginCookieOptions,
   GOOGLE_LOGIN_COOKIE,
@@ -47,6 +48,11 @@ export async function GET(request: NextRequest) {
     const validated = await centralAuthMe(tokens.accessToken);
     const accountId = validated.user.id;
     if (!accountId || accountId.length > 200) throw new Error("Central Auth returned no canonical account ID.");
+
+    // Preserve chat history and plugin ownership for an existing Xedruo identity.
+    if (validated.user.xedruo_id) {
+      await migrateLegacyAccountData(validated.user.xedruo_id, accountId);
+    }
 
     await createSession({
       accountId,
