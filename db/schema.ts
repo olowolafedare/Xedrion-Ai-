@@ -198,6 +198,31 @@ export const xedrionPluginConnections = pgTable(
   ],
 );
 
+
+export const xedrionPluginOAuthConnections = pgTable(
+  "xedrion_plugin_oauth_connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: text("account_id").notNull(),
+    provider: text("provider").notNull(),
+    providerUserId: text("provider_user_id").notNull(),
+    email: text("email"),
+    displayName: text("display_name"),
+    accessTokenEncrypted: text("access_token_encrypted").notNull(),
+    refreshTokenEncrypted: text("refresh_token_encrypted"),
+    tokenExpiresAt: timestamptz("token_expires_at"),
+    scopes: text("scopes").array().notNull().default(sql`'{}'::text[]`),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("xedrion_plugin_oauth_account_check", sql`length(${t.accountId}) between 1 and 200`),
+    check("xedrion_plugin_oauth_provider_check", sql`${t.provider} in ('github', 'google-drive')`),
+    unique("xedrion_plugin_oauth_account_provider_key").on(t.accountId, t.provider),
+    index("xedrion_plugin_oauth_account_idx").on(t.accountId, t.provider),
+  ],
+);
+
 export const xedrionSessions = pgTable(
   "xedrion_sessions",
   {
