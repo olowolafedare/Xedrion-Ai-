@@ -1,6 +1,6 @@
 import "server-only";
 
-const CENTRAL_AUTH_URL = process.env.XEDRUO_CENTRAL_AUTH_URL;
+const CENTRAL_AUTH_URL = process.env.XEDRUO_AUTH_ORIGIN || process.env.XEDRUO_CENTRAL_AUTH_URL;
 
 export class CentralAuthError extends Error {
   constructor(
@@ -25,14 +25,14 @@ function getCentralAuthUrl() {
   if (process.env.NODE_ENV === "production" && url.protocol !== "https:") {
     throw new Error("Central Auth must use HTTPS in production.");
   }
-  return url.toString().replace(/\/+$/, "");
+  if (url.pathname.replace(/\/+$/, "") === "/api/auth") url.pathname = ""; if (url.pathname !== "/" && url.pathname !== "") throw new Error("XEDRUO_AUTH_ORIGIN must be the central issuer origin."); return url.origin;
 }
 
 async function authRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
-  if (options.body && !headers.has("Content-Type")) {
-    headers.set("Content-Type", "application/json");
-  }
+  if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  headers.set("Origin", process.env.XEDRION_APP_ORIGIN || "https://xedrion-ai.vercel.app");
+  headers.set("X-Xedruo-Company", process.env.XEDRION_COMPANY_SLUG || "xedrion-ai");
 
   let response: Response;
   try {
@@ -178,82 +178,74 @@ export async function centralAuthLogin(xedruoId: string, password: string) {
   );
 }
 
+function accessTokenSubject(token: string) {
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new CentralAuthError("Central Auth returned an invalid access token.", 502);
+  try {
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as { sub?: unknown };
+    if (typeof claims.sub !== "string" || !claims.sub.trim() || claims.sub.length > 200) throw new Error("missing subject");
+    return claims.sub;
+  } catch {
+    throw new CentralAuthError("Central Auth returned an invalid access token.", 502);
+  }
+}
+
+type CentralSessionWire = { access_token: string; refresh_token: string; token_type: "Bearer"; expires_in: number; refresh_expires_at: string };
+function mapSession(session: CentralSessionWire): CentralAuthTokens & { refreshExpiresAt: string } {
+  if (!session || typeof session.access_token !== "string" || typeof session.refresh_token !== "string" ||
+      session.token_type !== "Bearer" || !Number.isFinite(session.expires_in) || session.expires_in <= 0 ||
+      typeof session.refresh_expires_at !== "string" || !Number.isFinite(Date.parse(session.refresh_expires_at))) {
+    throw new CentralAuthError("Central Auth returned an invalid session.", 502);
+  }
+  return { accessToken: session.access_token, refreshToken: session.refresh_token, tokenType: "Bearer", expiresIn: session.expires_in, refreshExpiresAt: session.refresh_expires_at };
+}
+
 export async function centralAuthMe(accessToken: string) {
-  return authRequest<CentralAuthMeResult>("/v1/auth/me", {
+  const accountId = accessTokenSubject(accessToken);
+  const result = await authRequest<{ status: "granted" | "onboarding_required"; identity?: { xedruo_id?: string; country_code?: string | null; phone_e164?: string | null; legal_name?: string | null } | null }>("/api/auth/session/validate", {
+    method: "POST",
     headers: { Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai" }),
   });
+  if (result.status !== "granted" && result.status !== "onboarding_required") throw new CentralAuthError("Central Auth did not validate this session.", 401);
+  return { user: {
+    id: accountId, xedruo_id: result.identity?.xedruo_id ?? "",
+    country_code: result.identity?.country_code ?? null, legal_name: result.identity?.legal_name ?? null,
+    phone_e164: result.identity?.phone_e164 ?? null, phone_verified_at: null,
+    phone_verification_method: null, status: "active", created_at: "",
+    display_name: result.identity?.legal_name ?? null, email: null, avatar_url: null,
+  } } satisfies CentralAuthMeResult;
 }
 
 export async function centralAuthRefresh(refreshToken: string) {
-  return authRequest<CentralAuthTokens>("/v1/auth/refresh", {
+  const result = await authRequest<{ session: CentralSessionWire }>("/api/auth/session/refresh", {
     method: "POST",
-    body: JSON.stringify({ refreshToken }),
+    body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai", refreshToken }),
   });
+  return mapSession(result.session);
 }
 
 export async function centralAuthLogout(accessToken: string) {
-  return authRequest<{ status: string }>("/v1/auth/logout", {
+  return authRequest<{ status: string }>("/api/auth/session/logout", {
     method: "POST",
     headers: { Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai" }),
   });
 }
 
-export async function centralAuthGoogleStart(input: {
-  continuationToken: string;
-  returnTo: string;
-}) {
-  return authRequest<CentralAuthGoogleStartResult>("/v1/oauth/google/start", {
+export async function centralAuthGoogleStart(input: { callbackUrl: string; state: string; codeChallenge: string }) {
+  const result = await authRequest<{ authorization_url: string }>("/api/auth/google/start", {
     method: "POST",
-    body: JSON.stringify(input),
+    body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai", callbackUrl: input.callbackUrl, state: input.state, codeChallenge: input.codeChallenge }),
   });
+  if (typeof result.authorization_url !== "string") throw new CentralAuthError("Central Auth returned no Google authorization URL.", 502);
+  return { authorizationUrl: result.authorization_url };
 }
 
-export async function centralAuthGoogleExchange(code: string) {
-  return authRequest<CentralAuthGoogleExchangeResult>("/v1/oauth/google/exchange", {
+export async function centralAuthGoogleExchange(input: { code: string; codeVerifier: string; callbackUrl: string }) {
+  const result = await authRequest<{ session: CentralSessionWire }>("/api/auth/oauth/exchange", {
     method: "POST",
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai", code: input.code, codeVerifier: input.codeVerifier, callbackUrl: input.callbackUrl }),
   });
-}
-
-function getApplicationApiKey() {
-  const key = process.env.XEDRUO_CENTRAL_AUTH_API_KEY;
-  if (!key) throw new Error("XEDRUO_CENTRAL_AUTH_API_KEY is not configured.");
-  return key;
-}
-
-export async function centralAuthApplicationGoogleStart(
-  callbackUri: string,
-  state: string,
-) {
-  return authRequest<CentralAuthGoogleStartResult>(
-    "/v1/oauth/google/application/start",
-    {
-      method: "POST",
-      headers: { Authorization: `Bearer ${getApplicationApiKey()}` },
-      body: JSON.stringify({ callbackUri, state }),
-    },
-  );
-}
-
-export async function centralAuthApplicationGoogleExchange(code: string) {
-  return authRequest<CentralAuthApplicationGoogleExchangeResult>(
-    "/v1/oauth/google/application/exchange",
-    {
-      method: "POST",
-      headers: { Authorization: `Bearer ${getApplicationApiKey()}` },
-      body: JSON.stringify({ code }),
-    },
-  );
-}
-
-/** Consumes a Central Auth issued error handoff. The opaque token is single-use. */
-export async function centralAuthApplicationGoogleErrorExchange(errorToken: string) {
-  return authRequest<CentralAuthApplicationGoogleErrorResult>(
-    "/v1/oauth/google/application/error/exchange",
-    {
-      method: "POST",
-      headers: { Authorization: `Bearer ${getApplicationApiKey()}` },
-      body: JSON.stringify({ errorToken }),
-    },
-  );
+  return { session: mapSession(result.session) };
 }
