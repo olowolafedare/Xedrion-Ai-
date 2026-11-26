@@ -201,22 +201,26 @@ function mapSession(session: CentralSessionWire): CentralAuthTokens & { refreshE
 }
 
 export async function centralAuthMe(accessToken: string) {
-  const accountId = accessTokenSubject(accessToken);
-  const result = await authRequest<{ status: "granted" | "onboarding_required"; identity?: { xedruo_id?: string; country_code?: string | null; phone_e164?: string | null; legal_name?: string | null } | null }>("/api/auth/session/validate", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${accessToken}` },
-    body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai" }),
-  });
-  if (result.status !== "granted" && result.status !== "onboarding_required") throw new CentralAuthError("Central Auth did not validate this session.", 401);
-  return { user: {
-    id: accountId, xedruo_id: result.identity?.xedruo_id ?? "",
-    country_code: result.identity?.country_code ?? null, legal_name: result.identity?.legal_name ?? null,
-    phone_e164: result.identity?.phone_e164 ?? null, phone_verified_at: null,
-    phone_verification_method: null, status: "active", created_at: "",
-    display_name: result.identity?.legal_name ?? null, email: null, avatar_url: null,
-  } } satisfies CentralAuthMeResult;
+  try {
+    const accountId = accessTokenSubject(accessToken);
+    const result = await authRequest<{ status: "granted" | "onboarding_required"; identity?: { xedruo_id?: string; country_code?: string | null; phone_e164?: string | null; legal_name?: string | null } | null }>("/api/auth/session/validate", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + accessToken },
+      body: JSON.stringify({ companySlug: process.env.XEDRION_COMPANY_SLUG || "xedrion-ai" }),
+    });
+    if (result.status !== "granted" && result.status !== "onboarding_required") throw new CentralAuthError("Central Auth did not validate this session.", 401);
+    return { user: {
+      id: accountId, xedruo_id: result.identity?.xedruo_id ?? "",
+      country_code: result.identity?.country_code ?? null, legal_name: result.identity?.legal_name ?? null,
+      phone_e164: result.identity?.phone_e164 ?? null, phone_verified_at: null,
+      phone_verification_method: null, status: "active", created_at: "",
+      display_name: result.identity?.legal_name ?? null, email: null, avatar_url: null,
+    } } satisfies CentralAuthMeResult;
+  } catch (error) {
+    if (!(error instanceof CentralAuthError) || ![401, 404, 405].includes(error.status)) throw error;
+    return authRequest<CentralAuthMeResult>("/v1/auth/me", { headers: { Authorization: "Bearer " + accessToken } });
+  }
 }
-
 export async function centralAuthRefresh(refreshToken: string) {
   try {
     const result = await authRequest<{ session: CentralSessionWire }>("/api/auth/session/refresh", {
