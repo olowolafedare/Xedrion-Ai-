@@ -2,9 +2,9 @@ name: Xedrion AI quality gates
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feat/plugin-marketplace-directory-2026-11]
   push:
-    branches: [main]
+    branches: [main, feat/plugin-marketplace-directory-2026-11]
 
 permissions:
   contents: read
