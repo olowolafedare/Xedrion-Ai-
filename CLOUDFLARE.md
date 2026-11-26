@@ -63,3 +63,8 @@ The app is served at `https://xedrion-ai.xedruo.com` (custom domain in `wrangler
 - `allowed_logout_urls`: `{https://xedrion-ai.xedruo.com/}`
 
 Before deploying, delete any existing DNS record for `xedrion-ai.xedruo.com` (Cloudflare will not attach a custom domain over one).
+
+
+## Official plugin OAuth setup
+
+The plugin marketplace currently supports OAuth account linking for GitHub and Google Drive. Add these values as server-side secrets (never commit real values): `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `GOOGLE_DRIVE_CLIENT_ID`, and `GOOGLE_DRIVE_CLIENT_SECRET`. Register exact callback URLs `https://<your-xedrion-domain>/api/plugins/oauth/github/callback` and `https://<your-xedrion-domain>/api/plugins/oauth/google-drive/callback`. GitHub requests `read:user user:email`; Google requests `openid email profile https://www.googleapis.com/auth/drive.file`. Ensure `XEDRION_SESSION_ENCRYPTION_KEY` is configured because OAuth state and provider tokens are encrypted with it. Apply migration `0003_add_plugin_oauth_connections.sql` to the isolated preview database before testing. Do not apply it to production without the normal migration approval.
