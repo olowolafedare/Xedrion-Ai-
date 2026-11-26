@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { centralAuthGoogleStart, CentralAuthError } from "@/lib/auth/central-auth";
+import { centralAuthGoogleLoginStart, CentralAuthError } from "@/lib/auth/central-auth";
 import { centralAuthErrorResponse } from "@/lib/auth/http";
 import {
   createGoogleLoginTransaction,
@@ -15,7 +15,7 @@ export async function POST() {
   try {
     const callbackUrl = new URL("/auth/finish", getXedrionOrigin()).toString();
     const { transaction, sealed } = createGoogleLoginTransaction();
-    const result = await centralAuthGoogleStart({
+    const result = await centralAuthGoogleLoginStart({
       callbackUrl,
       state: transaction.state,
       codeChallenge: transaction.codeChallenge,
