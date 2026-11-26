@@ -153,6 +153,21 @@ export default function Home() {
   const [toolMode, setToolMode] = useState<ToolMode>("search");
   const [responseMode, setResponseMode] = useState<ResponseMode>("normal");
   const [toolLoading, setToolLoading] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthResult = params.get("plugin_oauth");
+    const provider = params.get("provider");
+    if (!oauthResult) return;
+    setActiveView("Plug-in");
+    setPluginTab("discover");
+    const providerName = provider === "google-drive" ? "Google Drive" : provider === "github" ? "GitHub" : "integration";
+    if (oauthResult === "connected") setPluginNotice(providerName + " account connected successfully.");
+    else if (oauthResult === "provider_not_configured") setPluginError("This integration is not configured yet. The team needs to add its OAuth credentials as Cloudflare secrets.");
+    else if (oauthResult === "signin_required") setPluginError("Sign in to Xedrion AI before connecting an integration.");
+    else setPluginError("The " + providerName + " connection could not be completed (" + oauthResult.replace(/_/g, " ") + "). Please try again.");
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+  }, []);
+
   const [toolError, setToolError] = useState("");
   const [generatedImage, setGeneratedImage] = useState("");
   const [generatedVideo, setGeneratedVideo] = useState("");
