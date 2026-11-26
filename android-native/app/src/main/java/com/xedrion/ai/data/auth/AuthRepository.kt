@@ -136,6 +136,8 @@ class AuthRepository(context: Context) {
             readTimeout = 30_000
             doOutput = true
             setRequestProperty("Content-Type", "text/plain;charset=UTF-8")
+            // The gateway only serves a company from its registered app origin, and a native app sends no Origin by itself.
+            setRequestProperty("Origin", AuthGateway.APP_ORIGIN)
             if (bearer != null) setRequestProperty("Authorization", "Bearer $bearer")
         }
         try {
