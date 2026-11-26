@@ -33,6 +33,7 @@ async function authRequest<T>(path: string, options: RequestInit = {}): Promise<
   if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   headers.set("Origin", process.env.XEDRION_APP_ORIGIN || "https://xedrion-ai.vercel.app");
   headers.set("X-Xedruo-Company", process.env.XEDRION_COMPANY_SLUG || "xedrion-ai");
+  if (process.env.XEDRION_CENTRAL_AUTH_API_KEY) headers.set("X-Xedruo-Company-Key", process.env.XEDRION_CENTRAL_AUTH_API_KEY);
 
   let response: Response;
   try {
