@@ -45,7 +45,7 @@ export function pkceChallenge(verifier: string) {
 }
 export function oauthCookieName(provider: OAuthProvider) { return `xedrion_plugin_oauth_${provider}`; }
 export function oauthCookieOptions(provider: OAuthProvider) {
-  return { httpOnly: true, secure: true, sameSite: "lax" as const, path: `/api/plugins/oauth/${provider}`, maxAge: 600 };
+  return { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: `/api/plugins/oauth/${provider}`, maxAge: 600 };
 }
 export function clearOAuthCookieOptions(provider: OAuthProvider) {
   return { ...oauthCookieOptions(provider), maxAge: 0, expires: new Date(0) };
