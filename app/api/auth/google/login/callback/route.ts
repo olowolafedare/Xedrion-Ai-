@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { centralAuthGoogleExchange, centralAuthMe, CentralAuthError } from "@/lib/auth/central-auth";
+import { centralAuthGoogleLoginExchange, centralAuthMe, CentralAuthError } from "@/lib/auth/central-auth";
 import { createSession } from "@/lib/auth/session-store";
 import {
   clearGoogleLoginCookieOptions,
@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
 
   try {
     const callbackUrl = new URL("/auth/finish", getXedrionOrigin()).toString();
-    const exchanged = await centralAuthGoogleExchange({
+    const exchanged = await centralAuthGoogleLoginExchange({
       code,
       codeVerifier: pending.codeVerifier,
       callbackUrl,
