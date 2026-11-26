@@ -100,6 +100,7 @@ export interface CentralAuthTokens {
 
 export interface CentralAuthIdentity {
   id: string;
+  legal_name?: string | null;
   xedruo_id: string;
   country_code: string | null;
   phone_e164: string | null;
