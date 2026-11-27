@@ -1,21 +1,28 @@
-# Copy to .dev.vars (git-ignored) for `npm run preview` (local Workers runtime).
+# Copy this file to .dev.vars for `npm run preview`.
+# Never put real credentials in this example file or commit them.
 NEXTJS_ENV=development
-# Plus the same secrets you keep in .env.local, e.g.:
-# DIRECT_DATABASE_URL=Added By Bright Emmanuel Emeka
-# GROQ_API_KEY=
-# LANGSEARCH_API_KEY=
-# CRON_SECRET=
-# XEDRION_CRAWL_SECRET=
-# XEDRUO_CENTRAL_AUTH_URL=https://auth.xedruo.com
-# XEDRUO_CENTRAL_AUTH_API_KEY=Added By Bright Emmanuel Emeka
-# XEDRION_SESSION_ENCRYPTION_KEY=Added By Bright Emmanuel Emeka
-# XEDRION_APP_ORIGIN=https://xedrion-ai.xedruo.com
 
+# Neon Postgres (pooled connection string)
+DATABASE_URL=
+# Neon Postgres (direct/non-pooler connection string; migrations only)
+DIRECT_DATABASE_URL=
 
-postgresql://xedruo_app:npg_9sEPmwSh6Xcb@ep-twilight-wave-b9xv1pxu-pooler.c-7.eu-central-1.aws.neon.tech/xedrion_ai_db?sslmode=require&channel_binding=require
-# GROQ_API_KEY=
+# Model providers
+GROQ_API_KEY=
+OPENROUTER_API_KEY=
+GEMINI_API_KEY=
+LANGSEARCH_API_KEY=
 
+# Optional media providers
+CLOUDFLARE_ACCOUNT_ID=
+CLOUDFLARE_API_TOKEN=
+VIDEO_API_URL=
+VIDEO_API_KEY=
 
-
-
-postgresql://xedruo_app:npg_9sEPmwSh6Xcb@ep-twilight-wave-b9xv1pxu-pooler.c-7.eu-central-1.aws.neon.tech/xedrion_ai_db?sslmode=require&channel_binding=require
+# App security and scheduled jobs
+CRON_SECRET=
+XEDRION_CRAWL_SECRET=
+XEDRUO_CENTRAL_AUTH_URL=https://auth.xedruo.com
+XEDRUO_CENTRAL_AUTH_API_KEY=
+XEDRION_SESSION_ENCRYPTION_KEY=
+XEDRION_APP_ORIGIN=https://xedrion-ai.xedruo.com
