@@ -2,7 +2,6 @@ name: Xedrion AI CI
 
 on:
   pull_request:
-    branches: [main, feat/plugin-marketplace-directory-2026-11, feat/plugin-oauth-foundation-big-g-2026-11]
   push:
     branches: [main]
   workflow_dispatch:
@@ -45,7 +44,7 @@ jobs:
     needs: validate
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Check out validated commit
         uses: actions/checkout@v4
@@ -56,28 +55,48 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
-      - name: Deploy app and scheduled jobs
+      - name: Require production deployment configuration
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          XEDRION_CRAWL_SECRET: ${{ secrets.XEDRION_CRAWL_SECRET }}
+          PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
+        run: |
+          missing=0
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID CRON_SECRET XEDRION_CRAWL_SECRET PRODUCTION_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Required GitHub secret/variable $name is not configured."
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "::error::Deployment blocked. Configure the Cloudflare credentials, CRON_SECRET, XEDRION_CRAWL_SECRET, and PRODUCTION_URL."
+            exit 1
+          fi
+          case "$PRODUCTION_URL" in
+            https://*) ;;
+            *) echo "::error::PRODUCTION_URL must use HTTPS."; exit 1 ;;
+          esac
+      - name: Deploy app and configure scheduled jobs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          XEDRION_CRAWL_SECRET: ${{ secrets.XEDRION_CRAWL_SECRET }}
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "Cloudflare credentials are not configured; skipping deployment."
-            exit 0
-          fi
           npm run deploy
+          printf '%s' "$XEDRION_CRAWL_SECRET" | npx wrangler secret put XEDRION_CRAWL_SECRET
+          printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET
+          printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET --config cron-worker/wrangler.jsonc
           npm run deploy:cron
       - name: Verify production health endpoint
         env:
           PRODUCTION_URL: ${{ vars.PRODUCTION_URL }}
         run: |
-          if [ -z "$PRODUCTION_URL" ]; then
-            echo "Repository variable PRODUCTION_URL is not set; skipping health check."
-            exit 0
-          fi
           for attempt in $(seq 1 12); do
-            status=$(curl --silent --output /tmp/xedrion-health.json --write-out '%{http_code}' "$PRODUCTION_URL/api/health" || true)
+            status=$(curl --proto '=https' --connect-timeout 5 --max-time 15 --fail-with-body --silent --show-error --output /tmp/xedrion-health.json --write-out '%{http_code}' "${PRODUCTION_URL%/}/api/health" || true)
             if [ "$status" = "200" ]; then
               cat /tmp/xedrion-health.json
               echo "Production health check passed."
@@ -87,5 +106,5 @@ jobs:
             sleep 10
           done
           cat /tmp/xedrion-health.json || true
-          echo "::error::Production health check failed after deployment. Inspect Cloudflare Worker logs, or roll back from the Workers dashboard."
+          echo "::error::Production health check failed after deployment. Inspect Cloudflare Worker logs and roll back if required."
           exit 1
