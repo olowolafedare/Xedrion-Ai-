@@ -4,7 +4,7 @@ import {
   PluginRequestBodyError,
   readLimitedRequestJson,
   readLimitedResponseText,
-} from "@/lib/plugin-network";
+} from "@/lib/plugin-network.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
