@@ -373,7 +373,7 @@ async function searchYahooWeb(query: string): Promise<Source[]> {
       if (results.length >= 10) break;
     }
     if (!results.length) {
-      const anchorCount = [...html.matchAll(/<a\\b[^>]*class="[^"]*\\b(?:d-ib|ac-algo)\\b[^"]*"[^>]*>/gi)].length;
+      const anchorCount = (html.match(/<a/g) || []).length;
       console.error("Yahoo web search returned no parseable results", { status: response.status, htmlLength: html.length, anchorCount });
     }
     return results;
