@@ -78,18 +78,13 @@ jobs:
             https://*) ;;
             *) echo "::error::PRODUCTION_URL must use HTTPS."; exit 1 ;;
           esac
-      - name: Deploy app and configure scheduled jobs
+      - name: Deploy app and scheduled jobs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          XEDRION_CRAWL_SECRET: ${{ secrets.XEDRION_CRAWL_SECRET }}
           NEXT_TELEMETRY_DISABLED: "1"
         run: |
           npm run deploy
-          printf '%s' "$XEDRION_CRAWL_SECRET" | npx wrangler secret put XEDRION_CRAWL_SECRET
-          printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET
-          printf '%s' "$CRON_SECRET" | npx wrangler secret put CRON_SECRET --config cron-worker/wrangler.jsonc
           npm run deploy:cron
       - name: Verify production health endpoint
         env:
