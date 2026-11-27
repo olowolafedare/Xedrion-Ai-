@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getCentralAuthCompanyApiKey } from "./central-auth-config.mjs";
+
 const CENTRAL_AUTH_URL = process.env.XEDRUO_AUTH_ORIGIN || process.env.XEDRUO_CENTRAL_AUTH_URL;
 
 export class CentralAuthError extends Error {
@@ -33,7 +35,7 @@ async function authRequest<T>(path: string, options: RequestInit = {}): Promise<
   if (options.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
   headers.set("Origin", process.env.XEDRION_APP_ORIGIN || "https://xedrion-ai.vercel.app");
   headers.set("X-Xedruo-Company", process.env.XEDRION_COMPANY_SLUG || "xedrion-ai");
-  const companyApiKey = process.env.XEDRUO_CENTRAL_AUTH_API_KEY || process.env.XEDRION_CENTRAL_AUTH_API_KEY;
+  const companyApiKey = getCentralAuthCompanyApiKey();
   if (companyApiKey) headers.set("X-Xedruo-Company-Key", companyApiKey);
 
   let response: Response;
