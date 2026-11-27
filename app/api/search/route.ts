@@ -340,7 +340,10 @@ async function searchYahooWeb(query: string): Promise<Source[]> {
       headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 (compatible; XedrionAI/1.0)" },
       signal: AbortSignal.timeout(12000),
     });
-    if (!response.ok) return [];
+    if (!response.ok) {
+      console.error("Yahoo web search request failed", response.status);
+      return [];
+    }
     const html = await response.text();
     const results: Source[] = [];
     const seen = new Set<string>();
@@ -368,6 +371,10 @@ async function searchYahooWeb(query: string): Promise<Source[]> {
       seen.add(resultUrl);
       results.push({ title, url: resultUrl, snippet: snippet.slice(0, 1200) });
       if (results.length >= 10) break;
+    }
+    if (!results.length) {
+      const anchorCount = [...html.matchAll(/<a\\b[^>]*class="[^"]*\\b(?:d-ib|ac-algo)\\b[^"]*"[^>]*>/gi)].length;
+      console.error("Yahoo web search returned no parseable results", { status: response.status, htmlLength: html.length, anchorCount });
     }
     return results;
   } catch (error) {
