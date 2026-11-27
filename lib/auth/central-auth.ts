@@ -216,7 +216,8 @@ export async function centralAuthGoogleExchange(code: string) {
 }
 
 function getApplicationApiKey() {
-  const key = process.env.XEDRUO_CENTRAL_AUTH_API_KEY;
+  // Accept the older Vercel environment-variable spelling during migration.
+  const key = process.env.XEDRUO_CENTRAL_AUTH_API_KEY || process.env.XEDRION_CENTRAL_AUTH_API_KEY;
   if (!key) throw new Error("XEDRUO_CENTRAL_AUTH_API_KEY is not configured.");
   return key;
 }
