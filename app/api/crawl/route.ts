@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { isCrawlSeedDue } from "@/lib/crawler-seed-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -144,13 +145,29 @@ export async function POST(request: NextRequest) {
     const seeds = rawSeeds.slice(0, 3).map((value: unknown) => typeof value === "string" ? normalizeUrl(value) : null).filter((value: URL | null): value is URL => value !== null);
     if (!seeds.length) return NextResponse.json({ error: "Send seeds as an array of public http/https URLs." }, { status: 400 });
 
+    const seedUrls = seeds.map((seed) => seed.toString());
+    const existingSeedRows = await sql`
+      select url, status, next_crawl_at
+      from crawl_queue
+      where url = any(${seedUrls}::text[])
+    `;
+    const existingSeeds = new Map(
+      existingSeedRows.map((row: { url: string; status: string; next_crawl_at: Date | string }) => [row.url, row]),
+    );
+
     for (const seed of seeds) {
+      const seedUrl = seed.toString();
+      const existing = existingSeeds.get(seedUrl);
+      if (!isCrawlSeedDue(existing)) continue;
+
       await sql`
         insert into crawl_queue (url, status, priority, discovered_from, next_crawl_at, updated_at)
-        values (${seed.toString()}, 'queued', 10, 'manual-or-scheduled-seed', now(), now())
+        values (${seedUrl}, 'queued', 10, 'manual-or-scheduled-seed', now(), now())
         on conflict (url) do update set
           status = 'queued', priority = 10, discovered_from = excluded.discovered_from,
-          next_crawl_at = now(), updated_at = now()`;
+          next_crawl_at = now(), updated_at = now()
+        where crawl_queue.status in ('done', 'failed')
+          and crawl_queue.next_crawl_at <= now()`;
     }
 
     const visited = new Set<string>();
