@@ -2,9 +2,9 @@ name: Xedrion AI CI
 
 on:
   pull_request:
-    branches: [main, feat/plugin-marketplace-directory-2026-11]
+    branches: [main, feat/plugin-marketplace-directory-2026-11, feat/plugin-oauth-foundation-big-g-2026-11]
   push:
-    branches: [main, feat/plugin-marketplace-directory-2026-11]
+    branches: [main, feat/plugin-marketplace-directory-2026-11, feat/plugin-oauth-foundation-big-g-2026-11]
   workflow_dispatch:
 
 permissions:
@@ -26,8 +26,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Unit tests
         run: npm test
       - name: Lint
@@ -52,8 +53,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Deploy app and scheduled jobs
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
