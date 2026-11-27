@@ -97,7 +97,6 @@ export default function Home() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [showVideoGate, setShowVideoGate] = useState(false);
   const [gateCountdown, setGateCountdown] = useState(30);
-  const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -136,10 +135,9 @@ export default function Home() {
   const [feedbackReason, setFeedbackReason] = useState("incorrect");
   const [feedbackComment, setFeedbackComment] = useState("");
   const [toolMode, setToolMode] = useState<ToolMode>("search");
-  const [responseMode, setResponseMode] = useState<ResponseMode>("normal");
+  const responseMode: ResponseMode = "normal";
   const [toolLoading, setToolLoading] = useState(false);
   const [toolError, setToolError] = useState("");
-  const [generatedImage, setGeneratedImage] = useState("");
   const [generatedVideo, setGeneratedVideo] = useState("");
   const [fileFormat, setFileFormat] = useState<FileFormat>("pdf");
   const [fileTitle, setFileTitle] = useState("Xedrion document");
@@ -267,7 +265,7 @@ export default function Home() {
   useEffect(() => { resultsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, loading, toolLoading]);
 
   async function openChat(chat: ChatItem) {
-    setActiveChatId(chat.id); setQuery(""); setResult(null); setError(""); setMessages([]); setMenuOpen(false);
+    setActiveChatId(chat.id); setQuery("");  setError(""); setMessages([]); setMenuOpen(false);
     let data: Array<{ role: "user" | "assistant"; content: string; sources?: Source[]; image_url?: string | null }>;
     try {
       const payload = await chatFetch("/api/chats/" + encodeURIComponent(chat.id));
@@ -320,14 +318,13 @@ export default function Home() {
   function newChat() {
     setQuery("");
     
-    setResult(null);
+    
     setMessages([]);
     setActiveChatId(null);
     setError("");
     setLoading(false);
     setActiveView("Search");
     setToolError("");
-    setGeneratedImage("");
     setGeneratedVideo("");
     setToolMode("search");
     setMenuOpen(false);
@@ -346,7 +343,7 @@ export default function Home() {
     try { localStorage.setItem("xedrion-prompt-count", String(nextPromptCount)); } catch {}
     const priorMessages = messages.slice(-16);
     setMessages((items) => [...items, { role: "user", content: q }]);
-    setQuery(""); setLoading(true); setError(""); setResult(null); setActiveView("Search");
+    setQuery(""); setLoading(true); setError("");  setActiveView("Search");
     let chatId = activeChatId;
     if (hasAccount && !chatId) {
       try {
@@ -369,7 +366,6 @@ export default function Home() {
         data = payload;
         if (!response.ok) throw new Error(payload.error || "I couldn't complete that search. Please try again.");
       }
-      setResult(data);
       setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
       if (hasAccount && chatId) {
         try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "assistant", content: data.answer, sources: data.sources || [] }); await loadChats(); }
@@ -468,7 +464,7 @@ export default function Home() {
           setMessages((items) => [...items, { role: "user", content: (prompt || "Analyse this spreadsheet, perform the requested calculations and logical checks, and prepare a downloadable report.") + "\n\nUploaded spreadsheet: " + file.name }]);
           setLoading(true);
           setError("");
-          setResult(null);
+          
           setActiveView("Search");
           try {
             const response = await fetch("/api/files/analyze", {
@@ -543,7 +539,6 @@ export default function Home() {
     }
     setToolLoading(true);
     setToolError("");
-    setGeneratedImage("");
     setGeneratedVideo("");
     try {
       if (mode === "image" || mode === "video") {
@@ -555,7 +550,6 @@ export default function Home() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "The media could not be generated.");
         if (mode === "image") {
-          setGeneratedImage(data.image);
           setToolMode("search");
           setMessages((items) => [...items, { role: "assistant", content: "Created one image based on your request.", imageUrl: data.image }]);
           if (hasAccount) {
@@ -856,7 +850,6 @@ export default function Home() {
             const userQuestionNumber = message.role === "user"
               ? messages.slice(0, index + 1).filter((item) => item.role === "user").length
               : 0;
-            const showConversationAd = message.role === "user" && userQuestionNumber > 0 && userQuestionNumber % 6 === 0;
             const previousUserPrompt = message.role === "assistant" ? [...messages.slice(0, index)].reverse().find((item) => item.role === "user")?.content || "" : "";
             const documentResponse = message.role === "assistant" && message.content.length > 500 && (Boolean(message.responseMode && message.responseMode !== "normal" && message.responseMode !== "code") || /\b(essay|article|report|proposal|business plan|research paper|formal letter|application letter|speech|memo|assignment|write-up)\b/i.test(previousUserPrompt));
             return <div className="response-wrap" key={index}>
