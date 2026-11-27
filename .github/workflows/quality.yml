@@ -2,9 +2,9 @@ name: Xedrion AI quality gates
 
 on:
   pull_request:
-    branches: [main, feat/plugin-marketplace-directory-2026-11]
+    branches: [main, feat/plugin-marketplace-directory-2026-11, feat/plugin-oauth-foundation-big-g-2026-11]
   push:
-    branches: [main, feat/plugin-marketplace-directory-2026-11]
+    branches: [main, feat/plugin-marketplace-directory-2026-11, feat/plugin-oauth-foundation-big-g-2026-11]
 
 permissions:
   contents: read
@@ -27,9 +27,10 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
+          cache: npm
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci --no-audit --no-fund
       - name: Unit tests
         run: npm test
 
