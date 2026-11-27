@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feat/plugin-marketplace-directory-2026-11, feat/plugin-oauth-foundation-big-g-2026-11]
   push:
-    branches: [main, feat/plugin-marketplace-directory-2026-11, feat/plugin-oauth-foundation-big-g-2026-11]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
