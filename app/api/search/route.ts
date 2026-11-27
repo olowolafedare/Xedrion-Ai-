@@ -383,6 +383,68 @@ async function searchYahooWeb(query: string): Promise<Source[]> {
   }
 }
 
+async function searchSeznamWeb(query: string): Promise<Source[]> {
+  try {
+    const url = "https://search.seznam.cz/?q=" + encodeURIComponent(query);
+    const response = await fetch(url, {
+      headers: {
+        Accept: "text/html",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36",
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      console.error("Seznam web search request failed", response.status);
+      return [];
+    }
+    const html = await response.text();
+    const results: Source[] = [];
+    const seen = new Set<string>();
+    for (const tagMatch of html.matchAll(/<a\b[^>]*>/gi)) {
+      const tag = tagMatch[0];
+      const hrefMatch = tag.match(/\bhref=["']([^"']+)["']/i);
+      const classMatch = tag.match(/\bclass=["']([^"']+)["']/i);
+      if (!hrefMatch || !classMatch) continue;
+      const classToken = classMatch[1].split(/\s+/)[0];
+      if (!/^[A-Za-z][A-Za-z0-9]{8,}$/.test(classToken)) continue;
+      let resultUrl: string;
+      try {
+        const parsed = new URL(decodeHtml(hrefMatch[1]), "https://search.seznam.cz");
+        if (parsed.hostname === "seznam.cz" || parsed.hostname.endsWith(".seznam.cz")) continue;
+        if (!["http:", "https:"].includes(parsed.protocol)) continue;
+        resultUrl = parsed.toString();
+      } catch {
+        continue;
+      }
+      if (seen.has(resultUrl)) continue;
+      const contentStart = (tagMatch.index ?? 0) + tag.length;
+      const closingAnchor = html.indexOf("</a>", contentStart);
+      if (closingAnchor < 0) continue;
+      const title = decodeHtml(html.slice(contentStart, closingAnchor).replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).trim();
+      if (title.length < 4) continue;
+      const tail = html.slice(closingAnchor + 4, closingAnchor + 1800);
+      const snippetMatch = tail.match(/<p[^>]*>([\s\S]*?)<\/p>/i);
+      const snippet = snippetMatch
+        ? decodeHtml(snippetMatch[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).trim()
+        : "";
+      seen.add(resultUrl);
+      results.push({ title, url: resultUrl, snippet: snippet.slice(0, 1200) });
+      if (results.length >= 10) break;
+    }
+    if (!results.length) {
+      console.error("Seznam web search returned no parseable results", {
+        status: response.status,
+        htmlLength: html.length,
+        anchorCount: (html.match(/<a/g) || []).length,
+      });
+    }
+    return results;
+  } catch (error) {
+    console.error("Seznam web search error:", error);
+    return [];
+  }
+}
+
 async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
   try {
     const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
@@ -417,8 +479,10 @@ async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
     console.error("DuckDuckGo web search error:", error);
   }
   // DuckDuckGo can serve an anti-bot challenge to server-side requests.
-  // Yahoo's public results page is the no-key fallback when that happens.
-  return searchYahooWeb(query);
+  // Try public no-key result pages if the primary provider and DuckDuckGo are unavailable.
+  const yahooResults = await searchYahooWeb(query);
+  if (yahooResults.length) return yahooResults;
+  return searchSeznamWeb(query);
 }
 async function searchOfficialManCityResults(query: string): Promise<Source[]> {
   if (!/\b(man(?:chester)?\s*city|mancity)\b/i.test(query) || !isLatestResultQuestion(query)) return [];
