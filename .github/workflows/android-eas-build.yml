@@ -1,73 +1,66 @@
-name: Xedrion Android APK
+name: Xedrion Android Build
 
 on:
   push:
     branches: [main]
     paths:
-      - "mobile/**"
+      - "android-native/**"
+      - ".github/workflows/android-eas-build.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "android-native/**"
       - ".github/workflows/android-eas-build.yml"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: xedrion-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  android-preview:
-    name: Validate and build Android APK
+  android:
+    name: Test and build native Android app
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     defaults:
       run:
-        working-directory: mobile
+        working-directory: android-native
     steps:
       - name: Check out source
         uses: actions/checkout@v4
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Set up Java
+        uses: actions/setup-java@v5
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
+          distribution: temurin
+          java-version: "21"
 
-      - name: Install mobile dependencies
-        run: npm ci --no-audit --no-fund
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
 
-      - name: Align dependencies with Expo SDK
-        run: npx expo install --fix
-
-      - name: Commit Expo SDK dependency alignment
+      - name: Verify Gradle wrapper
         run: |
-          git config user.name "Olowolafe Dare"
-          git config user.email "olowolafedare39@gmail.com"
-          git add package.json package-lock.json
-          if ! git diff --cached --quiet; then
-            git commit -m "chore: align Expo SDK 58 dependencies"
-            git push origin HEAD:main
-          else
-            echo "Expo SDK dependencies are already aligned."
-          fi
+          test -f gradlew
+          test -f gradle/wrapper/gradle-wrapper.jar
+          chmod +x gradlew
+          ./gradlew --version
 
-      - name: Type-check Android app
-        run: npm run typecheck
+      - name: Run Android unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
 
-      - name: Check Expo configuration
-        run: npx expo-doctor
+      - name: Run Android lint
+        run: ./gradlew --no-daemon lintDebug
 
-      - name: Require Expo authentication
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "::error::The EXPO_TOKEN GitHub Actions secret is missing. Add an Expo access token to the repository secrets, then rerun this workflow."
-            exit 1
-          fi
+      - name: Build installable debug APK
+        run: ./gradlew --no-daemon assembleDebug
 
-      - name: Build installable Android APK
-        env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
-        run: npx eas-cli@latest build --platform android --profile preview --non-interactive
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: xedrion-ai-android-debug-apk
+          path: android-native/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

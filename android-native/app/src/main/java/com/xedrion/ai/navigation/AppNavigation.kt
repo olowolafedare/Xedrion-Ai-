@@ -32,7 +32,6 @@ fun AppNavigation(callbackUri: Uri? = null, onCallbackHandled: () -> Unit = {}) 
         }
     }
 
-    // Finish sign-in when the browser returns to the app through xedrion://auth/finish.
     LaunchedEffect(callbackUri, initialRoute) {
         val uri = callbackUri ?: return@LaunchedEffect
         if (initialRoute == null) return@LaunchedEffect
@@ -57,7 +56,14 @@ fun AppNavigation(callbackUri: Uri? = null, onCallbackHandled: () -> Unit = {}) 
 
     NavHost(navController = nav, startDestination = initialRoute!!) {
         composable("login") {
-            LoginScreen(authRepository, authNotice)
+            LoginScreen(
+                repository = authRepository,
+                notice = authNotice,
+                onGuestContinue = {
+                    accountEmail = ""
+                    nav.navigate("chat") { popUpTo("login") { inclusive = true } }
+                },
+            )
         }
         composable("identity") {
             IdentityScreen(
@@ -67,18 +73,21 @@ fun AppNavigation(callbackUri: Uri? = null, onCallbackHandled: () -> Unit = {}) 
                     authRepository.signOut()
                     accountEmail = ""
                     nav.navigate("login") { popUpTo("identity") { inclusive = true } }
-                }
+                },
             )
         }
         composable("chat") {
             ChatScreen(
                 email = accountEmail,
-                onAccount = { nav.popBackStack("identity", false) },
+                onAccount = {
+                    if (accountEmail.isBlank()) nav.navigate("login")
+                    else nav.popBackStack("identity", false)
+                },
                 onSignOut = {
                     authRepository.signOut()
                     accountEmail = ""
                     nav.navigate("login") { popUpTo(nav.graph.id) { inclusive = true } }
-                }
+                },
             )
         }
     }

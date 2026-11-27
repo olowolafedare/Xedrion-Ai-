@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
@@ -31,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.xedrion.ai.data.models.ChatMessage
 import com.xedrion.ai.ui.theme.*
@@ -42,6 +44,19 @@ fun ChatScreen(email: String = "", onAccount: () -> Unit, onSignOut: () -> Unit 
     val loading by model.loading.collectAsState()
     val error by model.error.collectAsState()
     var input by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val guestPrefs = remember { context.getSharedPreferences("xedrion_guest_usage", android.content.Context.MODE_PRIVATE) }
+    val initialGuestDay = remember { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date()) }
+    var guestUsage by remember {
+        mutableStateOf(
+            guestUsageForDay(
+                savedDay = guestPrefs.getString("day", null),
+                savedCount = guestPrefs.getInt("count", 0),
+                currentDay = initialGuestDay,
+            ),
+        )
+    }
+    var guestLimitReached by remember { mutableStateOf(guestUsage.count >= GUEST_DAILY_MESSAGE_LIMIT) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState()
@@ -80,8 +95,38 @@ fun ChatScreen(email: String = "", onAccount: () -> Unit, onSignOut: () -> Unit 
                     }
                 }
             }
+            if (email.isBlank() && guestLimitReached) {
+                Text(
+                    "Guest limit reached for today. Sign in to continue using Xedrion AI.",
+                    color = XErrorInk, fontSize = 12.sp,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                        .clickable(onClick = onSignOut),
+                )
+            }
             if (error.isNotBlank()) ErrorNotice(error)
-            Composer(input, { input = it }, loading) { model.send(input); input = "" }
+            Composer(input, { input = it }, loading) {
+                if (email.isBlank()) {
+                    val currentDay = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+                    val nextUsage = nextGuestUsage(guestUsage, currentDay)
+                    if (nextUsage == null) {
+                        guestUsage = guestUsageForDay(
+                            savedDay = guestPrefs.getString("day", null),
+                            savedCount = guestPrefs.getInt("count", 0),
+                            currentDay = currentDay,
+                        )
+                        guestLimitReached = true
+                    } else {
+                        guestUsage = nextUsage
+                        guestLimitReached = false
+                        guestPrefs.edit().putString("day", nextUsage.day).putInt("count", nextUsage.count).apply()
+                        model.send(input)
+                        input = ""
+                    }
+                } else {
+                    model.send(input)
+                    input = ""
+                }
+            }
             Text(
                 "Xedrion can make mistakes. Check important information.",
                 color = XMuted2, fontSize = 10.sp, modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 8.dp),
@@ -294,7 +339,7 @@ private fun SideMenu(email: String, onClose: () -> Unit, onNewChat: () -> Unit, 
                     Text(if (email.isNotBlank()) "Signed in" else "Guest", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = XInk)
                     Text(email.ifBlank { "Sign in to save chats" }, fontSize = 10.sp, color = XMuted2, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Text("Sign out", fontSize = 11.sp, color = XDanger, modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onSignOut).padding(8.dp))
+                Text(if (email.isBlank()) "Sign in" else "Sign out", fontSize = 11.sp, color = if (email.isBlank()) XInk else XDanger, modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onSignOut).padding(8.dp))
             }
         }
     }
