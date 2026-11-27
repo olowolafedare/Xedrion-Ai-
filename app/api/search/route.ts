@@ -333,9 +333,9 @@ function decodeHtml(value: string): string {
     .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(parseInt(dec, 10)));
 }
 
-async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
+async function searchYahooWeb(query: string): Promise<Source[]> {
   try {
-    const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
+    const url = "https://search.yahoo.com/search?p=" + encodeURIComponent(query);
     const response = await fetch(url, {
       headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 (compatible; XedrionAI/1.0)" },
       signal: AbortSignal.timeout(12000),
@@ -343,31 +343,76 @@ async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
     if (!response.ok) return [];
     const html = await response.text();
     const results: Source[] = [];
-    const blocks = html.split(/<div[^>]+class="[^"]*result[^"]*"[^>]*>/i).slice(1);
-    for (const block of blocks) {
-      const link = block.match(/<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i)
-        || block.match(/<a[^>]+href="([^"]+)"[^>]+class="[^"]*result__a[^"]*"[^>]*>([\s\S]*?)<\/a>/i);
-      if (!link) continue;
-      let resultUrl = decodeHtml(link[1]);
+    const seen = new Set<string>();
+    const anchors = html.matchAll(/<a\\b[^>]*class="[^"]*\\b(?:d-ib|ac-algo)\\b[^"]*"[^>]*>([\\s\\S]*?)<\\/a>/gi);
+    for (const match of anchors) {
+      const openingTag = match[0].slice(0, match[0].indexOf(">") + 1);
+      const hrefMatch = openingTag.match(/\\bhref=["']([^"']+)["']/i);
+      if (!hrefMatch) continue;
+      let resultUrl = decodeHtml(hrefMatch[1]);
       try {
-        const parsed = new URL(resultUrl, "https://duckduckgo.com");
-        const redirect = parsed.searchParams.get("uddg");
-        if (redirect) resultUrl = redirect;
-      } catch {}
-      if (!/^https?:\/\//i.test(resultUrl) || /duckduckgo\.com/i.test(resultUrl)) continue;
-      const title = decodeHtml(link[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).trim();
-      const snippetMatch = block.match(/<[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/[^>]+>/i);
-      const snippet = snippetMatch ? decodeHtml(snippetMatch[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ")).trim() : "";
-      if (title && !results.some((item) => item.url === resultUrl)) results.push({ title, url: resultUrl, snippet: snippet.slice(0, 1500) });
+        const parsed = new URL(resultUrl, "https://search.yahoo.com");
+        if (parsed.hostname === "search.yahoo.com" || parsed.hostname.endsWith(".yahoo.com") || parsed.hostname === "yahoo.com") continue;
+        resultUrl = parsed.toString();
+      } catch {
+        continue;
+      }
+      if (!/^https?:\\/\\//i.test(resultUrl) || seen.has(resultUrl)) continue;
+      const title = decodeHtml(match[1].replace(/<[^>]+>/g, "").replace(/\\s+/g, " ")).trim();
+      if (!title) continue;
+      const tail = html.slice((match.index ?? 0) + match[0].length, (match.index ?? 0) + match[0].length + 1800);
+      const snippetMatch = tail.match(/<p[^>]*>([\\s\\S]*?)<\\/p>/i);
+      const snippet = snippetMatch
+        ? decodeHtml(snippetMatch[1].replace(/<[^>]+>/g, "").replace(/\\s+/g, " ")).trim()
+        : "";
+      seen.add(resultUrl);
+      results.push({ title, url: resultUrl, snippet: snippet.slice(0, 1200) });
       if (results.length >= 10) break;
     }
     return results;
   } catch (error) {
-    console.error("DuckDuckGo web search error:", error);
+    console.error("Yahoo web search error:", error);
     return [];
   }
 }
 
+async function searchDuckDuckGoWeb(query: string): Promise<Source[]> {
+  try {
+    const url = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
+    const response = await fetch(url, {
+      headers: { Accept: "text/html", "User-Agent": "Mozilla/5.0 (compatible; XedrionAI/1.0)" },
+      signal: AbortSignal.timeout(12000),
+    });
+    if (response.ok) {
+      const html = await response.text();
+      const results: Source[] = [];
+      const blocks = html.split(/<div[^>]+class="[^"]*result[^"]*"[^>]*>/i).slice(1);
+      for (const block of blocks) {
+        const link = block.match(/<a[^>]+class="[^"]*result__a[^"]*"[^>]+href="([^"]+)"[^>]*>([\\s\\S]*?)<\\/a>/i)
+          || block.match(/<a[^>]+href="([^"]+)"[^>]+class="[^"]*result__a[^"]*"[^>]*>([\\s\\S]*?)<\\/a>/i);
+        if (!link) continue;
+        let resultUrl = decodeHtml(link[1]);
+        try {
+          const parsed = new URL(resultUrl, "https://duckduckgo.com");
+          const redirect = parsed.searchParams.get("uddg");
+          if (redirect) resultUrl = redirect;
+        } catch {}
+        if (!/^https?:\\/\\//i.test(resultUrl) || /duckduckgo\\.com/i.test(resultUrl)) continue;
+        const title = decodeHtml(link[2].replace(/<[^>]+>/g, "").replace(/\\s+/g, " ")).trim();
+        const snippetMatch = block.match(/<[^>]+class="[^"]*result__snippet[^"]*"[^>]*>([\\s\\S]*?)<\\/[^>]+>/i);
+        const snippet = snippetMatch ? decodeHtml(snippetMatch[1].replace(/<[^>]+>/g, "").replace(/\\s+/g, " ")).trim() : "";
+        if (title && !results.some((item) => item.url === resultUrl)) results.push({ title, url: resultUrl, snippet: snippet.slice(0, 1200) });
+        if (results.length >= 10) break;
+      }
+      if (results.length) return results;
+    }
+  } catch (error) {
+    console.error("DuckDuckGo web search error:", error);
+  }
+  // DuckDuckGo can serve an anti-bot challenge to server-side requests.
+  // Yahoo's public results page is the no-key fallback when that happens.
+  return searchYahooWeb(query);
+}
 async function searchOfficialManCityResults(query: string): Promise<Source[]> {
   if (!/\b(man(?:chester)?\s*city|mancity)\b/i.test(query) || !isLatestResultQuestion(query)) return [];
   try {
