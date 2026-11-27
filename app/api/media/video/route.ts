@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyUser } from "@/lib/auth-server";
+import {
+  PluginRequestBodyError,
+  readLimitedRequestJson,
+  readLimitedResponseText,
+} from "@/lib/plugin-network";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +21,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json().catch(() => null);
+    const body = await readLimitedRequestJson(request, 16 * 1024);
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "Send a valid video-generation request." }, { status: 400 });
     }
@@ -57,6 +62,7 @@ export async function POST(request: NextRequest) {
       },
       body: JSON.stringify({ prompt }),
       cache: "no-store",
+      redirect: "error",
       signal: AbortSignal.timeout(30000),
     });
 
@@ -69,13 +75,10 @@ export async function POST(request: NextRequest) {
       }, { status: response.status === 429 ? 429 : 502 });
     }
 
-    const declaredLength = Number(response.headers.get("content-length") || 0);
-    if (declaredLength > MAX_PROVIDER_RESPONSE_BYTES) {
-      return NextResponse.json({ error: "The video provider returned an unexpectedly large response." }, { status: 502 });
-    }
-
-    const raw = await response.text();
-    if (raw.length > MAX_PROVIDER_RESPONSE_BYTES) {
+    let raw: string;
+    try {
+      raw = await readLimitedResponseText(response, MAX_PROVIDER_RESPONSE_BYTES);
+    } catch {
       return NextResponse.json({ error: "The video provider returned an unexpectedly large response." }, { status: 502 });
     }
 
@@ -96,8 +99,15 @@ export async function POST(request: NextRequest) {
     const videoUrl = data.video_url || data.output_url || data.url || output.url;
     const jobId = data.job_id || data.id || data.task_id;
 
-    if (typeof videoUrl === "string" && /^https:\/\//i.test(videoUrl)) {
-      return NextResponse.json({ status: "completed", videoUrl });
+    if (typeof videoUrl === "string") {
+      try {
+        const parsedVideoUrl = new URL(videoUrl);
+        if (parsedVideoUrl.protocol === "https:" && !parsedVideoUrl.username && !parsedVideoUrl.password) {
+          return NextResponse.json({ status: "completed", videoUrl: parsedVideoUrl.toString() });
+        }
+      } catch {
+        // Invalid provider URLs are handled as an unsupported provider response below.
+      }
     }
     if (typeof jobId === "string" && jobId.length > 0 && jobId.length < 300) {
       return NextResponse.json({
@@ -111,6 +121,9 @@ export async function POST(request: NextRequest) {
       error: "The video provider returned neither a secure video URL nor a recognized job ID. Configure an adapter matching the provider's API response.",
     }, { status: 502 });
   } catch (error) {
+    if (error instanceof PluginRequestBodyError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Video generation request failed:", error instanceof Error ? error.message : "unknown error");
     return NextResponse.json({
       error: "Video generation timed out or failed. Please try again.",
