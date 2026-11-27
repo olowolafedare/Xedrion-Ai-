@@ -151,9 +151,10 @@ export async function POST(request: NextRequest) {
       from crawl_queue
       where url = any(${seedUrls}::text[])
     `;
-    const existingSeeds = new Map(
-      existingSeedRows.map((row: { url: string; status: string; next_crawl_at: Date | string }) => [row.url, row]),
-    );
+    const existingSeeds = new Map<string, { status: string; next_crawl_at: Date | string }>();
+    for (const row of existingSeedRows as Array<{ url: string; status: string; next_crawl_at: Date | string }>) {
+      existingSeeds.set(row.url, row);
+    }
 
     for (const seed of seeds) {
       const seedUrl = seed.toString();
