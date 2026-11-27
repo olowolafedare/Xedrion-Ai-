@@ -25,15 +25,15 @@ Optional provider settings include `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `XEDR
 
 Non-secret Worker settings are in `wrangler.jsonc` under `vars`. The central identity URL variable is `XEDRUO_CENTRAL_AUTH_URL`; keep it aligned with the Xedruo Central Auth registration.
 
-5. Deploy the app and then the scheduled-jobs Worker:
+5. Configure the scheduled-jobs Worker with the same `CRON_SECRET` used by the app Worker, then deploy both Workers:
 
 ```sh
-npm run deploy
 npx wrangler secret put CRON_SECRET --config cron-worker/wrangler.jsonc
+npm run deploy
 npm run deploy:cron
 ```
 
-Use the same `CRON_SECRET` value on both Workers.
+The secret commands above are one-time provisioning or explicit rotation steps. Do not run them as part of an ordinary application deployment.
 
 6. Check the configured production URL's `/api/health` endpoint. A healthy response requires the database tables, at least one configured model provider, Central Auth configuration, and both scheduled-job secrets. The endpoint reports configuration, not live provider connectivity; send a real, non-sensitive `/api/search` request after deployment to verify inference.
 
@@ -51,7 +51,7 @@ Choose one deployment owner:
 - Cloudflare dashboard Git integration, with the build command `npm ci && npm run deploy`; or
 - GitHub Actions through `.github/workflows/ci.yml`.
 
-The GitHub Actions production job now requires all of the following before it can deploy:
+The GitHub Actions production job requires all of the following before it can deploy:
 
 - Repository secret `CLOUDFLARE_API_TOKEN`
 - Repository secret `CLOUDFLARE_ACCOUNT_ID`
@@ -59,7 +59,7 @@ The GitHub Actions production job now requires all of the following before it ca
 - Repository secret `XEDRION_CRAWL_SECRET`
 - Repository variable `PRODUCTION_URL`, set to the HTTPS production origin
 
-The workflow deploys the app, sets `XEDRION_CRAWL_SECRET` and `CRON_SECRET` on the app Worker, sets `CRON_SECRET` on the cron Worker, deploys scheduled jobs, and checks `/api/health`. Missing deployment configuration fails the job instead of reporting a skipped deployment as successful.
+The workflow checks that the required GitHub deployment values are present, deploys the app and scheduled Worker, and checks `/api/health`. It does not create, overwrite, or rotate Cloudflare Worker secrets. The app and cron Worker secrets must already be provisioned by an authorized maintainer before deployment. Missing deployment configuration fails the job instead of reporting a skipped deployment as successful.
 
 Do not run the dashboard auto-deploy and GitHub Actions production deployment at the same time.
 
