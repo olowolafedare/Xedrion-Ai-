@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
     const seeds = rawSeeds.slice(0, 3).map((value: unknown) => typeof value === "string" ? normalizeUrl(value) : null).filter((value: URL | null): value is URL => value !== null);
     if (!seeds.length) return NextResponse.json({ error: "Send seeds as an array of public http/https URLs." }, { status: 400 });
 
-    const seedUrls = seeds.map((seed) => seed.toString());
+    const seedUrls = seeds.map((seed: URL) => seed.toString());
     const existingSeedRows = await sql`
       select url, status, next_crawl_at
       from crawl_queue
