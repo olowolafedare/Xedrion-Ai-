@@ -847,9 +847,6 @@ export default function Home() {
         <section className="results" aria-live="polite">
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
           {messages.map((message, index) => {
-            const userQuestionNumber = message.role === "user"
-              ? messages.slice(0, index + 1).filter((item) => item.role === "user").length
-              : 0;
             const previousUserPrompt = message.role === "assistant" ? [...messages.slice(0, index)].reverse().find((item) => item.role === "user")?.content || "" : "";
             const documentResponse = message.role === "assistant" && message.content.length > 500 && (Boolean(message.responseMode && message.responseMode !== "normal" && message.responseMode !== "code") || /\b(essay|article|report|proposal|business plan|research paper|formal letter|application letter|speech|memo|assignment|write-up)\b/i.test(previousUserPrompt));
             return <div className="response-wrap" key={index}>
