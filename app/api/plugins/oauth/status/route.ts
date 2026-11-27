@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyUser } from "@/lib/auth-server";
 import { getDb } from "@/lib/db";
-import { isOAuthProvider, providerConfigured } from "@/lib/plugins/oauth";
+import { providerConfigured } from "@/lib/plugins/oauth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
