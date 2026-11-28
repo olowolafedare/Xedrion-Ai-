@@ -1,6 +1,6 @@
 package com.xedrion.ai.ui.auth
 
-import android.content.Intent
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,7 +42,16 @@ fun LoginScreen(repository: AuthRepository, notice: String = "") {
         Box(
             Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(24.dp)).background(XInk).clickable {
                 error = ""
-                try { context.startActivity(Intent(Intent.ACTION_VIEW, repository.buildSignInUri())) }
+                try {
+                    // Opens Google sign-in in an in-app Custom Tab (same window stack, app-coloured toolbar) instead of leaving for the browser app.
+                    CustomTabsIntent.Builder()
+                        .setShowTitle(true)
+                        .setUrlBarHidingEnabled(true)
+                        .setShareState(CustomTabsIntent.SHARE_STATE_OFF)
+                        .setInstantAppsEnabled(false)
+                        .build()
+                        .launchUrl(context, repository.buildSignInUri())
+                }
                 catch (e: Exception) { error = e.message ?: "Could not open sign-in." }
             },
             contentAlignment = Alignment.Center,

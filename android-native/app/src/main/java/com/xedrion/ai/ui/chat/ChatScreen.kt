@@ -14,6 +14,18 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -95,7 +107,7 @@ fun ChatScreen(email: String = "", onAccount: () -> Unit, onSignOut: () -> Unit 
 private fun TopBar(onMenu: () -> Unit, onNewChat: () -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBox("☰", "Open navigation menu", onMenu, bordered = true)
+            IconBox(Icons.Default.Menu, "Open navigation menu", onMenu, bordered = true)
             Spacer(Modifier.width(10.dp))
             Text("Xedrion", fontSize = 17.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp, color = XInk)
             Spacer(Modifier.width(5.dp))
@@ -105,7 +117,7 @@ private fun TopBar(onMenu: () -> Unit, onNewChat: () -> Unit) {
             Spacer(Modifier.width(6.dp))
             Text("Online", fontSize = 10.sp, color = Color555)
             Spacer(Modifier.width(6.dp))
-            IconBox("✎", "New chat", onNewChat, bordered = false)
+            IconBox(Icons.Default.Edit, "New chat", onNewChat, bordered = false)
         }
         HorizontalDivider(color = XLineSoft)
     }
@@ -114,13 +126,13 @@ private fun TopBar(onMenu: () -> Unit, onNewChat: () -> Unit) {
 private val Color555 = androidx.compose.ui.graphics.Color(0xFF555555)
 
 @Composable
-private fun IconBox(glyph: String, label: String, onClick: () -> Unit, bordered: Boolean) {
+private fun IconBox(icon: ImageVector, label: String, onClick: () -> Unit, bordered: Boolean) {
     Box(
         Modifier.size(38.dp).clip(RoundedCornerShape(11.dp))
             .then(if (bordered) Modifier.border(1.dp, androidx.compose.ui.graphics.Color(0xFFE2E2E2), RoundedCornerShape(11.dp)) else Modifier)
             .clickable(onClickLabel = label, onClick = onClick),
         contentAlignment = Alignment.Center,
-    ) { Text(glyph, fontSize = 20.sp, color = XInk) }
+    ) { Icon(icon, contentDescription = label, tint = XInk, modifier = Modifier.size(21.dp)) }
 }
 
 @Composable
@@ -262,7 +274,7 @@ private fun Composer(value: String, onChange: (String) -> Unit, loading: Boolean
                 contentAlignment = Alignment.Center,
             ) {
                 if (loading) CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = XInk, trackColor = androidx.compose.ui.graphics.Color(0xFFDDDDDD))
-                else Text("↑", fontSize = 20.sp, color = if (canSend) XBg else XDisabledInk)
+                else SendArrow(if (canSend) XBg else XDisabledInk)
             }
         }
     }
@@ -275,12 +287,12 @@ private fun SideMenu(email: String, onClose: () -> Unit, onNewChat: () -> Unit, 
             Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Xedrion", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = XInk)
                 Spacer(Modifier.weight(1f))
-                Text("×", fontSize = 25.sp, color = Color555, modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onClose).padding(horizontal = 8.dp))
+                Icon(Icons.Default.Close, contentDescription = "Close menu", tint = Color555, modifier = Modifier.clip(RoundedCornerShape(7.dp)).clickable(onClick = onClose).padding(6.dp).size(20.dp))
             }
-            MenuItem("＋", "New chat", primary = true, onClick = onNewChat)
-            MenuItem("⌕", "Search", selected = true, onClick = onClose)
+            MenuItem(Icons.Default.Add, "New chat", primary = true, onClick = onNewChat)
+            MenuItem(Icons.Default.Search, "Search", selected = true, onClick = onClose)
             Text("WORKSPACE", fontSize = 9.sp, letterSpacing = 1.2.sp, color = XMuted2, modifier = Modifier.padding(start = 10.dp, top = 20.dp, bottom = 7.dp))
-            MenuItem("♙", "Account", onClick = onAccount)
+            MenuItem(Icons.Default.Person, "Account", onClick = onAccount)
             HorizontalDivider(color = XLineSoft, modifier = Modifier.padding(top = 12.dp, start = 5.dp, end = 5.dp))
             Text("CHAT HISTORY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = androidx.compose.ui.graphics.Color(0xFF333333), modifier = Modifier.padding(start = 10.dp, top = 15.dp))
             Text("Your conversations appear here after you sign in.", fontSize = 11.sp, lineHeight = 18.sp, color = XMuted2, modifier = Modifier.padding(start = 10.dp, top = 8.dp).weight(1f))
@@ -301,7 +313,7 @@ private fun SideMenu(email: String, onClose: () -> Unit, onNewChat: () -> Unit, 
 }
 
 @Composable
-private fun MenuItem(icon: String, label: String, primary: Boolean = false, selected: Boolean = false, onClick: () -> Unit) {
+private fun MenuItem(icon: ImageVector, label: String, primary: Boolean = false, selected: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(vertical = if (primary) 4.dp else 0.dp).clip(RoundedCornerShape(9.dp))
             .background(if (selected) XHover else XBg)
@@ -309,8 +321,20 @@ private fun MenuItem(icon: String, label: String, primary: Boolean = false, sele
             .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(icon, fontSize = 17.sp, color = Color555, modifier = Modifier.width(20.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Icon(icon, contentDescription = null, tint = Color555, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(label, fontSize = 13.sp, color = androidx.compose.ui.graphics.Color(0xFF333333))
+    }
+}
+
+/** Up arrow drawn with strokes, so it looks identical on every phone (font glyphs like "↑" render wrongly on some devices). */
+@Composable
+private fun SendArrow(color: androidx.compose.ui.graphics.Color) {
+    Canvas(Modifier.size(18.dp)) {
+        val w = size.width; val h = size.height; val sw = w * 0.13f
+        val cx = w / 2f
+        drawLine(color, Offset(cx, h * 0.86f), Offset(cx, h * 0.16f), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.2f, h * 0.42f), Offset(cx, h * 0.14f), strokeWidth = sw, cap = StrokeCap.Round)
+        drawLine(color, Offset(w * 0.8f, h * 0.42f), Offset(cx, h * 0.14f), strokeWidth = sw, cap = StrokeCap.Round)
     }
 }
