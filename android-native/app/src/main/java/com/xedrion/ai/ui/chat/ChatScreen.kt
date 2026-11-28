@@ -8,6 +8,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -53,6 +55,10 @@ fun ChatScreen(email: String = "", onAccount: () -> Unit, onSignOut: () -> Unit 
     val messages by model.messages.collectAsState()
     val loading by model.loading.collectAsState()
     val error by model.error.collectAsState()
+    val history by model.history.collectAsState()
+    val historyNote by model.historyNote.collectAsState()
+    val activeChatId by model.activeChatId.collectAsState()
+    var bannerDismissed by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
@@ -68,6 +74,9 @@ fun ChatScreen(email: String = "", onAccount: () -> Unit, onSignOut: () -> Unit 
         drawerContent = {
             SideMenu(
                 email = email,
+                history = history, historyNote = historyNote, activeChatId = activeChatId,
+                onOpenChat = { id -> model.openChat(id); scope.launch { drawer.close() } },
+                onDeleteChat = model::deleteChat,
                 onClose = { scope.launch { drawer.close() } },
                 onNewChat = { model.newChat(); scope.launch { drawer.close() } },
                 onAccount = { scope.launch { drawer.close() }; onAccount() },
@@ -79,7 +88,7 @@ fun ChatScreen(email: String = "", onAccount: () -> Unit, onSignOut: () -> Unit 
             TopBar(onMenu = { scope.launch { drawer.open() } }, onNewChat = model::newChat)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (messages.isEmpty() && !loading) {
-                    Welcome()
+                    Welcome(showBanner = !bannerDismissed, onDismissBanner = { bannerDismissed = true })
                 } else {
                     LazyColumn(
                         state = listState,
@@ -136,8 +145,12 @@ private fun IconBox(icon: ImageVector, label: String, onClick: () -> Unit, borde
 }
 
 @Composable
-private fun Welcome() {
+private fun Welcome(showBanner: Boolean, onDismissBanner: () -> Unit) {
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (showBanner) {
+            SponsoredBanner(onDismissBanner)
+            Spacer(Modifier.height(28.dp))
+        }
         Text("What can I help you with?", fontSize = 27.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1.1).sp, color = XInk, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         Spacer(Modifier.height(12.dp))
         Text("AI search and answers for curious minds everywhere.", fontSize = 12.sp, color = XMuted, lineHeight = 19.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -281,7 +294,7 @@ private fun Composer(value: String, onChange: (String) -> Unit, loading: Boolean
 }
 
 @Composable
-private fun SideMenu(email: String, onClose: () -> Unit, onNewChat: () -> Unit, onAccount: () -> Unit, onSignOut: () -> Unit) {
+private fun SideMenu(email: String, history: List<com.xedrion.ai.data.models.ChatSummary>, historyNote: String, activeChatId: String?, onOpenChat: (String) -> Unit, onDeleteChat: (String) -> Unit, onClose: () -> Unit, onNewChat: () -> Unit, onAccount: () -> Unit, onSignOut: () -> Unit) {
     ModalDrawerSheet(drawerContainerColor = XBg, drawerShape = RoundedCornerShape(0.dp), modifier = Modifier.width(310.dp)) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 14.dp)) {
             Row(Modifier.fillMaxWidth().height(44.dp).padding(horizontal = 5.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -295,7 +308,20 @@ private fun SideMenu(email: String, onClose: () -> Unit, onNewChat: () -> Unit, 
             MenuItem(Icons.Default.Person, "Account", onClick = onAccount)
             HorizontalDivider(color = XLineSoft, modifier = Modifier.padding(top = 12.dp, start = 5.dp, end = 5.dp))
             Text("CHAT HISTORY", fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp, color = androidx.compose.ui.graphics.Color(0xFF333333), modifier = Modifier.padding(start = 10.dp, top = 15.dp))
-            Text("Your conversations appear here after you sign in.", fontSize = 11.sp, lineHeight = 18.sp, color = XMuted2, modifier = Modifier.padding(start = 10.dp, top = 8.dp).weight(1f))
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 6.dp)) {
+                if (history.isEmpty()) {
+                    Text(historyNote.ifBlank { "No saved chats yet. Ask a question to start one." }, fontSize = 11.sp, lineHeight = 18.sp, color = XMuted2, modifier = Modifier.padding(start = 10.dp, top = 6.dp, end = 10.dp))
+                }
+                history.forEach { chat ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp)).background(if (chat.id == activeChatId) XHover else XBg).clickable { onOpenChat(chat.id) }.padding(start = 10.dp, top = 2.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(chat.title, fontSize = 13.sp, color = androidx.compose.ui.graphics.Color(0xFF333333), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(vertical = 10.dp))
+                        Icon(Icons.Default.Close, contentDescription = "Delete chat", tint = XMuted2, modifier = Modifier.clip(CircleShape).clickable { onDeleteChat(chat.id) }.padding(8.dp).size(16.dp))
+                    }
+                }
+            }
             HorizontalDivider(color = XLineSoft)
             Row(Modifier.padding(horizontal = 8.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(30.dp).clip(CircleShape).background(androidx.compose.ui.graphics.Color(0xFFEDEDED)), contentAlignment = Alignment.Center) {
@@ -336,5 +362,21 @@ private fun SendArrow(color: androidx.compose.ui.graphics.Color) {
         drawLine(color, Offset(cx, h * 0.86f), Offset(cx, h * 0.16f), strokeWidth = sw, cap = StrokeCap.Round)
         drawLine(color, Offset(w * 0.2f, h * 0.42f), Offset(cx, h * 0.14f), strokeWidth = sw, cap = StrokeCap.Round)
         drawLine(color, Offset(w * 0.8f, h * 0.42f), Offset(cx, h * 0.14f), strokeWidth = sw, cap = StrokeCap.Round)
+    }
+}
+
+/** Same "Sponsored" placement the website shows on an empty chat. Real ads need an AdMob unit (see notes). */
+@Composable
+private fun SponsoredBanner(onDismiss: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0xFFFAFAFA), RoundedCornerShape(12.dp)).border(1.dp, androidx.compose.ui.graphics.Color(0xFFE4E4E4), RoundedCornerShape(12.dp)).padding(start = 15.dp, top = 13.dp, bottom = 13.dp, end = 8.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Sponsored", fontSize = 10.sp, color = XMuted2, modifier = Modifier.border(1.dp, XLine, RoundedCornerShape(5.dp)).padding(horizontal = 5.dp, vertical = 2.dp))
+            Text("Support free AI search", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = androidx.compose.ui.graphics.Color(0xFF222222), modifier = Modifier.padding(top = 6.dp))
+            Text("Explore partner offers while keeping your AI chat available.", fontSize = 11.sp, lineHeight = 17.sp, color = XMuted, modifier = Modifier.padding(top = 3.dp))
+        }
+        Icon(Icons.Default.Close, contentDescription = "Dismiss sponsored banner", tint = XMuted2, modifier = Modifier.clip(CircleShape).clickable(onClick = onDismiss).padding(8.dp).size(16.dp))
     }
 }

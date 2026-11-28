@@ -31,7 +31,47 @@ async function refreshAccessToken(input: {
   return tokens.accessToken;
 }
 
-export async function verifyUser(_request?: Request): Promise<AuthedUser | null> {
+// The Android app signs in through the Xedruo gateway (xedruo.com/api/auth), so its token is checked there.
+const GATEWAY_ORIGIN = (process.env.XEDRUO_GATEWAY_URL || "https://xedruo.com").replace(/\/+$/, "");
+const COMPANY_SLUG = "xedrion-ai";
+
+async function verifyGatewayToken(token: string): Promise<AuthedUser | null> {
+  const response = await fetch(`${GATEWAY_ORIGIN}/api/auth/session/validate`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "text/plain;charset=UTF-8",
+      Origin: process.env.XEDRION_APP_ORIGIN || "https://xedrion-ai.xedruo.com",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ companySlug: COMPANY_SLUG }),
+    cache: "no-store",
+  });
+  if ([401, 403, 404].includes(response.status)) return null;
+  if (!response.ok) throw new Error(`Gateway validation failed (${response.status}).`);
+  const data = (await response.json().catch(() => null)) as { status?: string; identity?: { xedruo_id?: unknown } } | null;
+  const id = typeof data?.identity?.xedruo_id === "string" ? data.identity.xedruo_id.trim() : "";
+  if (data?.status !== "granted" || !id || id.length > 200) return null;
+  return { userId: id, identity: null };
+}
+
+async function verifyBearerUser(request: Request): Promise<AuthedUser | null> {
+  const header = request.headers.get("authorization") || "";
+  const match = /^Bearer\s+(\S{20,4096})$/i.exec(header);
+  if (!match) return null;
+  const token = match[1];
+  try {
+    const result = await centralAuthMe(token);
+    if (result.user?.id) return { userId: result.user.id, identity: result.user };
+  } catch (error) {
+    if (!(error instanceof CentralAuthError && [401, 403, 404].includes(error.status))) throw error;
+  }
+  // Not a token from the central auth service: try the gateway the app signs in with.
+  return verifyGatewayToken(token);
+}
+
+export async function verifyUser(request?: Request): Promise<AuthedUser | null> {
+  // The Android app has no cookie; it sends its Xedruo access token as a Bearer token instead.
+  if (request?.headers.get("authorization")) return verifyBearerUser(request);
   const current = await getCurrentSession();
   if (!current) return null;
 
