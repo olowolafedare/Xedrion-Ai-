@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
 import { lookup } from "node:dns/promises";
+import { isExplicitlyEnabled } from "@/lib/egress-flags";
 function isPrivateAddress(address: string) {
   const ip = address.toLowerCase();
   if (ip.includes(":")) {
@@ -54,6 +55,9 @@ async function rpc(url: URL, method: string, params: Record<string, unknown>, se
 export async function POST(request: NextRequest) {
   const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to run plugin tools." }, { status: 401 });
+  if (!isExplicitlyEnabled(process.env.XEDRION_PLUGIN_EGRESS_ENABLED)) {
+    return NextResponse.json({ error: "Plugin network access is disabled until outbound egress protections are verified." }, { status: 503 });
+  }
   const sql = getDb();
   if (!sql) return NextResponse.json({ error: "Plugin service is not configured." }, { status: 503 });
   try {
