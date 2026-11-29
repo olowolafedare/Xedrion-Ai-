@@ -1,21 +1,25 @@
-# Copy to .dev.vars (git-ignored) for `npm run preview` (local Workers runtime).
+# Copy this file to .dev.vars for local Workers preview.
+# Never put real credentials in an example file or commit them.
 NEXTJS_ENV=development
-# Plus the same secrets you keep in .env.local, e.g.:
-# DIRECT_DATABASE_URL=Added By Bright Emmanuel Emeka
-# GROQ_API_KEY=
-# LANGSEARCH_API_KEY=
-# CRON_SECRET=
-# XEDRION_CRAWL_SECRET=
-# XEDRUO_CENTRAL_AUTH_URL=https://auth.xedruo.com
-# XEDRUO_CENTRAL_AUTH_API_KEY=Added By Bright Emmanuel Emeka
-# XEDRION_SESSION_ENCRYPTION_KEY=Added By Bright Emmanuel Emeka
-# XEDRION_APP_ORIGIN=https://xedrion-ai.xedruo.com
 
+# Isolated local test resources only
+DATABASE_URL=
+DIRECT_DATABASE_URL=
 
-postgresql://xedruo_app:npg_9sEPmwSh6Xcb@ep-twilight-wave-b9xv1pxu-pooler.c-7.eu-central-1.aws.neon.tech/xedrion_ai_db?sslmode=require&channel_binding=require
-# GROQ_API_KEY=
+# Test provider credentials (optional)
+GROQ_API_KEY=
+OPENROUTER_API_KEY=
+GEMINI_API_KEY=
+LANGSEARCH_API_KEY=
 
+# Security and scheduled-job settings
+CRON_SECRET=
+XEDRION_CRAWL_SECRET=
+XEDRION_CRAWLER_ENABLED=false
+XEDRION_PLUGIN_EGRESS_ENABLED=false
 
-
-
-postgresql://xedruo_app:npg_9sEPmwSh6Xcb@ep-twilight-wave-b9xv1pxu-pooler.c-7.eu-central-1.aws.neon.tech/xedrion_ai_db?sslmode=require&channel_binding=require
+# Central authentication (use a dedicated staging application)
+XEDRUO_CENTRAL_AUTH_URL=
+XEDRUO_CENTRAL_AUTH_API_KEY=
+XEDRION_SESSION_ENCRYPTION_KEY=
+XEDRION_APP_ORIGIN=
