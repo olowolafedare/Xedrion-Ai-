@@ -26,6 +26,16 @@
     "XEDRUO_CENTRAL_AUTH_URL": "https://auth.xedruo.com",
     "XEDRION_APP_ORIGIN": "https://xedrion-ai.xedruo.com"
   },
+  // Preview configuration is deliberately isolated: no production routes, credentials, or data bindings.
+  "previews": {
+    "vars": {
+      "XEDRION_ENVIRONMENT": "preview",
+      "XEDRION_CRAWLER_ENABLED": "false",
+      "XEDRION_PLUGIN_EGRESS_ENABLED": "false",
+      "XEDRUO_CENTRAL_AUTH_URL": "https://auth-preview.invalid",
+      "XEDRION_APP_ORIGIN": "https://xedrion-preview.invalid"
+    }
+  },
   // The app origin and callbacks must exactly match the xedrion-ai application registration in Central Auth.
   "workers_dev": true,
   "routes": [{ "pattern": "xedrion-ai.xedruo.com", "custom_domain": true }]
