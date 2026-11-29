@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { isExplicitlyEnabled } from "@/lib/egress-flags";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -129,6 +130,9 @@ async function fetchPublicHtml(startUrl: URL) {
 }
 
 export async function POST(request: NextRequest) {
+  if (!isExplicitlyEnabled(process.env.XEDRION_CRAWLER_ENABLED)) {
+    return NextResponse.json({ error: "Crawler network access is disabled until outbound egress protections are verified." }, { status: 503 });
+  }
   const secret = process.env.XEDRION_CRAWL_SECRET;
   if (!secret || request.headers.get("x-crawl-secret") !== secret) {
     return NextResponse.json({ error: "Unauthorized crawler request." }, { status: 401 });
