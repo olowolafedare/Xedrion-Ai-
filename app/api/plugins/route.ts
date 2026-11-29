@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
 import { lookup } from "node:dns/promises";
+import { isExplicitlyEnabled } from "@/lib/egress-flags";
 function isPrivateAddress(address: string) {
   const ip = address.toLowerCase();
   if (ip.includes(":")) {
@@ -91,6 +92,9 @@ export async function GET(request: NextRequest) {
 }
 export async function POST(request: NextRequest) {
   const a = await auth(request); if ("error" in a) return a.error;
+  if (!isExplicitlyEnabled(process.env.XEDRION_PLUGIN_EGRESS_ENABLED)) {
+    return NextResponse.json({ error: "Plugin network access is disabled until outbound egress protections are verified." }, { status: 503 });
+  }
   try {
     const body = await request.json();
     const url = validateServerUrl(body.serverUrl);
