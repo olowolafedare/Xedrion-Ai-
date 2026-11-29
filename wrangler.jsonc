@@ -28,7 +28,7 @@
   },
   // Preview-only endpoints; never route preview authentication to production.
   // The .invalid domains fail closed until a dedicated preview auth app is registered.
-  "preview": {
+  "previews": {
     "vars": {
       "GROQ_MODEL": "openai/gpt-oss-120b",
       "OPENROUTER_BACKUP_MODEL": "openrouter/free",
