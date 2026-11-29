@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyUser } from "@/lib/auth-server";
 import { getDb } from "@/lib/db";
 import { encryptToken } from "@/lib/auth/token-crypto";
-import { readLimitedResponseText } from "@/lib/plugin-network.mjs";
+import { readLimitedResponseText } from "@/lib/limited-response.mjs";
 import {
   callbackUrl, clearOAuthCookieOptions, isOAuthProvider, oauthCookieName, openOAuthState,
   providerClientId, providerClientSecret
