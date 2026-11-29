@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyUser } from "@/lib/auth-server";
 import { getDb } from "@/lib/db";
 import { encryptToken } from "@/lib/auth/token-crypto";
+import { readLimitedResponseText } from "@/lib/plugin-network.mjs";
 import {
   callbackUrl, clearOAuthCookieOptions, isOAuthProvider, oauthCookieName, openOAuthState,
   providerClientId, providerClientSecret
@@ -11,9 +12,18 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 type TokenReply = { access_token?: string; refresh_token?: string; expires_in?: number; scope?: string; error?: string };
+const MAX_OAUTH_RESPONSE_BYTES = 64 * 1024;
+
 async function readJson(response: Response): Promise<Record<string, unknown>> {
-  const value = await response.json().catch(() => ({}));
-  return value && typeof value === "object" ? value as Record<string, unknown> : {};
+  const text = await readLimitedResponseText(response, MAX_OAUTH_RESPONSE_BYTES);
+  try {
+    const value: unknown = JSON.parse(text);
+    return value && typeof value === "object" && !Array.isArray(value)
+      ? value as Record<string, unknown>
+      : {};
+  } catch {
+    return {};
+  }
 }
 function finish(request: NextRequest, provider: string, result: string) {
   const response = NextResponse.redirect(new URL(`/?plugin_oauth=${encodeURIComponent(result)}&provider=${encodeURIComponent(provider)}`, request.nextUrl.origin));
