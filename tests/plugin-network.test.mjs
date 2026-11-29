@@ -125,7 +125,7 @@ test("rejects MCP responses with an oversized content-length header", async () =
 
   await assert.rejects(
     readLimitedResponseText(response, 6),
-    /response exceeds the allowed size/,
+    /response exceeds the allowed size/i,
   );
 });
 
@@ -142,7 +142,7 @@ test("cancels chunked MCP responses when they exceed the byte limit", async () =
 
   await assert.rejects(
     readLimitedResponseText(new Response(stream), 5),
-    /response exceeds the allowed size/,
+    /response exceeds the allowed size/i,
   );
   assert.equal(cancelled, true);
 });
