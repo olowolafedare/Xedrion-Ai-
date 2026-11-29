@@ -136,6 +136,7 @@ export default function Home() {
   const [pluginSearch, setPluginSearch] = useState("");
   const [pluginCategory, setPluginCategory] = useState("All");
   const [pluginTab, setPluginTab] = useState<"discover" | "connected" | "mcp">("discover");
+  const [pluginOAuthProviders, setPluginOAuthProviders] = useState<Record<string, { configured: boolean; connected: boolean; account?: { email?: string | null; displayName?: string | null } | null }>>({});
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chats, setChats] = useState<ChatItem[]>([]);
@@ -152,6 +153,21 @@ export default function Home() {
   const [toolMode, setToolMode] = useState<ToolMode>("search");
   const [responseMode, setResponseMode] = useState<ResponseMode>("normal");
   const [toolLoading, setToolLoading] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const oauthResult = params.get("plugin_oauth");
+    const provider = params.get("provider");
+    if (!oauthResult) return;
+    setActiveView("Plug-in");
+    setPluginTab("discover");
+    const providerName = provider === "google-drive" ? "Google Drive" : provider === "github" ? "GitHub" : "integration";
+    if (oauthResult === "connected") setPluginNotice(providerName + " account connected successfully.");
+    else if (oauthResult === "provider_not_configured") setPluginError("This integration is not configured yet. The team needs to add its OAuth credentials as Cloudflare secrets.");
+    else if (oauthResult === "signin_required") setPluginError("Sign in to Xedrion AI before connecting an integration.");
+    else setPluginError("The " + providerName + " connection could not be completed (" + oauthResult.replace(/_/g, " ") + "). Please try again.");
+    window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+  }, []);
+
   const [toolError, setToolError] = useState("");
   const [generatedImage, setGeneratedImage] = useState("");
   const [generatedVideo, setGeneratedVideo] = useState("");
@@ -694,7 +710,12 @@ export default function Home() {
   async function loadPlugins() {
     setPluginBusy(true); setPluginError("");
     try {
-      const payload = await pluginRequest("/api/plugins");
+      const [payload, oauthPayload] = await Promise.all([
+        pluginRequest("/api/plugins"),
+        pluginRequest("/api/plugins/oauth/status").catch(() => ({ providers: {} })),
+      ]);
+      const providers = oauthPayload.providers && typeof oauthPayload.providers === "object" ? oauthPayload.providers as Record<string, { configured: boolean; connected: boolean; account?: { email?: string | null; displayName?: string | null } | null }> : {};
+      setPluginOAuthProviders(providers);
       const items = Array.isArray(payload.plugins) ? payload.plugins as PluginConnection[] : [];
       setPlugins(items);
       if (items.length) {
@@ -705,6 +726,18 @@ export default function Home() {
     } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not load plugins."); }
     finally { setPluginBusy(false); }
   }
+  async function disconnectOfficialPlugin(provider: string) {
+    if (!window.confirm("Disconnect this " + provider + " account from Xedrion AI?")) return;
+    setPluginBusy(true); setPluginError(""); setPluginNotice("");
+    try {
+      await pluginRequest("/api/plugins/oauth/" + provider, "DELETE");
+      setPluginOAuthProviders((current) => ({ ...current, [provider]: { ...(current[provider] || { configured: true }), connected: false, account: null } }));
+      setPluginNotice("Integration disconnected and provider access revoked.");
+    } catch (error) {
+      setPluginError(error instanceof Error ? error.message : "Could not disconnect this integration.");
+    } finally { setPluginBusy(false); }
+  }
+
   async function connectPlugin(event: FormEvent) {
     event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
     try {
@@ -803,8 +836,8 @@ export default function Home() {
           {pluginError && <div className="notice error"><p>{pluginError}</p></div>}{pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
           <nav className="plugin-tabs" aria-label="Plugin sections"><button type="button" className={pluginTab==="discover"?"active":""} onClick={()=>setPluginTab("discover")}>Discover</button><button type="button" className={pluginTab==="connected"?"active":""} onClick={()=>setPluginTab("connected")}>Your connections <span>{plugins.length}</span></button><button type="button" className={pluginTab==="mcp"?"active":""} onClick={()=>setPluginTab("mcp")}>Add MCP server</button></nav>
           {pluginTab==="discover" && <><div className="plugin-discover-tools"><label className="plugin-search"><span aria-hidden="true">⌕</span><input value={pluginSearch} onChange={e=>setPluginSearch(e.target.value)} placeholder="Search integrations" aria-label="Search integrations"/></label><div className="plugin-categories">{["All","Productivity","Developer tools","Communication","Design","Files"].map(category=><button type="button" key={category} className={pluginCategory===category?"active":""} onClick={()=>setPluginCategory(category)}>{category}</button>)}</div></div>
-          <div className="plugin-market-grid">{pluginCatalog.filter(item=>(pluginCategory==="All"||item.category===pluginCategory)&&(item.name+" "+item.description+" "+item.category).toLowerCase().includes(pluginSearch.toLowerCase())).map(item=><article className="plugin-market-card" key={item.id}><div className="plugin-market-top"><span className="plugin-app-icon">{item.initials}</span><span className={item.oauth?"plugin-market-status":"plugin-market-status ready"}>{item.oauth?"OAuth setup required":"Available"}</span></div><div><h2>{item.name}</h2><span className="plugin-market-category">{item.category}</span></div><p>{item.description}</p>{item.oauth?<button type="button" className="plugin-market-action secondary" disabled title="Provider OAuth credentials and callback are not configured">Connect unavailable</button>:<button type="button" className="plugin-market-action" onClick={()=>setPluginTab("mcp")}>Connect server</button>}</article>)}</div>
-          <p className="plugin-market-footnote">Official services are listed for discovery. Their OAuth connect buttons will be enabled after provider credentials, callback URLs and permission scopes are configured. Xedrion will not ask for provider passwords directly.</p></>}
+          <div className="plugin-market-grid">{pluginCatalog.filter(item=>(pluginCategory==="All"||item.category===pluginCategory)&&(item.name+" "+item.description+" "+item.category).toLowerCase().includes(pluginSearch.toLowerCase())).map(item=><article className="plugin-market-card" key={item.id}><div className="plugin-market-top"><span className="plugin-app-icon">{item.initials}</span><span className={item.oauth?"plugin-market-status":"plugin-market-status ready"}>{item.oauth?"OAuth setup required":"Available"}</span></div><div><h2>{item.name}</h2><span className="plugin-market-category">{item.category}</span></div><p>{item.description}</p>{item.oauth?(pluginOAuthProviders[item.id]?.connected?<><span className="plugin-market-status ready">Connected{pluginOAuthProviders[item.id]?.account?.displayName?" · "+pluginOAuthProviders[item.id]?.account?.displayName:""}</span><button type="button" className="plugin-market-action secondary" onClick={()=>void disconnectOfficialPlugin(item.id)} disabled={pluginBusy}>Disconnect</button></>:pluginOAuthProviders[item.id]?.configured?<button type="button" className="plugin-market-action" onClick={()=>window.location.assign("/api/plugins/oauth/"+item.id+"/start")}>Connect {item.name}</button>:<button type="button" className="plugin-market-action secondary" disabled title="Provider developer credentials are not configured on the server">{item.id==="github"||item.id==="google-drive"?"Setup required":"Coming soon"}</button>):<button type="button" className="plugin-market-action" onClick={()=>setPluginTab("mcp")}>Connect server</button>}</article>)}</div>
+          <p className="plugin-market-footnote">GitHub and Google Drive use Xedrion-managed OAuth when their server-side credentials are configured. Other official integrations will be enabled as their providers are implemented. Xedrion never asks for provider passwords directly.</p></>}
           {pluginTab==="mcp" && <div className="plugin-panel plugin-mcp-panel"><div className="plugin-mcp-intro"><span className="plugin-app-icon">MCP</span><div><h2>Connect a custom MCP server</h2><p>Use a trusted public HTTPS endpoint. Xedrion will discover the tools it exposes.</p></div></div><form className="plugin-connect-form" onSubmit={event=>void connectPlugin(event)}><label>Connection name <input value={pluginName} onChange={e=>setPluginName(e.target.value)} placeholder="e.g. My workspace tools" maxLength={100}/></label><label>MCP server URL <input type="url" required value={pluginUrl} onChange={e=>setPluginUrl(e.target.value)} placeholder="https://your-mcp-server.example/mcp"/></label><button type="submit" disabled={pluginBusy||!pluginUrl.trim()}>{pluginBusy?"Connecting…":"Connect and discover tools"}</button></form><small className="plugin-security-note">HTTPS only. Private/local hosts and redirects are blocked. Only connect servers you trust.</small></div>}
           {pluginTab==="connected" && <><section className="plugin-panel"><div className="plugin-panel-title"><h2>Your connected plugins</h2><span>{plugins.length} saved</span></div>{pluginBusy&&plugins.length===0?<p className="plugin-empty">Loading your plugins…</p>:plugins.length===0?<p className="plugin-empty">No connections yet. Discover an integration or add an MCP server.</p>:<div className="plugin-list">{plugins.map(plugin=><article className="plugin-card" key={plugin.id}><div className="plugin-card-top"><div><strong>{plugin.name}</strong><small>{plugin.server_url}</small></div><span className={plugin.status==="connected"?"plugin-status connected":"plugin-status"}>{plugin.status}</span></div><p>{plugin.description||"MCP integration"}</p><div className="plugin-card-bottom"><span>{plugin.tools?.length||0} tools discovered</span><div><button type="button" onClick={()=>{setSelectedPluginId(plugin.id);setSelectedPluginTool(plugin.tools?.[0]?.name||"");setPluginToolResult("");setPluginNotice("Plugin tools are ready to use.");}} disabled={!plugin.tools?.length}>View tools</button><button type="button" onClick={()=>void changePluginStatus(plugin)} disabled={pluginBusy}>{plugin.status==="disabled"?"Enable":"Disable"}</button><button type="button" className="plugin-remove" onClick={()=>void removePlugin(plugin)} disabled={pluginBusy}>Remove</button></div></div>{selectedPluginId===plugin.id&&plugin.tools?.length>0&&<div className="plugin-tool-list"><strong>Available tools</strong>{plugin.tools.map(tool=><button type="button" key={tool.name} onClick={()=>setSelectedPluginTool(tool.name)} className={selectedPluginTool===tool.name?"active":""}>{tool.name}<small>{tool.description||"No description supplied"}</small></button>)}</div>}</article>)}</div>}</section>
           <section className="plugin-panel plugin-runner"><h2>Run a plugin tool</h2><p>Choose a connected plugin, select a tool and review its arguments before running it.</p><form className="plugin-connect-form" onSubmit={event=>void executePluginTool(event)}><label>Connected plugin <select value={selectedPluginId} onChange={event=>{setSelectedPluginId(event.target.value);const found=plugins.find(item=>item.id===event.target.value);setSelectedPluginTool(found?.tools?.[0]?.name||"");}}><option value="">Select a plugin</option>{plugins.filter(item=>item.status==="connected").map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Tool <select value={selectedPluginTool} onChange={e=>setSelectedPluginTool(e.target.value)}><option value="">Select a tool</option>{(plugins.find(item=>item.id===selectedPluginId)?.tools||[]).map(tool=><option key={tool.name} value={tool.name}>{tool.name}</option>)}</select></label><label>Arguments (JSON) <textarea rows={5} value={pluginArguments} onChange={e=>setPluginArguments(e.target.value)} spellCheck={false}/></label><button type="submit" disabled={pluginBusy||!selectedPluginId||!selectedPluginTool}>{pluginBusy?"Running…":"Run tool"}</button></form>{pluginToolResult&&<pre className="plugin-tool-result">{pluginToolResult}</pre>}</section></>}</section> : <>

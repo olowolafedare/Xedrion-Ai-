@@ -2,7 +2,6 @@ name: Xedrion AI quality gates
 
 on:
   pull_request:
-    branches: [main]
   push:
     branches: [main]
 
@@ -29,7 +28,10 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
 
       - name: Lint
         env:
