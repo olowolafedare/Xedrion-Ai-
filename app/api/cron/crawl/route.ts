@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { POST as runCrawl } from "../../crawl/route";
+import { isExplicitlyEnabled } from "@/lib/egress-flags";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,6 +12,9 @@ export async function GET(request: NextRequest) {
   const authorization = request.headers.get("authorization");
   if (!cronSecret || authorization !== "Bearer " + cronSecret) {
     return NextResponse.json({ error: "Unauthorized scheduled crawl." }, { status: 401 });
+  }
+  if (!isExplicitlyEnabled(process.env.XEDRION_CRAWLER_ENABLED)) {
+    return NextResponse.json({ error: "Crawler network access is disabled until outbound egress protections are verified." }, { status: 503 });
   }
   if (!crawlSecret) {
     return NextResponse.json({ error: "XEDRION_CRAWL_SECRET is not configured." }, { status: 503 });
