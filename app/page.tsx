@@ -265,7 +265,7 @@ export default function Home() {
   useEffect(() => { resultsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, loading, toolLoading]);
 
   async function openChat(chat: ChatItem) {
-    setActiveChatId(chat.id); setQuery("");  setError(""); setMessages([]); setMenuOpen(false);
+    setActiveChatId(chat.id); setQuery(""); setError(""); setMessages([]); setMenuOpen(false);
     let data: Array<{ role: "user" | "assistant"; content: string; sources?: Source[]; image_url?: string | null }>;
     try {
       const payload = await chatFetch("/api/chats/" + encodeURIComponent(chat.id));
@@ -317,8 +317,7 @@ export default function Home() {
 
   function newChat() {
     setQuery("");
-    
-    
+
     setMessages([]);
     setActiveChatId(null);
     setError("");
@@ -464,7 +463,6 @@ export default function Home() {
           setMessages((items) => [...items, { role: "user", content: (prompt || "Analyse this spreadsheet, perform the requested calculations and logical checks, and prepare a downloadable report.") + "\n\nUploaded spreadsheet: " + file.name }]);
           setLoading(true);
           setError("");
-          
           setActiveView("Search");
           try {
             const response = await fetch("/api/files/analyze", {
@@ -759,7 +757,6 @@ export default function Home() {
         <div className="menu-section-label">WORKSPACE</div>
         <button className={`menu-item ${userMenuExpanded ? "selected" : ""}`} onClick={() => setUserMenuExpanded((open) => !open)} aria-expanded={userMenuExpanded}><span className="menu-icon">♙</span> User <span className="menu-chevron">{userMenuExpanded ? "⌄" : "›"}</span></button>
         {userMenuExpanded && <div className="user-submenu">
-          
           <button className="menu-item nested" onClick={() => { setActiveView("Referral"); setMenuOpen(false); }}><span className="menu-icon">↗</span> Referral</button>
         </div>}
         <button className={`menu-item ${activeView === "Project" ? "selected" : ""}`} onClick={() => chooseView("Project")}><span className="menu-icon">▦</span> Project <span className="menu-chevron">›</span></button>
