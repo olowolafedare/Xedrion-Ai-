@@ -4,7 +4,7 @@ Use this checklist for a preview release before requesting production approval. 
 
 ## 1. Build and deployment gates
 
-- [ ] GitHub Actions test, lint, and production-build jobs pass for the exact candidate commit.
+- [ ] Run `npm test`, `npm run lint`, and `npm run build` for the exact candidate commit. Confirm every configured GitHub Actions validation job passes; if unit tests are not yet part of the workflow, record their local result separately rather than marking a missing CI job as passed.
 - [ ] Cloudflare preview build completes successfully for that same commit and produces a reachable preview URL.
 - [ ] Preview uses isolated/non-production auth callbacks and a non-production database. Do not point an untrusted preview at production credentials.
 - [ ] No production route, Worker secret, database migration, or deployment is changed during preview verification.
