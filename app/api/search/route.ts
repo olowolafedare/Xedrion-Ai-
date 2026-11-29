@@ -724,7 +724,7 @@ export async function POST(request: NextRequest) {
       }
       logTiming(generated.provider, generated.firstTokenMs);
       const finalAnswer = await finalize(generated.text);
-      return NextResponse.json({ answer: finalAnswer, sources: [], cached: false, searchProvider, modelProvider: generated.provider });
+      return NextResponse.json({ answer: finalAnswer, sources: mergeSources(sources).slice(0, 8), cached: false, searchProvider, modelProvider: generated.provider });
     }
 
     // Streaming: the browser receives words as they are written instead of waiting for the whole answer.
@@ -746,7 +746,7 @@ export async function POST(request: NextRequest) {
           } else {
             logTiming(generated.provider, generated.firstTokenMs);
             const finalAnswer = await finalize(generated.text);
-            send({ type: "done", answer: finalAnswer, modelProvider: generated.provider, searchProvider });
+            send({ type: "done", answer: finalAnswer, sources: mergeSources(sources).slice(0, 8), modelProvider: generated.provider, searchProvider });
           }
         } catch (error) {
           console.error("Xedrion stream error:", error);
