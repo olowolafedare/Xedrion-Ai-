@@ -1,18 +1,22 @@
 import "server-only";
 
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { constantTimeStringEqual, createPkcePair, matchesPkceChallenge } from "./google-pkce.mjs";
 import { decryptToken, encryptToken } from "./token-crypto";
 
 export const GOOGLE_LOGIN_COOKIE = "xedrion_google_login";
 export const GOOGLE_LOGIN_MAX_AGE = 10 * 60;
-export const GOOGLE_LOGIN_COOKIE_PATH = "/api/auth/google/login";
+export const GOOGLE_LOGIN_COOKIE_PATH = "/auth/finish";
 export const GOOGLE_LOGIN_NOTICE_COOKIE = "xedrion_google_login_notice";
 
-type GoogleLoginTransaction = { state: string; expiresAt: number };
+type GoogleLoginTransaction = { state: string; codeVerifier: string; codeChallenge: string; expiresAt: number };
 
 export function createGoogleLoginTransaction() {
+  const { verifier: codeVerifier, challenge: codeChallenge } = createPkcePair();
   const transaction = {
     state: randomBytes(32).toString("base64url"),
+    codeVerifier,
+    codeChallenge,
     expiresAt: Date.now() + GOOGLE_LOGIN_MAX_AGE * 1000,
   };
   return { transaction, sealed: encryptToken(JSON.stringify(transaction)) };
@@ -25,6 +29,7 @@ export function openGoogleLoginTransaction(value: string | undefined) {
     if (
       typeof parsed.state !== "string" ||
       parsed.state.length < 32 ||
+      !matchesPkceChallenge(parsed.codeVerifier, parsed.codeChallenge) ||
       typeof parsed.expiresAt !== "number" ||
       parsed.expiresAt <= Date.now()
     ) return null;
@@ -36,10 +41,7 @@ export function openGoogleLoginTransaction(value: string | undefined) {
 
 export function matchesGoogleLoginState(expected: string, returned: string | null) {
   if (!returned || returned.length < 32 || returned.length > 200) return false;
-  const expectedBytes = Buffer.from(expected);
-  const returnedBytes = Buffer.from(returned);
-  return expectedBytes.length === returnedBytes.length &&
-    timingSafeEqual(expectedBytes, returnedBytes);
+  return constantTimeStringEqual(expected, returned);
 }
 
 export function googleLoginCookieOptions() {

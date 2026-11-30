@@ -55,8 +55,9 @@ export function clearRegistrationCookieOptions() {
 }
 
 export function getXedrionOrigin() {
-  const configured = process.env.XEDRION_APP_ORIGIN;
-  if (!configured) throw new Error("XEDRION_APP_ORIGIN is not configured.");
+  // The Central Auth registry lists this exact production callback origin.
+  // Preview deployments must not invent callback URLs that are not registered.
+  const configured = process.env.XEDRION_APP_ORIGIN || "https://xedrion-ai.vercel.app";
   const url = new URL(configured);
   if (url.protocol !== "https:" || url.username || url.password) {
     throw new Error("XEDRION_APP_ORIGIN must be an HTTPS origin.");
