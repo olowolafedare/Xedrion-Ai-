@@ -28,6 +28,9 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Unit tests
+        run: npm test
+
       - name: Lint
         env:
           ESLINT_USE_FLAT_CONFIG: false
