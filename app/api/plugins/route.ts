@@ -137,6 +137,9 @@ export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json();
     if (typeof body.id !== "string" || !["connected", "disabled"].includes(body.status)) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
+    if (body.status === "connected" && !isExplicitlyEnabled(process.env.XEDRION_PLUGIN_EGRESS_ENABLED)) {
+      return NextResponse.json({ error: "Plugin network access is disabled until outbound egress protections are verified." }, { status: 503 });
+    }
     if (!UUID_PATTERN.test(body.id)) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
     const rows = await a.sql`
       update xedrion_plugin_connections set status = ${body.status}, updated_at = now()
