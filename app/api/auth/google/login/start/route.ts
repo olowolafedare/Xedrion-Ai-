@@ -29,6 +29,10 @@ export async function POST() {
     return response;
   } catch (error) {
     if (error instanceof CentralAuthError) {
+      console.warn("Xedrion Google login initiation was rejected by Central Auth.", {
+        status: error.status,
+        message: error.message,
+      });
       return centralAuthErrorResponse(error, {
         401: "Google sign-in is unavailable. Please try again.",
       });
