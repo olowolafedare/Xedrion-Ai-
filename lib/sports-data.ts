@@ -56,16 +56,17 @@ function toSources(payload: unknown, provider: string, sport: SportName): Sports
   });
 }
 
-async function safeJson(url: string, headers?: HeadersInit): Promise<unknown> {
+async function safeJson(url: string, provider: string, headers?: HeadersInit): Promise<unknown> {
   try {
     const response = await fetch(url, { headers, cache: "no-store", signal: AbortSignal.timeout(9000) });
     if (!response.ok) {
-      console.error("Sports data provider request failed", response.status, new URL(url).hostname);
+      console.error("Sports data provider request failed", provider, response.status, new URL(url).hostname);
       return null;
     }
+    console.info("Sports data provider request succeeded", provider, response.status);
     return await response.json();
   } catch (error) {
-    console.error("Sports data provider request error", error);
+    console.error("Sports data provider request error", provider, error);
     return null;
   }
 }
@@ -78,11 +79,11 @@ export async function fetchStructuredSportsData(query: string, teamName?: string
 
   const tasks: Array<Promise<SportsDataSource[]>> = [];
   const sportScoreUrl = "https://sportscore.com/api/widget/matches/?sport=" + sport + "&limit=50&src=xedrion-ai.vercel.app";
-  tasks.push(safeJson(sportScoreUrl).then((payload) => toSources(payload, "SportScore", sport)));
+  tasks.push(safeJson(sportScoreUrl, "SportScore").then((payload) => toSources(payload, "SportScore", sport)));
   if (teamName) {
     const teamSlug = teamName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     const teamUrl = "https://sportscore.com/api/widget/team/?sport=" + sport + "&slug=" + encodeURIComponent(teamSlug) + "&limit=20&src=xedrion-ai.vercel.app";
-    tasks.push(safeJson(teamUrl).then((payload) => toSources(payload, "SportScore", sport)));
+    tasks.push(safeJson(teamUrl, "SportScore").then((payload) => toSources(payload, "SportScore", sport)));
   }
 
   const apiKey = process.env.SPORT_API_KEY || process.env.SPORTS_API_KEY;
@@ -91,11 +92,11 @@ export async function fetchStructuredSportsData(query: string, teamName?: string
     const dates = Array.from({ length: lookbackDays + 1 }, (_, index) => dateString(-index));
     if (sport === "football") {
       tasks.push(Promise.all(dates.map((date) =>
-        safeJson("https://sportapi.ai/api/fixtures/date/" + date, { "X-Api-Key": apiKey })
+        safeJson("https://sportapi.ai/api/fixtures/date/" + date, "SportAPI", { "X-Api-Key": apiKey })
       )).then((payloads) => payloads.flatMap((payload) => toSources(payload, "SportAPI", sport))));
     } else {
       tasks.push(Promise.all(dates.map((date) =>
-        safeJson("https://sportapi.ai/api/basketball/games/date/" + date, { "X-Api-Key": apiKey })
+        safeJson("https://sportapi.ai/api/basketball/games/date/" + date, "SportAPI", { "X-Api-Key": apiKey })
       )).then((payloads) => payloads.flatMap((payload) => toSources(payload, "SportAPI", sport))));
     }
   }
