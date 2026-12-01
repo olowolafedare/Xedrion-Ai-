@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isExplicitlyEnabled } from "../lib/egress-flags.ts";
+import { canSetPluginStatus, isExplicitlyEnabled } from "../lib/egress-flags.ts";
 
 test("network egress is disabled when the setting is missing or empty", () => {
   assert.equal(isExplicitlyEnabled(undefined), false);
@@ -14,7 +14,6 @@ test("network egress requires the exact explicit true value", () => {
   assert.equal(isExplicitlyEnabled("true"), true);
 });
 
-import { canSetPluginStatus } from "../lib/egress-flags.ts";
 
 test("disabling a plugin remains allowed while network egress is disabled", () => {
   for (const flag of [undefined, "", "false"]) {
