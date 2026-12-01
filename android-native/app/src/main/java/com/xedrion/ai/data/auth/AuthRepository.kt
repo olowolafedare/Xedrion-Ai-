@@ -80,6 +80,35 @@ class AuthRepository(context: Context) {
         session
     }
 
+    /** Native sign-in with an email, Xedruo ID or phone number and a Xedruo password (gateway id/login, no browser). */
+    suspend fun signInWithPassword(login: String, password: String): AuthSession = withContext(Dispatchers.IO) {
+        sessionFromGateway(post("/id/login", JSONObject().put("login", login.trim()).put("password", password)))
+    }
+
+    /** One-time, server-signed nonce that binds a native Google ID token to this sign-in attempt. */
+    suspend fun nativeGoogleNonce(): String = withContext(Dispatchers.IO) {
+        post("/google/native-nonce", JSONObject()).optString("nonce").ifBlank { throw IllegalStateException("Could not start Google sign-in.") }
+    }
+
+    /** Exchanges a Google ID token from Credential Manager for a Xedruo session (existing Xedruo accounts only). */
+    suspend fun signInWithGoogleIdToken(idToken: String, nonce: String): AuthSession = withContext(Dispatchers.IO) {
+        sessionFromGateway(post("/google/id-token", JSONObject().put("idToken", idToken).put("nonce", nonce)))
+    }
+
+    private fun sessionFromGateway(response: JSONObject): AuthSession {
+        val tokens = parseTokens(response.optJSONObject("session"))
+        val id = fetchAccountId(tokens.accessToken)
+        val session = AuthSession(
+            accessToken = tokens.accessToken,
+            refreshToken = tokens.refreshToken,
+            expiresAt = tokens.expiresAt,
+            email = id?.let { "Xedruo ID $it" } ?: "Xedruo account",
+            userId = id
+        )
+        sessionStore.save(session)
+        return session
+    }
+
     suspend fun restoreSession(): AuthSession? = withContext(Dispatchers.IO) {
         val session = sessionStore.read() ?: return@withContext null
         val now = System.currentTimeMillis() / 1000
