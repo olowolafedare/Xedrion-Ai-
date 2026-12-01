@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Lint and production build
+    name: Unit tests, lint and production build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
