@@ -133,7 +133,7 @@ export async function PATCH(request: NextRequest) {
       throw new PluginRequestBodyError("Request body must be a JSON object.", 400);
     }
     const body = parsed as Record<string, unknown>;
-    if (typeof body.id !== "string" || !["connected", "disabled"].includes(body.status)) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
+    if (typeof body.id !== "string" || (body.status !== "connected" && body.status !== "disabled")) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
     if (!UUID_PATTERN.test(body.id)) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
     if (!canSetPluginStatus(body.status, process.env.XEDRION_PLUGIN_EGRESS_ENABLED)) {
       return NextResponse.json({ error: "Plugin network access is disabled until outbound egress protections are verified." }, { status: 503 });
