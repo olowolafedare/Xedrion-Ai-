@@ -3,6 +3,7 @@ import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
 import { lookup } from "node:dns/promises";
 import { canSetPluginStatus, isExplicitlyEnabled } from "@/lib/egress-flags";
+import { readLimitedResponseText } from "@/lib/limited-response.mjs";
 function isPrivateAddress(address: string) {
   const ip = address.toLowerCase();
   if (ip.includes(":")) {
@@ -24,7 +25,7 @@ async function assertPublicHost(url: URL) {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const PLUGIN_COLUMNS = "id, name, server_url, description, status, server_info, tools, last_checked_at, last_error, created_at";
+const MAX_MCP_RESPONSE_BYTES = 2 * 1024 * 1024;
 
 async function auth(request: NextRequest) {
   const user = await verifyUser(request);
@@ -62,9 +63,15 @@ async function rpc(url: URL, method: string, params: Record<string, unknown> = {
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
   });
-  if (response.status >= 300 && response.status < 400) throw new Error("MCP server redirects are not allowed.");
-  if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
-  const payload = parseRpc(await response.text());
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("MCP server redirects are not allowed.");
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error("MCP server returned HTTP " + response.status + ".");
+  }
+  const payload = parseRpc(await readLimitedResponseText(response, MAX_MCP_RESPONSE_BYTES));
   const rpcError = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : null;
   if (rpcError) throw new Error(String(rpcError.message || "MCP request failed."));
   const rpcResult = payload.result && typeof payload.result === "object" ? payload.result as Record<string, unknown> : {};
