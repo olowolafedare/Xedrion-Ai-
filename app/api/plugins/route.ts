@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser, UUID_PATTERN } from "@/lib/auth-server";
 import { lookup } from "node:dns/promises";
-import { isExplicitlyEnabled } from "@/lib/egress-flags";
+import { canSetPluginStatus, isExplicitlyEnabled } from "@/lib/egress-flags";
 function isPrivateAddress(address: string) {
   const ip = address.toLowerCase();
   if (ip.includes(":")) {
@@ -138,7 +138,7 @@ export async function PATCH(request: NextRequest) {
     const body = await request.json();
     if (typeof body.id !== "string" || !["connected", "disabled"].includes(body.status)) return NextResponse.json({ error: "Invalid plugin update." }, { status: 400 });
     if (!UUID_PATTERN.test(body.id)) return NextResponse.json({ error: "Plugin connection not found." }, { status: 404 });
-    if (body.status === "connected" && !isExplicitlyEnabled(process.env.XEDRION_PLUGIN_EGRESS_ENABLED)) {
+    if (!canSetPluginStatus(body.status, process.env.XEDRION_PLUGIN_EGRESS_ENABLED)) {
       return NextResponse.json({ error: "Plugin network access is disabled until outbound egress protections are verified." }, { status: 503 });
     }
     const rows = await a.sql`
