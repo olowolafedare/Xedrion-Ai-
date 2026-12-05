@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { NextRequest, NextResponse } from "next/server";
+import { discardResponseBody, readLimitedText } from "@/lib/crawler-response.mjs";
+import { isCrawlSeedDue } from "@/lib/crawler-seed-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_PAGES_PER_RUN = 3;
-const MAX_HTML_CHARS = 1_500_000;
+// Enforced while streaming so chunked responses cannot bypass the crawler's memory bound.
+const MAX_HTML_BYTES = 1_500_000;
 const USER_AGENT = "XedrionBot/0.1 (+https://xedruo.com; public-web-indexer)";
 
 function isBlockedHost(hostname: string) {
@@ -76,9 +79,15 @@ async function robotsAllows(url: URL): Promise<boolean> {
       signal: AbortSignal.timeout(5000),
       redirect: "manual",
     });
-    if (response.status === 404) return true;
-    if (!response.ok) return false;
-    const text = (await response.text()).slice(0, 100_000);
+    if (response.status === 404) {
+      await discardResponseBody(response);
+      return true;
+    }
+    if (!response.ok) {
+      await discardResponseBody(response);
+      return false;
+    }
+    const text = await readLimitedText(response, 100_000);
     let applies = false;
     const disallow: string[] = [];
     for (const rawLine of text.split(/\r?\n/)) {
@@ -110,6 +119,7 @@ async function fetchPublicHtml(startUrl: URL) {
       redirect: "manual",
     });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
+      await discardResponseBody(response);
       const location = response.headers.get("location");
       if (!location) throw new Error("Invalid redirect.");
       const next = normalizeUrl(location, current.toString());
@@ -117,12 +127,21 @@ async function fetchPublicHtml(startUrl: URL) {
       current = next;
       continue;
     }
-    if (!response.ok) throw new Error("Page returned HTTP " + response.status);
+    if (!response.ok) {
+      await discardResponseBody(response);
+      throw new Error("Page returned HTTP " + response.status);
+    }
     const contentType = response.headers.get("content-type") || "";
-    if (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) throw new Error("Not an HTML page.");
+    if (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+      await discardResponseBody(response);
+      throw new Error("Not an HTML page.");
+    }
     const length = Number(response.headers.get("content-length") || 0);
-    if (length > MAX_HTML_CHARS) throw new Error("Page is too large.");
-    const html = (await response.text()).slice(0, MAX_HTML_CHARS);
+    if (length > MAX_HTML_BYTES) {
+      await discardResponseBody(response);
+      throw new Error("Page is too large.");
+    }
+    const html = await readLimitedText(response, MAX_HTML_BYTES);
     return { url: current, html };
   }
   throw new Error("Too many redirects.");
@@ -144,13 +163,30 @@ export async function POST(request: NextRequest) {
     const seeds = rawSeeds.slice(0, 3).map((value: unknown) => typeof value === "string" ? normalizeUrl(value) : null).filter((value: URL | null): value is URL => value !== null);
     if (!seeds.length) return NextResponse.json({ error: "Send seeds as an array of public http/https URLs." }, { status: 400 });
 
+    const seedUrls = seeds.map((seed: URL) => seed.toString());
+    const existingSeedRows = await sql`
+      select url, status, next_crawl_at
+      from crawl_queue
+      where url = any(${seedUrls}::text[])
+    `;
+    const existingSeeds = new Map<string, { status: string; next_crawl_at: Date | string }>();
+    for (const row of existingSeedRows as Array<{ url: string; status: string; next_crawl_at: Date | string }>) {
+      existingSeeds.set(row.url, row);
+    }
+
     for (const seed of seeds) {
+      const seedUrl = seed.toString();
+      const existing = existingSeeds.get(seedUrl);
+      if (!isCrawlSeedDue(existing)) continue;
+
       await sql`
         insert into crawl_queue (url, status, priority, discovered_from, next_crawl_at, updated_at)
-        values (${seed.toString()}, 'queued', 10, 'manual-or-scheduled-seed', now(), now())
+        values (${seedUrl}, 'queued', 10, 'manual-or-scheduled-seed', now(), now())
         on conflict (url) do update set
           status = 'queued', priority = 10, discovered_from = excluded.discovered_from,
-          next_crawl_at = now(), updated_at = now()`;
+          next_crawl_at = now(), updated_at = now()
+        where crawl_queue.status in ('done', 'failed')
+          and crawl_queue.next_crawl_at <= now()`;
     }
 
     const visited = new Set<string>();
