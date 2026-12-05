@@ -222,3 +222,24 @@ export const xedrionSessions = pgTable(
     index("xedrion_sessions_expiry_idx").on(t.expiresAt),
   ],
 );
+
+
+export const xedrionUserProfiles = pgTable(
+  "xedrion_user_profiles",
+  {
+    accountId: text("account_id").primaryKey(),
+    displayName: text("display_name"),
+    bio: text("bio").notNull().default(""),
+    timezone: text("timezone").notNull().default("UTC"),
+    locale: text("locale").notNull().default("en"),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("xedrion_user_profiles_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
+    check("xedrion_user_profiles_display_name_check", sql`${t.displayName} is null or length(${t.displayName}) <= 120`),
+    check("xedrion_user_profiles_bio_check", sql`length(${t.bio}) <= 500`),
+    check("xedrion_user_profiles_timezone_check", sql`length(${t.timezone}) between 1 and 80`),
+    check("xedrion_user_profiles_locale_check", sql`length(${t.locale}) between 2 and 16`),
+  ],
+);
