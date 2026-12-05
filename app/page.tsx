@@ -97,7 +97,6 @@ export default function Home() {
   const [bannerDismissed, setBannerDismissed] = useState(false);
   const [showVideoGate, setShowVideoGate] = useState(false);
   const [gateCountdown, setGateCountdown] = useState(30);
-  const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
@@ -136,10 +135,9 @@ export default function Home() {
   const [feedbackReason, setFeedbackReason] = useState("incorrect");
   const [feedbackComment, setFeedbackComment] = useState("");
   const [toolMode, setToolMode] = useState<ToolMode>("search");
-  const [responseMode, setResponseMode] = useState<ResponseMode>("normal");
+  const responseMode: ResponseMode = "normal";
   const [toolLoading, setToolLoading] = useState(false);
   const [toolError, setToolError] = useState("");
-  const [generatedImage, setGeneratedImage] = useState("");
   const [generatedVideo, setGeneratedVideo] = useState("");
   const [fileFormat, setFileFormat] = useState<FileFormat>("pdf");
   const [fileTitle, setFileTitle] = useState("Xedrion document");
@@ -267,7 +265,7 @@ export default function Home() {
   useEffect(() => { resultsEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, loading, toolLoading]);
 
   async function openChat(chat: ChatItem) {
-    setActiveChatId(chat.id); setQuery(""); setResult(null); setError(""); setMessages([]); setMenuOpen(false);
+    setActiveChatId(chat.id); setQuery(""); setError(""); setMessages([]); setMenuOpen(false);
     let data: Array<{ role: "user" | "assistant"; content: string; sources?: Source[]; image_url?: string | null }>;
     try {
       const payload = await chatFetch("/api/chats/" + encodeURIComponent(chat.id));
@@ -319,15 +317,13 @@ export default function Home() {
 
   function newChat() {
     setQuery("");
-    
-    setResult(null);
+
     setMessages([]);
     setActiveChatId(null);
     setError("");
     setLoading(false);
     setActiveView("Search");
     setToolError("");
-    setGeneratedImage("");
     setGeneratedVideo("");
     setToolMode("search");
     setMenuOpen(false);
@@ -346,7 +342,7 @@ export default function Home() {
     try { localStorage.setItem("xedrion-prompt-count", String(nextPromptCount)); } catch {}
     const priorMessages = messages.slice(-16);
     setMessages((items) => [...items, { role: "user", content: q }]);
-    setQuery(""); setLoading(true); setError(""); setResult(null); setActiveView("Search");
+    setQuery(""); setLoading(true); setError("");  setActiveView("Search");
     let chatId = activeChatId;
     if (hasAccount && !chatId) {
       try {
@@ -369,7 +365,6 @@ export default function Home() {
         data = payload;
         if (!response.ok) throw new Error(payload.error || "I couldn't complete that search. Please try again.");
       }
-      setResult(data);
       setMessages((items) => [...items, { role: "assistant", content: data.answer, sources: data.sources || [], responseMode }]);
       if (hasAccount && chatId) {
         try { await chatFetch("/api/chats/" + chatId + "/messages", "POST", { role: "assistant", content: data.answer, sources: data.sources || [] }); await loadChats(); }
@@ -468,7 +463,6 @@ export default function Home() {
           setMessages((items) => [...items, { role: "user", content: (prompt || "Analyse this spreadsheet, perform the requested calculations and logical checks, and prepare a downloadable report.") + "\n\nUploaded spreadsheet: " + file.name }]);
           setLoading(true);
           setError("");
-          setResult(null);
           setActiveView("Search");
           try {
             const response = await fetch("/api/files/analyze", {
@@ -543,7 +537,6 @@ export default function Home() {
     }
     setToolLoading(true);
     setToolError("");
-    setGeneratedImage("");
     setGeneratedVideo("");
     try {
       if (mode === "image" || mode === "video") {
@@ -555,7 +548,6 @@ export default function Home() {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || "The media could not be generated.");
         if (mode === "image") {
-          setGeneratedImage(data.image);
           setToolMode("search");
           setMessages((items) => [...items, { role: "assistant", content: "Created one image based on your request.", imageUrl: data.image }]);
           if (hasAccount) {
@@ -765,7 +757,6 @@ export default function Home() {
         <div className="menu-section-label">WORKSPACE</div>
         <button className={`menu-item ${userMenuExpanded ? "selected" : ""}`} onClick={() => setUserMenuExpanded((open) => !open)} aria-expanded={userMenuExpanded}><span className="menu-icon">♙</span> User <span className="menu-chevron">{userMenuExpanded ? "⌄" : "›"}</span></button>
         {userMenuExpanded && <div className="user-submenu">
-          
           <button className="menu-item nested" onClick={() => { setActiveView("Referral"); setMenuOpen(false); }}><span className="menu-icon">↗</span> Referral</button>
         </div>}
         <button className={`menu-item ${activeView === "Project" ? "selected" : ""}`} onClick={() => chooseView("Project")}><span className="menu-icon">▦</span> Project <span className="menu-chevron">›</span></button>
@@ -853,10 +844,6 @@ export default function Home() {
         <section className="results" aria-live="polite">
           {error && <div className="notice error"><strong>Search did not finish</strong><p>{error}</p><button className="retry-button" onClick={() => void search()}>Try again</button></div>}
           {messages.map((message, index) => {
-            const userQuestionNumber = message.role === "user"
-              ? messages.slice(0, index + 1).filter((item) => item.role === "user").length
-              : 0;
-            const showConversationAd = message.role === "user" && userQuestionNumber > 0 && userQuestionNumber % 6 === 0;
             const previousUserPrompt = message.role === "assistant" ? [...messages.slice(0, index)].reverse().find((item) => item.role === "user")?.content || "" : "";
             const documentResponse = message.role === "assistant" && message.content.length > 500 && (Boolean(message.responseMode && message.responseMode !== "normal" && message.responseMode !== "code") || /\b(essay|article|report|proposal|business plan|research paper|formal letter|application letter|speech|memo|assignment|write-up)\b/i.test(previousUserPrompt));
             return <div className="response-wrap" key={index}>
