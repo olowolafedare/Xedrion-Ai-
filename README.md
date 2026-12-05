@@ -38,8 +38,14 @@ The application tries the next configured provider when a provider is unavailabl
 - `GEMINI_API_KEY` and `GEMINI_BACKUP_MODEL`: third provider.
 - `LANGSEARCH_API_KEY`: primary web-search integration.
 - `DATABASE_URL`: pooled Neon connection string (server-side only).
-- `XEDRUO_AUTH_ORIGIN`: central Xedruo authentication gateway used to verify sessions (defaults to `https://xedruo.com`).
+- `XEDRUO_CENTRAL_AUTH_URL`: Central Auth issuer origin; required for Central Auth requests.
+- `XEDRUO_CENTRAL_AUTH_API_KEY`: company-scoped key for server-side Central Auth requests.
+- `XEDRION_SESSION_ENCRYPTION_KEY`: encryption key for stored session and provider tokens.
+- `XEDRION_APP_ORIGIN`: canonical HTTPS application origin registered with Central Auth.
+- `XEDRUO_GATEWAY_URL`: optional gateway origin used to validate Android bearer tokens; defaults to `https://xedruo.com`.
+- `DIRECT_DATABASE_URL`: non-pooled Neon connection used for database migrations only.
 - `XEDRION_CRAWL_SECRET` and `CRON_SECRET`: protect crawler and scheduled endpoints.
+- `XEDRION_CRAWLER_ENABLED` and `XEDRION_PLUGIN_EGRESS_ENABLED`: explicit opt-in switches for outbound crawler and plugin traffic. Keep them unset or `false` until deployed egress controls are verified; only the exact value `true` enables either feature.
 - `XEDRION_MODEL_BASE_URL`, `XEDRION_MODEL_API_KEY`, and `XEDRION_MODEL_NAME`: optional hosted-model fallback.
 
 Never expose service-role keys, model-provider keys, crawl secrets or model-server keys to browser code. Never commit real secrets to Git.
@@ -47,7 +53,8 @@ Never expose service-role keys, model-provider keys, crawl secrets or model-serv
 ## Development
 
 ```bash
-npm install
+npm ci
+npm test
 npm run lint
 npm run build
 ```
@@ -56,7 +63,7 @@ npm run build
 
 The schema is defined in TypeScript in `db/schema.ts` and migrated with Drizzle (`drizzle.config.ts`). First time on an empty Neon database:
 
-1. `npm install`
+1. `npm ci`
 2. Set `DIRECT_DATABASE_URL` (non-pooler Neon connection string) in `.env.local`.
 3. `npm run db:generate` creates the table migration in `drizzle/`.
 4. `npx drizzle-kit generate --custom --name=search_web_pages`, then paste `db/search_web_pages.sql` into the new empty migration file.
