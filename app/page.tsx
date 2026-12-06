@@ -696,7 +696,7 @@ export default function Home() {
     try {
       const connection = await pluginRequest("/api/github/connection");
       setGithubConnected(Boolean(connection.connected));
-      setGithubLogin(String(connection.connection?.github_login || ""));
+      setGithubLogin(String((connection.connection as { github_login?: string } | null)?.github_login || ""));
       if (connection.connected) {
         const payload = await pluginRequest("/api/github/repositories");
         setGithubRepos(Array.isArray(payload.repositories) ? payload.repositories as GithubRepository[] : []);
