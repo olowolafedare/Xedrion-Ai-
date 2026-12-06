@@ -15,7 +15,11 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{provider
   if(!verifyProviderState(cookie,state,user.userId,provider))return finish("error");
   const cfg=providerConfig(provider);
   const tokenUrl=provider==="google"?"https://oauth2.googleapis.com/token":"https://api.figma.com/v1/oauth/token";
-  const tokenResponse=await fetch(tokenUrl,{method:"POST",cache:"no-store",headers:{"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"},body:new URLSearchParams({client_id:cfg.clientId,client_secret:cfg.clientSecret,redirect_uri:cfg.callbackUrl,code,grant_type:"authorization_code"}),signal:AbortSignal.timeout(15000)});
+  const tokenHeaders:Record<string,string>={"Content-Type":"application/x-www-form-urlencoded","Accept":"application/json"};
+  const tokenBody=new URLSearchParams({redirect_uri:cfg.callbackUrl,code,grant_type:"authorization_code"});
+  if(provider==="figma") tokenHeaders.Authorization="Basic "+Buffer.from(cfg.clientId+":"+cfg.clientSecret).toString("base64");
+  else { tokenBody.set("client_id",cfg.clientId); tokenBody.set("client_secret",cfg.clientSecret); }
+  const tokenResponse=await fetch(tokenUrl,{method:"POST",cache:"no-store",headers:tokenHeaders,body:tokenBody,signal:AbortSignal.timeout(15000)});
   const token=await tokenResponse.json() as {access_token?:string;refresh_token?:string;expires_in?:number;scope?:string;token_type?:string};
   if(!tokenResponse.ok||!token.access_token)throw new Error("Provider token exchange failed.");
   const profileUrl=provider==="google"?"https://www.googleapis.com/oauth2/v2/userinfo":"https://api.figma.com/v1/me";
