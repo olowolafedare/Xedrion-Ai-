@@ -37,5 +37,5 @@ export function decryptIntegrationToken(value:string){
 export function providerScopes(provider:Provider){
  return provider==="google"
  ? ["openid","email","profile","https://www.googleapis.com/auth/drive","https://www.googleapis.com/auth/documents","https://www.googleapis.com/auth/gmail.modify","https://www.googleapis.com/auth/gmail.send","https://www.googleapis.com/auth/calendar.events"]
- : ["file_read"];
+ : ["current_user:read", "file_metadata:read", "file_content:read"];
 }
