@@ -44,7 +44,7 @@ The application tries the next configured provider when a provider is unavailabl
 - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GITHUB_OAUTH_CALLBACK_URL`: GitHub OAuth App credentials and exact callback URL.
 - `GITHUB_OAUTH_STATE_SECRET`: high-entropy server secret for signed, account-bound OAuth state.
 - `XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY`: base64-encoded 32-byte AES-256-GCM encryption key for GitHub access tokens.\n
-Never expose service-role keys, model-provider keys, crawl secrets, GitHub OAuth credentials, token-encryption keys or model-server keys to browser code. Never commit real secrets to Git. See `docs/GITHUB-INTEGRATION.md` for GitHub OAuth setup and database migration instructions.
+Never expose service-role keys, model-provider keys, crawl secrets, GitHub OAuth credentials, token-encryption keys or model-server keys to browser code. Never commit real secrets to Git. See `docs/GITHUB-INTEGRATION.md` for GitHub OAuth setup and database migration instructions. See `docs/PROVIDER-INTEGRATIONS.md` for Google Workspace and Figma OAuth setup, scopes, and deployment requirements.
 
 ## Development
 
