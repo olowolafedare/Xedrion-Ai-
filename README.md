@@ -41,8 +41,8 @@ The application tries the next configured provider when a provider is unavailabl
 - `XEDRUO_AUTH_ORIGIN`: central Xedruo authentication gateway used to verify sessions (defaults to `https://xedruo.com`).
 - `XEDRION_CRAWL_SECRET` and `CRON_SECRET`: protect crawler and scheduled endpoints.
 - `XEDRION_MODEL_BASE_URL`, `XEDRION_MODEL_API_KEY`, and `XEDRION_MODEL_NAME`: optional hosted-model fallback.
-
-Never expose service-role keys, model-provider keys, crawl secrets or model-server keys to browser code. Never commit real secrets to Git.
+- `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, and `GITHUB_OAUTH_CALLBACK_URL`: GitHub OAuth App credentials and exact callback URL.\n- `GITHUB_OAUTH_STATE_SECRET`: high-entropy server secret for signed, account-bound OAuth state.\n- `XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY`: base64-encoded 32-byte AES-256-GCM encryption key for GitHub access tokens.\n
+Never expose service-role keys, model-provider keys, crawl secrets, GitHub OAuth credentials, token-encryption keys or model-server keys to browser code. Never commit real secrets to Git. See `docs/GITHUB-INTEGRATION.md` for GitHub OAuth setup and database migration instructions.
 
 ## Development
 
