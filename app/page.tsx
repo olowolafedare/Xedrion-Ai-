@@ -23,7 +23,8 @@ type SearchResult = { answer: string; sources: Source[]; cached?: boolean; messa
 type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Source[]; imageUrl?: string; downloadUrl?: string; downloadName?: string; responseMode?: ResponseMode; feedbackStatus?: "helpful" | "needs_work" | "saving" };
 type ChatItem = { id: string; title: string; updated_at?: string };
 type PluginTool = { name: string; description?: string; inputSchema?: Record<string, unknown> };
-type PluginConnection = { id: string; name: string; server_url: string; description: string; status: "pending" | "connected" | "error" | "disabled"; tools: PluginTool[]; server_info?: Record<string, unknown>; last_error?: string | null };\ntype GithubRepository = { id: number; name: string; full_name: string; description?: string | null; html_url: string; private: boolean; default_branch: string; updated_at: string; open_issues_count: number; issues_url: string; pulls_url: string };
+type PluginConnection = { id: string; name: string; server_url: string; description: string; status: "pending" | "connected" | "error" | "disabled"; tools: PluginTool[]; server_info?: Record<string, unknown>; last_error?: string | null };
+type GithubRepository = { id: number; name: string; full_name: string; description?: string | null; html_url: string; private: boolean; default_branch: string; updated_at: string; open_issues_count: number; issues_url: string; pulls_url: string };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
 type ResponseMode = "normal" | "essay" | "article" | "report" | "business_proposal" | "professional_letter" | "code";
