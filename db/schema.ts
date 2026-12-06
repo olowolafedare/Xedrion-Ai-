@@ -238,3 +238,24 @@ export const xedrionSessions = pgTable(
     index("xedrion_sessions_expiry_idx").on(t.expiresAt),
   ],
 );
+
+export const xedrionProviderConnections = pgTable(
+  "xedrion_provider_connections",
+  {
+    accountId: text("account_id").notNull(),
+    provider: text("provider").notNull(),
+    providerUserId: text("provider_user_id").notNull(),
+    displayName: text("display_name").notNull(),
+    accessTokenEncrypted: text("access_token_encrypted").notNull(),
+    refreshTokenEncrypted: text("refresh_token_encrypted"),
+    expiresAt: timestamptz("expires_at"),
+    scopes: text("scopes").notNull().default(""),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("xedrion_provider_connections_provider_check", sql`${t.provider} in ('google', 'figma')`),
+    check("xedrion_provider_connections_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
+    index("xedrion_provider_connections_provider_idx").on(t.provider, t.updatedAt),
+  ],
+);
