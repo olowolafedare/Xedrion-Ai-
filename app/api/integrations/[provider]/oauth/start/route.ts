@@ -17,7 +17,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{provider
   target.searchParams.set("state",state);
   if(provider==="google"){target.searchParams.set("access_type","offline");target.searchParams.set("prompt","consent");}
   const response=NextResponse.redirect(target);
-  response.cookies.set("xedrion_provider_state",signed,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/integrations",maxAge:600});
+  response.cookies.set(("xedrion_" + provider + "_oauth_state"),signed,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/integrations",maxAge:600});
   return response;
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"OAuth setup is incomplete."},{status:503});}
 }
