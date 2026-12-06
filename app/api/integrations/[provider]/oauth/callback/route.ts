@@ -1,7 +1,7 @@
 import { NextRequest,NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { verifyUser } from "@/lib/auth-server";
-import { decryptIntegrationToken,encryptIntegrationToken,providerConfig,verifyProviderState,type Provider } from "@/lib/provider-oauth";
+import { encryptIntegrationToken,providerConfig,verifyProviderState,type Provider } from "@/lib/provider-oauth";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 export async function GET(request:NextRequest,{params}:{params:Promise<{provider:string}>}){
