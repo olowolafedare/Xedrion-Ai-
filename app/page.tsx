@@ -23,7 +23,7 @@ type SearchResult = { answer: string; sources: Source[]; cached?: boolean; messa
 type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Source[]; imageUrl?: string; downloadUrl?: string; downloadName?: string; responseMode?: ResponseMode; feedbackStatus?: "helpful" | "needs_work" | "saving" };
 type ChatItem = { id: string; title: string; updated_at?: string };
 type PluginTool = { name: string; description?: string; inputSchema?: Record<string, unknown> };
-type PluginConnection = { id: string; name: string; server_url: string; description: string; status: "pending" | "connected" | "error" | "disabled"; tools: PluginTool[]; server_info?: Record<string, unknown>; last_error?: string | null };
+type PluginConnection = { id: string; name: string; server_url: string; description: string; status: "pending" | "connected" | "error" | "disabled"; tools: PluginTool[]; server_info?: Record<string, unknown>; last_error?: string | null };\ntype GithubRepository = { id: number; name: string; full_name: string; description?: string | null; html_url: string; private: boolean; default_branch: string; updated_at: string; open_issues_count: number; issues_url: string; pulls_url: string };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
 type ResponseMode = "normal" | "essay" | "article" | "report" | "business_proposal" | "professional_letter" | "code";
@@ -112,7 +112,7 @@ export default function Home() {
   const photoInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [activeView, setActiveView] = useState("Search");
-  const [plugins, setPlugins] = useState<PluginConnection[]>([]);
+  const [plugins, setPlugins] = useState<PluginConnection[]>([]);\n  const [githubConnected, setGithubConnected] = useState(false);\n  const [githubLogin, setGithubLogin] = useState("");\n  const [githubRepos, setGithubRepos] = useState<GithubRepository[]>([]);\n  const [githubBusy, setGithubBusy] = useState(false);\n  const [githubError, setGithubError] = useState("");
   const [pluginUrl, setPluginUrl] = useState("");
   const [pluginName, setPluginName] = useState("");
   const [pluginBusy, setPluginBusy] = useState(false);
@@ -691,6 +691,30 @@ export default function Home() {
     } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not load plugins."); }
     finally { setPluginBusy(false); }
   }
+  async function loadGithub() {
+    setGithubBusy(true); setGithubError("");
+    try {
+      const connection = await pluginRequest("/api/github/connection");
+      setGithubConnected(Boolean(connection.connected));
+      setGithubLogin(String(connection.connection?.github_login || ""));
+      if (connection.connected) {
+        const payload = await pluginRequest("/api/github/repositories");
+        setGithubRepos(Array.isArray(payload.repositories) ? payload.repositories as GithubRepository[] : []);
+      } else setGithubRepos([]);
+    } catch (error) {
+      setGithubError(error instanceof Error ? error.message : "Could not load GitHub connection.");
+    } finally { setGithubBusy(false); }
+  }
+  async function disconnectGithub() {
+    if (!window.confirm("Disconnect your GitHub account from Xedrion?")) return;
+    setGithubBusy(true); setGithubError("");
+    try {
+      await pluginRequest("/api/github/connection", "DELETE");
+      setGithubConnected(false); setGithubLogin(""); setGithubRepos([]);
+    } catch (error) { setGithubError(error instanceof Error ? error.message : "Could not disconnect GitHub."); }
+    finally { setGithubBusy(false); }
+  }
+
   async function connectPlugin(event: FormEvent) {
     event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
     try {
@@ -738,7 +762,7 @@ export default function Home() {
   function chooseView(view: string) {
     setActiveView(view);
     setMenuOpen(false);
-    if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); }
+    if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); void loadGithub(); }
     if (view === "New chat") newChat();
   }
 
@@ -821,7 +845,7 @@ export default function Home() {
             </form>
             {pluginToolResult && <pre className="plugin-tool-result">{pluginToolResult}</pre>}
           </section>
-          <section className="plugin-panel plugin-catalog"><h2>Built-in integrations</h2><p>Provider-specific OAuth integrations are being added. These catalog entries are not enabled until their official authorization and permissions are configured.</p><div className="plugin-catalog-grid"><div><strong>GitHub</strong><small>Repositories, issues and pull requests</small><span>Coming soon</span></div><div><strong>Figma</strong><small>Design files and collaboration</small><span>Coming soon</span></div><div><strong>Productivity</strong><small>Drive, docs and team workflows</small><span>Coming soon</span></div></div></section>
+          <section className="plugin-panel plugin-catalog"><h2>Built-in integrations</h2><p>Connect supported services to your Xedrion workspace.</p>{githubError && <div className="notice error"><p>{githubError}</p></div>}<article className="plugin-card"><div className="plugin-card-top"><div><strong>GitHub</strong><small>Repositories, issues and pull requests</small></div><span className={githubConnected ? "plugin-status connected" : "plugin-status"}>{githubConnected ? "connected" : "not connected"}</span></div><p>{githubConnected ? "Connected as @" + githubLogin : "Authorize Xedrion to browse repositories available to your GitHub account."}</p><div className="plugin-card-bottom"><span>{githubRepos.length} repositories loaded</span><div>{!githubConnected ? <button type="button" onClick={() => { window.location.href = "/api/github/oauth/start"; }} disabled={githubBusy || !hasAccount}>Connect GitHub</button> : <><button type="button" onClick={() => void loadGithub()} disabled={githubBusy}>Refresh repositories</button><button type="button" className="plugin-remove" onClick={() => void disconnectGithub()} disabled={githubBusy}>Disconnect</button></>}</div></div>{!hasAccount && <small className="plugin-security-note">Sign in to Xedrion before connecting GitHub.</small>}{githubConnected && <div className="plugin-tool-list"><strong>Repositories</strong>{githubRepos.map((item) => <div key={item.id} className="plugin-card"><strong>{item.full_name}</strong><small>{item.description || (item.private ? "Private repository" : "Public repository")}</small><div className="plugin-card-bottom"><span>{item.open_issues_count} open issues</span><div><a href={item.issues_url} target="_blank" rel="noreferrer">Issues</a><a href={item.pulls_url} target="_blank" rel="noreferrer">Pull requests</a><a href={item.html_url} target="_blank" rel="noreferrer">Open repo</a></div></div></div>)}{githubRepos.length === 0 && !githubBusy && <p className="plugin-empty">No repositories were returned for this account.</p>}</div>}</article><div className="plugin-catalog-grid"><div><strong>Figma</strong><small>Design files and collaboration</small><span>Coming soon</span></div><div><strong>Productivity</strong><small>Drive, docs and team workflows</small><span>Coming soon</span></div></div></section>
         </section> : <>
 
         {!bannerDismissed && messages.length === 0 && <div className="xedrion-ad-banner" role="complementary" aria-label="Sponsored placement">
