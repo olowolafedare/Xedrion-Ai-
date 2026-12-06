@@ -7,8 +7,8 @@ export const dynamic="force-dynamic";
 export async function GET(request:NextRequest,{params}:{params:Promise<{provider:string}>}){
  const {provider:raw}=await params;if(raw!=="google"&&raw!=="figma")return NextResponse.redirect(new URL("/?integration=error",request.url));
  const provider=raw as Provider,url=new URL(request.url),state=url.searchParams.get("state")||"",code=url.searchParams.get("code")||"";
- const cookie=request.cookies.get("xedrion_provider_state")?.value||"";
- const finish=(status:string)=>{const response=NextResponse.redirect(new URL("/?integration="+status,request.url));response.cookies.set("xedrion_provider_state","",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/integrations",maxAge:0});return response;};
+ const cookie=request.cookies.get("xedrion_" + provider + "_oauth_state")?.value||"";
+ const finish=(status:string)=>{const response=NextResponse.redirect(new URL("/?integration="+status,request.url));response.cookies.set(("xedrion_" + provider + "_oauth_state"),"",{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/integrations",maxAge:0});return response;};
  if(url.searchParams.has("error"))return finish("cancelled");
  const user=await verifyUser(request);if(!user||!code||!state)return finish("error");
  try{
