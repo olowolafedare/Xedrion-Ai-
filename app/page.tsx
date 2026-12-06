@@ -25,6 +25,7 @@ type ChatItem = { id: string; title: string; updated_at?: string };
 type PluginTool = { name: string; description?: string; inputSchema?: Record<string, unknown> };
 type PluginConnection = { id: string; name: string; server_url: string; description: string; status: "pending" | "connected" | "error" | "disabled"; tools: PluginTool[]; server_info?: Record<string, unknown>; last_error?: string | null };
 type GithubRepository = { id: number; name: string; full_name: string; description?: string | null; html_url: string; private: boolean; default_branch: string; updated_at: string; open_issues_count: number; issues_url: string; pulls_url: string };
+type ProviderConnection = { provider: string; display_name: string; provider_user_id: string };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
 type ResponseMode = "normal" | "essay" | "article" | "report" | "business_proposal" | "professional_letter" | "code";
@@ -113,7 +114,18 @@ export default function Home() {
   const photoInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [activeView, setActiveView] = useState("Search");
-  const [plugins, setPlugins] = useState<PluginConnection[]>([]);\n  const [githubConnected, setGithubConnected] = useState(false);\n  const [githubLogin, setGithubLogin] = useState("");\n  const [githubRepos, setGithubRepos] = useState<GithubRepository[]>([]);\n  const [githubBusy, setGithubBusy] = useState(false);\n  const [githubError, setGithubError] = useState("");
+  const [plugins, setPlugins] = useState<PluginConnection[]>([]);
+  const [githubConnected, setGithubConnected] = useState(false);
+  const [githubLogin, setGithubLogin] = useState("");
+  const [githubRepos, setGithubRepos] = useState<GithubRepository[]>([]);
+  const [githubBusy, setGithubBusy] = useState(false);
+  const [githubError, setGithubError] = useState("");
+  const [providerConnections, setProviderConnections] = useState<Record<string, {display_name:string;provider_user_id:string}>>({});
+  const [providerBusy, setProviderBusy] = useState(false);
+  const [providerError, setProviderError] = useState("");
+  const [googleKind, setGoogleKind] = useState("drive");
+  const [googleItems, setGoogleItems] = useState<Record<string, unknown>[]>([]);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [pluginUrl, setPluginUrl] = useState("");
   const [pluginName, setPluginName] = useState("");
   const [pluginBusy, setPluginBusy] = useState(false);
@@ -706,6 +718,35 @@ export default function Home() {
       setGithubError(error instanceof Error ? error.message : "Could not load GitHub connection.");
     } finally { setGithubBusy(false); }
   }
+  async function loadIntegrations() {
+    setProviderBusy(true); setProviderError("");
+    try {
+      const payload = await pluginRequest("/api/integrations");
+      const map: Record<string, {display_name:string;provider_user_id:string}> = {};
+      for (const item of (Array.isArray(payload.connections) ? payload.connections : []) as ProviderConnection[]) map[item.provider] = { display_name:item.display_name, provider_user_id:item.provider_user_id };
+      setProviderConnections(map);
+    } catch (error) { setProviderError(error instanceof Error ? error.message : "Could not load integrations."); }
+    finally { setProviderBusy(false); }
+  }
+  async function disconnectProvider(provider: "google" | "figma") {
+    if (!window.confirm("Disconnect " + (provider === "google" ? "Google Workspace" : "Figma") + " from Xedrion?")) return;
+    setProviderBusy(true); setProviderError("");
+    try {
+      await pluginRequest("/api/integrations/" + provider + "/connection", "DELETE");
+      setProviderConnections((items) => { const next = { ...items }; delete next[provider]; return next; });
+      if (provider === "google") setGoogleItems([]);
+    } catch (error) { setProviderError(error instanceof Error ? error.message : "Could not disconnect integration."); }
+    finally { setProviderBusy(false); }
+  }
+  async function loadGoogleResource(kind: string) {
+    setGoogleKind(kind); setGoogleLoading(true); setProviderError("");
+    try {
+      const payload = await pluginRequest("/api/integrations/google/resources?kind=" + encodeURIComponent(kind));
+      setGoogleItems(Array.isArray(payload.items) ? payload.items as Record<string, unknown>[] : []);
+    } catch (error) { setProviderError(error instanceof Error ? error.message : "Could not load Google Workspace data."); setGoogleItems([]); }
+    finally { setGoogleLoading(false); }
+  }
+
   async function disconnectGithub() {
     if (!window.confirm("Disconnect your GitHub account from Xedrion?")) return;
     setGithubBusy(true); setGithubError("");
@@ -763,7 +804,7 @@ export default function Home() {
   function chooseView(view: string) {
     setActiveView(view);
     setMenuOpen(false);
-    if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); void loadGithub(); }
+    if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); void loadGithub(); void loadIntegrations(); }
     if (view === "New chat") newChat();
   }
 
@@ -846,7 +887,11 @@ export default function Home() {
             </form>
             {pluginToolResult && <pre className="plugin-tool-result">{pluginToolResult}</pre>}
           </section>
-          <section className="plugin-panel plugin-catalog"><h2>Built-in integrations</h2><p>Connect supported services to your Xedrion workspace.</p>{githubError && <div className="notice error"><p>{githubError}</p></div>}<article className="plugin-card"><div className="plugin-card-top"><div><strong>GitHub</strong><small>Repositories, issues and pull requests</small></div><span className={githubConnected ? "plugin-status connected" : "plugin-status"}>{githubConnected ? "connected" : "not connected"}</span></div><p>{githubConnected ? "Connected as @" + githubLogin : "Authorize Xedrion to browse repositories available to your GitHub account."}</p><div className="plugin-card-bottom"><span>{githubRepos.length} repositories loaded</span><div>{!githubConnected ? <button type="button" onClick={() => { window.location.href = "/api/github/oauth/start"; }} disabled={githubBusy || !hasAccount}>Connect GitHub</button> : <><button type="button" onClick={() => void loadGithub()} disabled={githubBusy}>Refresh repositories</button><button type="button" className="plugin-remove" onClick={() => void disconnectGithub()} disabled={githubBusy}>Disconnect</button></>}</div></div>{!hasAccount && <small className="plugin-security-note">Sign in to Xedrion before connecting GitHub.</small>}{githubConnected && <div className="plugin-tool-list"><strong>Repositories</strong>{githubRepos.map((item) => <div key={item.id} className="plugin-card"><strong>{item.full_name}</strong><small>{item.description || (item.private ? "Private repository" : "Public repository")}</small><div className="plugin-card-bottom"><span>{item.open_issues_count} open issues</span><div><a href={item.issues_url} target="_blank" rel="noreferrer">Issues</a><a href={item.pulls_url} target="_blank" rel="noreferrer">Pull requests</a><a href={item.html_url} target="_blank" rel="noreferrer">Open repo</a></div></div></div>)}{githubRepos.length === 0 && !githubBusy && <p className="plugin-empty">No repositories were returned for this account.</p>}</div>}</article><div className="plugin-catalog-grid"><div><strong>Figma</strong><small>Design files and collaboration</small><span>Coming soon</span></div><div><strong>Productivity</strong><small>Drive, docs and team workflows</small><span>Coming soon</span></div></div></section>
+          <section className="plugin-panel plugin-catalog"><h2>Built-in integrations</h2><p>Connect Google Workspace and Figma to use their services from your Xedrion workspace.</p>{providerError && <div className="notice error"><p>{providerError}</p></div>}
+            <article className="plugin-card"><div className="plugin-card-top"><div><strong>Google Workspace</strong><small>Drive, Docs, Gmail and Calendar</small></div><span className={providerConnections.google ? "plugin-status connected" : "plugin-status"}>{providerConnections.google ? "connected" : "not connected"}</span></div><p>{providerConnections.google ? "Connected as " + providerConnections.google.display_name : "Authorize Xedrion to work with your Google files, documents, email and calendar."}</p><div className="plugin-card-bottom"><span>{providerConnections.google ? "4 Google services available" : "Connect once to enable four services"}</span><div>{!providerConnections.google ? <button type="button" onClick={() => { window.location.href="/api/integrations/google/oauth/start"; }} disabled={providerBusy || !hasAccount}>Connect Google</button> : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("google")} disabled={providerBusy}>Disconnect</button>}</div></div>{providerConnections.google && <div className="plugin-tool-list"><strong>Google Workspace services</strong><div className="plugin-card-bottom"><div>{(["drive","docs","gmail","calendar"] as const).map((kind)=><button type="button" key={kind} onClick={()=>void loadGoogleResource(kind)} disabled={googleLoading}>{kind==="drive"?"Drive":kind==="docs"?"Docs":kind==="gmail"?"Gmail":"Calendar"}</button>)}</div></div>{googleLoading && <p>Loading {googleKind}…</p>}{googleItems.length>0 && <div className="plugin-tool-result">{googleItems.map((item,index)=><div key={String(item.id||index)}><strong>{String(item.name||item.subject||item.summary||"Google item")}</strong><small>{String(item.snippet||item.from||item.modifiedTime||item.start||"")}</small>{typeof item.webViewLink==="string" && <a href={item.webViewLink} target="_blank" rel="noreferrer">Open</a>}{typeof item.htmlLink==="string" && <a href={item.htmlLink} target="_blank" rel="noreferrer">Open</a>}</div>)}</div>}{googleItems.length===0&&!googleLoading&&<p className="plugin-empty">Choose a service to load your latest items.</p>}</div>}</article>
+            <article className="plugin-card"><div className="plugin-card-top"><div><strong>Figma</strong><small>Design files and collaboration</small></div><span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : "not connected"}</span></div><p>{providerConnections.figma ? "Connected as " + providerConnections.figma.display_name : "Authorize Xedrion to read design files available to your Figma account."}</p><div className="plugin-card-bottom"><span>{providerConnections.figma ? "Figma account authorized" : "Connect your Figma account"}</span><div>{!providerConnections.figma ? <button type="button" onClick={() => { window.location.href="/api/integrations/figma/oauth/start"; }} disabled={providerBusy || !hasAccount}>Connect Figma</button> : <><a href="https://www.figma.com/files/" target="_blank" rel="noreferrer">Open Figma</a><button type="button" className="plugin-remove" onClick={() => void disconnectProvider("figma")} disabled={providerBusy}>Disconnect</button></>}</div></div></article>
+            {!hasAccount && <small className="plugin-security-note">Sign in to Xedrion before connecting external services.</small>}
+            <div className="plugin-catalog-grid"><div><strong>GitHub</strong><small>Repositories, issues and pull requests</small><span>{githubConnected ? "Connected" : "Connect above"}</span></div></div></section>
         </section> : <>
 
         {!bannerDismissed && messages.length === 0 && <div className="xedrion-ad-banner" role="complementary" aria-label="Sponsored placement">
