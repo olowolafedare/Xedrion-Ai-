@@ -24,7 +24,6 @@ export async function GET(request: NextRequest) {
     const githubMissing = missingEnvironment([
       "GITHUB_CLIENT_ID",
       "GITHUB_CLIENT_SECRET",
-      "GITHUB_OAUTH_CALLBACK_URL",
       "GITHUB_OAUTH_STATE_SECRET",
       "XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY",
     ]);
@@ -33,7 +32,6 @@ export async function GET(request: NextRequest) {
     const googleMissing = missingEnvironment([
       "GOOGLE_CLIENT_ID",
       "GOOGLE_CLIENT_SECRET",
-      "GOOGLE_OAUTH_CALLBACK_URL",
       "XEDRION_INTEGRATION_STATE_SECRET",
       "XEDRION_INTEGRATION_ENCRYPTION_KEY",
     ]);
@@ -42,7 +40,6 @@ export async function GET(request: NextRequest) {
     const figmaMissing = missingEnvironment([
       "FIGMA_CLIENT_ID",
       "FIGMA_CLIENT_SECRET",
-      "FIGMA_OAUTH_CALLBACK_URL",
       "XEDRION_INTEGRATION_STATE_SECRET",
       "XEDRION_INTEGRATION_ENCRYPTION_KEY",
     ]);
