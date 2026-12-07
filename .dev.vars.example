@@ -11,11 +11,4 @@ NEXTJS_ENV=development
 # XEDRION_SESSION_ENCRYPTION_KEY=Added By Bright Emmanuel Emeka
 # XEDRION_APP_ORIGIN=https://xedrion-ai.xedruo.com
 
-
-postgresql://xedruo_app:npg_9sEPmwSh6Xcb@ep-twilight-wave-b9xv1pxu-pooler.c-7.eu-central-1.aws.neon.tech/xedrion_ai_db?sslmode=require&channel_binding=require
 # GROQ_API_KEY=
-
-
-
-
-postgresql://xedruo_app:npg_9sEPmwSh6Xcb@ep-twilight-wave-b9xv1pxu-pooler.c-7.eu-central-1.aws.neon.tech/xedrion_ai_db?sslmode=require&channel_binding=require

@@ -32,7 +32,7 @@ const quickGreeting = /^(hi|hello|hey|good morning|good afternoon|good evening|h
 
 function isFileGenerationIntent(prompt: string) {
   const text = prompt.trim().toLowerCase();
-  const fileType = /\b(pdf|word|docx|excel|xlsx|spreadsheet|powerpoint|pptx|csv|markdown|txt|json|document|file)\b/i;
+  const fileType = /\b(cv|resume|résumé|pdf|word|docx|excel|xlsx|spreadsheet|powerpoint|pptx|csv|markdown|txt|json|document|file|budget spreadsheet)\b/i;
   const requestStart = /^(?:please\s+)?(?:can you|could you|would you|please|create|generate|make|draft|write|produce|export|convert|turn|save|build)\b/i;
   const directAction = /\b(create|generate|make|draft|write|produce|export|convert|turn|save|build)\b.{0,70}\b(pdf|word|docx|excel|xlsx|spreadsheet|powerpoint|pptx|csv|markdown|txt|json|document|file)\b/i;
   const reverseAction = /\b(pdf|word|docx|excel|xlsx|spreadsheet|powerpoint|pptx|csv|markdown|txt|json|document|file)\b.{0,50}\b(for me|download|export|generate|create|make|convert|save)\b/i;
@@ -577,9 +577,22 @@ export default function Home() {
         else if (data.videoUrl) setGeneratedVideo(data.videoUrl);
         else throw new Error(data.message || "The video job was accepted, but completed-video retrieval is not configured yet.");
       } else if (mode === "file") {
+        const lowerPrompt = prompt.toLowerCase();
+        const inferredFormat: FileFormat = /\b(cv|resume|résumé)\b/.test(lowerPrompt)
+          ? "docx"
+          : /\b(excel|spreadsheet|workbook|shop budget|budget sheet)\b/.test(lowerPrompt)
+            ? "xlsx"
+            : fileFormat;
+        const inferredTitle = /\b(cv|resume|résumé)\b/.test(lowerPrompt)
+          ? "Professional CV"
+          : /\b(excel|spreadsheet|workbook|shop budget|budget sheet)\b/.test(lowerPrompt)
+            ? "Shop Budget"
+            : (fileTitle || "Xedrion document");
+        setFileFormat(inferredFormat);
+        setFileTitle(inferredTitle);
         const draftResponse = await fetch("/api/files/draft", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: fileTitle || "Xedrion document", prompt, format: fileFormat }),
+          body: JSON.stringify({ title: inferredTitle, prompt, format: inferredFormat }),
         });
         const draft = await draftResponse.json().catch(() => ({}));
         if (!draftResponse.ok) throw new Error(draft.error || "Xedrion could not draft the requested document.");
@@ -587,7 +600,7 @@ export default function Home() {
         if (!content.trim()) throw new Error("Xedrion returned an empty document. Please try again.");
         const response = await fetch("/api/files/generate", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ title: fileTitle || "Xedrion document", content, format: fileFormat }),
+          body: JSON.stringify({ title: inferredTitle, content, format: inferredFormat }),
         });
         if (!response.ok) {
           const data = await response.json().catch(() => ({}));
@@ -595,7 +608,7 @@ export default function Home() {
         }
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
-        const downloadName = (fileTitle || "xedrion-document").toLowerCase().replace(/[^a-z0-9]+/g, "-") + "." + fileFormat;
+        const downloadName = inferredTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "." + inferredFormat;
         setMessages((items) => [...items, { role: "assistant", content: "Your " + fileFormat.toUpperCase() + " file is ready: " + (fileTitle || "Xedrion document") + ". Use the download link below to save it. Request any edits you need.", downloadUrl: url, downloadName }]);
       }
     } catch (e) {

@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import { Document, Packer, Paragraph, HeadingLevel } from "docx";
 import PptxGenJS from "pptxgenjs";
 import PDFDocument from "pdfkit";
+import { verifyUser } from "@/lib/auth-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,8 @@ function pdfBuffer(title: string, content: string): Promise<Buffer> {
 }
 
 export async function POST(request: NextRequest) {
+  const user = await verifyUser(request);
+  if (!user) return NextResponse.json({ error: "Sign in to generate and download files." }, { status: 401 });
   try {
     const body = await request.json();
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 160) : "Xedrion document";
@@ -56,15 +59,32 @@ export async function POST(request: NextRequest) {
       output = Buffer.from(JSON.stringify(parsed, null, 2), "utf8");
       mime = "application/json";
     } else if (kind === "xlsx") {
-      const rows = content.split(/\r?\n/).filter(Boolean).map((line: string) => line.split(/\t|,/).map((cell: string) => cell.trim()));
+      let rows: unknown[][];
+      try {
+        const structured = JSON.parse(content) as { headers?: unknown[]; rows?: unknown[][] } | unknown[][];
+        if (Array.isArray(structured)) rows = structured;
+        else if (structured && Array.isArray(structured.headers) && Array.isArray(structured.rows)) rows = [structured.headers, ...structured.rows];
+        else rows = content.split(/\r?\n/).filter(Boolean).map((line: string) => line.split(/\t|,/).map((cell: string) => cell.trim()));
+      } catch {
+        rows = content.split(/\r?\n/).filter(Boolean).map((line: string) => line.split(/\t|,/).map((cell: string) => cell.trim()));
+      }
       const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(rows), "Xedrion");
+      const sheet = XLSX.utils.aoa_to_sheet(rows);
+      const columnCount = Math.max(0, ...rows.map((row) => row.length));
+      sheet["!cols"] = Array.from({ length: columnCount }, (_, columnIndex) => {
+        const maxLength = Math.max(10, ...rows.slice(0, 500).map((row) => String(row[columnIndex] ?? "").length));
+        return { wch: Math.min(42, maxLength + 2) };
+      });
+      XLSX.utils.book_append_sheet(workbook, sheet, "Xedrion");
       output = Buffer.from(XLSX.write(workbook, { type: "buffer", bookType: "xlsx" }) as Buffer);
       mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     } else if (kind === "docx") {
-      const paragraphs = content.split(/\r?\n/).map((line: string, index: number) =>
-        new Paragraph({ text: line || " ", ...(index === 0 ? { heading: HeadingLevel.HEADING_1 } : {}) })
-      );
+      const paragraphs = content.split(/\r?\n/).map((line: string, index: number) => {
+        const trimmed = line.trim();
+        if (/^#{1,2}\s+/.test(trimmed)) return new Paragraph({ text: trimmed.replace(/^#{1,2}\s+/, ""), heading: HeadingLevel.HEADING_1 });
+        if (/^[-*•]\s+/.test(trimmed)) return new Paragraph({ text: trimmed.replace(/^[-*•]\s+/, ""), bullet: { level: 0 }, indent: { left: 360 } });
+        return new Paragraph({ text: trimmed || " ", ...(index === 0 ? { heading: HeadingLevel.HEADING_1 } : {}) });
+      });
       const document = new Document({ sections: [{ children: [new Paragraph({ text: title, heading: HeadingLevel.TITLE }), ...paragraphs] }] });
       output = await Packer.toBuffer(document);
       mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
