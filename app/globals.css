@@ -469,3 +469,23 @@ html, body, button, input, textarea, select {
 .nav-grid-icon{display:grid;grid-template-columns:repeat(2,6px);grid-template-rows:repeat(2,6px);gap:3px}
 .nav-grid-icon i{display:block;width:6px;height:6px;border:1.5px solid currentColor;border-radius:1.5px}
 @media(max-width:600px){.brand-area-stacked{gap:3px}.nav-grid-button{width:27px;height:23px;min-height:23px;flex-basis:23px}}
+
+.github-integration-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.github-integration-heading>img{width:42px;height:42px;border-radius:50%;object-fit:cover}
+.github-integration-heading>div>p,.github-connect-cta>p,.github-setup-notice p{font-size:12px;line-height:1.6;color:#666;margin:5px 0 0}
+.github-connect-cta,.github-setup-notice{margin-top:14px;padding:14px;border:1px solid #e8e8e8;border-radius:12px;background:#fafafa}
+.github-connect-cta button{margin-top:12px;border:0;border-radius:9px;background:#171717;color:white;padding:10px 14px;font-size:12px;font-weight:700;cursor:pointer}
+.github-account-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.github-account-row strong{font-size:13px}
+.github-account-row .plugin-refresh{margin-left:auto}
+.plugin-remove-button{border:1px solid #eadada;border-radius:9px;background:white;color:#a22;padding:9px 12px;font-size:11px;cursor:pointer}
+.github-repository-list{margin-top:18px}
+.github-repository-card{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 2px;border-top:1px solid #eee}
+.github-repository-card>div{min-width:0}
+.github-repository-card strong{font-size:12px;overflow-wrap:anywhere}
+.github-repository-card p{font-size:11px;color:#666;margin:5px 0}
+.github-repository-card small{font-size:10px;color:#888}
+.github-repository-card a{font-size:11px;color:#333;white-space:nowrap;text-decoration:none}
+.github-private-label,.github-public-label{display:inline-block;margin-left:8px;padding:3px 6px;border-radius:12px;background:#f0f0f0;color:#666;font-size:9px}
+.github-setup-notice strong{font-size:12px}
+@media(max-width:520px){.github-account-row .plugin-refresh{margin-left:0}.github-repository-card{align-items:flex-start;flex-direction:column}.github-repository-card a{margin-top:2px}}
