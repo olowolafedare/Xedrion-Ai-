@@ -198,6 +198,22 @@ export const xedrionPluginConnections = pgTable(
   ],
 );
 
+export const xedrionGithubConnections = pgTable(
+  "xedrion_github_connections",
+  {
+    accountId: text("account_id").primaryKey(),
+    githubUserId: text("github_user_id").notNull(),
+    githubLogin: text("github_login").notNull(),
+    tokenEncrypted: text("token_encrypted").notNull(),
+    scopes: text("scopes").notNull().default(""),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("xedrion_github_connections_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
+  ],
+);
+
 export const xedrionSessions = pgTable(
   "xedrion_sessions",
   {
@@ -220,5 +236,26 @@ export const xedrionSessions = pgTable(
     check("xedrion_sessions_auth_mode_check", sql`${t.authMode} in ('central_auth', 'local_application_google')`),
     index("xedrion_sessions_account_idx").on(t.accountId),
     index("xedrion_sessions_expiry_idx").on(t.expiresAt),
+  ],
+);
+
+export const xedrionProviderConnections = pgTable(
+  "xedrion_provider_connections",
+  {
+    accountId: text("account_id").notNull(),
+    provider: text("provider").notNull(),
+    providerUserId: text("provider_user_id").notNull(),
+    displayName: text("display_name").notNull(),
+    accessTokenEncrypted: text("access_token_encrypted").notNull(),
+    refreshTokenEncrypted: text("refresh_token_encrypted"),
+    expiresAt: timestamptz("expires_at"),
+    scopes: text("scopes").notNull().default(""),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("xedrion_provider_connections_provider_check", sql`${t.provider} in ('google', 'figma')`),
+    check("xedrion_provider_connections_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
+    index("xedrion_provider_connections_provider_idx").on(t.provider, t.updatedAt),
   ],
 );

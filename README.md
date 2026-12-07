@@ -41,8 +41,12 @@ The application tries the next configured provider when a provider is unavailabl
 - `XEDRUO_AUTH_ORIGIN`: central Xedruo authentication gateway used to verify sessions (defaults to `https://xedruo.com`).
 - `XEDRION_CRAWL_SECRET` and `CRON_SECRET`: protect crawler and scheduled endpoints.
 - `XEDRION_MODEL_BASE_URL`, `XEDRION_MODEL_API_KEY`, and `XEDRION_MODEL_NAME`: optional hosted-model fallback.
+- `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`: GitHub OAuth App credentials. `GITHUB_OAUTH_CALLBACK_URL` is an optional override; by default it is derived from `XEDRION_APP_ORIGIN`.
+- `GITHUB_OAUTH_STATE_SECRET` and `XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY`: server-only state-signing and AES-256-GCM token-encryption secrets.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FIGMA_CLIENT_ID`, and `FIGMA_CLIENT_SECRET`: provider OAuth credentials.
+- `XEDRION_INTEGRATION_STATE_SECRET` and `XEDRION_INTEGRATION_ENCRYPTION_KEY`: shared server-only state-signing and token-encryption secrets for Google Workspace and Figma.
 
-Never expose service-role keys, model-provider keys, crawl secrets or model-server keys to browser code. Never commit real secrets to Git.
+Never expose service-role keys, model-provider keys, crawl secrets, OAuth credentials, token-encryption keys or model-server keys to browser code. Never commit real secrets to Git. See `docs/GITHUB-INTEGRATION.md` and `docs/PROVIDER-INTEGRATIONS.md` for callback URLs, scopes and database migrations.
 
 ## Development
 
