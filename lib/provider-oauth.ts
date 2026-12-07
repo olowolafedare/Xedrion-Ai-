@@ -9,7 +9,9 @@ const REQUIRED: Record<Provider, {id:string;secret:string;callback:string}> = {
 export function providerConfig(provider: Provider) {
   const names=REQUIRED[provider];
   const read=(key:string)=>{const v=process.env[key];if(!v)throw new Error(key+" is not configured.");return v;};
-  return {clientId:read(names.id),clientSecret:read(names.secret),callbackUrl:read(names.callback)};
+  const origin = process.env.XEDRION_APP_ORIGIN || "https://xedrion-ai.xedruo.com";
+  const callbackUrl = process.env[names.callback] || new URL("/api/integrations/" + provider + "/oauth/callback", origin).toString();
+  return {clientId:read(names.id),clientSecret:read(names.secret),callbackUrl};
 }
 function secret(name:string){const v=process.env[name];if(!v)throw new Error(name+" is not configured.");return v;}
 export function signProviderState(state:string,accountId:string,provider:Provider,expires:number){
