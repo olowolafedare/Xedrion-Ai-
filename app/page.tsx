@@ -230,18 +230,24 @@ export default function Home() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("auth_error") === "oauth_failed") {
-      setAuthError("Account not found, Tap 'Create an account'");
-      setAuthDialogOpen(true);
-      window.history.replaceState({}, "", window.location.pathname);
-    }
-    void fetch("/api/auth/google/login/notice", {
-      method: "POST",
-      credentials: "same-origin",
-      cache: "no-store",
-    }).then((response) => response.json()).then((payload) => {
-      if (payload.notice === "google_account_not_found") setAccountNotFoundNotice(true);
+    if (params.get("plugin") !== "github") return;
+    setActiveView("Plug-in");
+    void fetch("/api/chats", { credentials: "same-origin", cache: "no-store" }).then((response) => response.json()).then((payload) => setChats(Array.isArray(payload.chats) ? payload.chats : [])).catch(() => undefined);
+    void fetch("/api/plugins", { credentials: "same-origin", cache: "no-store" }).then((response) => response.json()).then((payload) => setPlugins(Array.isArray(payload.plugins) ? payload.plugins : [])).catch(() => undefined);
+    void fetch("/api/plugins/github", { credentials: "same-origin", cache: "no-store" }).then((response) => response.json()).then((payload) => {
+      setGithubConfigured(payload.configured === true);
+      setGithubConnected(payload.connected === true);
+      setGithubAccount(payload.account || null);
+      setGithubRepos(Array.isArray(payload.repositories) ? payload.repositories : []);
     }).catch(() => undefined);
+    if (params.get("githubConnected") === "1") setPluginNotice("GitHub connected successfully.");
+    const issue = params.get("pluginError");
+    if (issue === "github_config") setPluginError("GitHub is not configured by the Xedruo administrator yet.");
+    else if (issue === "github_state") setPluginError("GitHub authorization expired or could not be verified. Please connect again.");
+    else if (issue === "github_denied") setPluginError("GitHub authorization was cancelled.");
+    else if (issue === "github_connect") setPluginError("GitHub could not be connected. Check the OAuth app and database configuration.");
+    else if (issue === "signin") setPluginError("Please sign in to Xedrion before connecting GitHub.");
+    window.history.replaceState({}, "", window.location.pathname);
   }, []);
 
   useEffect(() => {
