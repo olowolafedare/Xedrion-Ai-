@@ -11,7 +11,7 @@ export function githubOAuthConfig() {
   return {
     clientId: required("GITHUB_CLIENT_ID"),
     clientSecret: required("GITHUB_CLIENT_SECRET"),
-    callbackUrl: required("GITHUB_OAUTH_CALLBACK_URL"),
+    callbackUrl: process.env.GITHUB_OAUTH_CALLBACK_URL || new URL("/api/github/oauth/callback", process.env.XEDRION_APP_ORIGIN || "https://xedrion-ai.xedruo.com").toString(),
   };
 }
 function stateSecret() { return required("GITHUB_OAUTH_STATE_SECRET"); }
