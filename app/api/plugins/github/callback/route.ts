@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse } from "next/server";\nimport { createHmac, timingSafeEqual } from "node:crypto";
+import { NextRequest, NextResponse } from "next/server";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { verifyUser } from "@/lib/auth-server";
 import { encryptGithubToken, githubCallbackUrl, githubOAuthConfigured } from "@/lib/github-oauth";
@@ -12,13 +13,16 @@ export async function GET(request: NextRequest) {
   const state = request.nextUrl.searchParams.get("state") || "";
   const savedState = request.cookies.get("xedrion_github_oauth_state")?.value || "";
   const clearCookie = (response: NextResponse) => response.cookies.set("xedrion_github_oauth_state", "", { httpOnly: true, secure: request.nextUrl.protocol === "https:", sameSite: "lax", path: "/", maxAge: 0 });
-  if (!state || !savedState || state !== savedState) {
-    destination.searchParams.set("pluginError", "github_state");
-    return clearCookie(NextResponse.redirect(destination));
-  }
   const user = await verifyUser(request);
   if (!user) {
     destination.searchParams.set("pluginError", "signin");
+    return clearCookie(NextResponse.redirect(destination));
+  }
+  const [nonce, signature] = state.split(".");
+  const expected = createHmac("sha256", process.env.GITHUB_CLIENT_SECRET || "missing").update(user.userId + ":" + (nonce || "")).digest("hex");
+  const validSignature = Boolean(signature && signature.length === expected.length && timingSafeEqual(Buffer.from(signature), Buffer.from(expected)));
+  if (!nonce || !savedState || nonce !== savedState || !validSignature) {
+    destination.searchParams.set("pluginError", "github_state");
     return clearCookie(NextResponse.redirect(destination));
   }
   if (!githubOAuthConfigured()) {
