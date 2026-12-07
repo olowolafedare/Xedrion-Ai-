@@ -1,6 +1,6 @@
 # Google Workspace and Figma integrations
 
-Xedrion offers per-user OAuth connections for Google Workspace and Figma. Provider credentials and access tokens are server-only; access and refresh tokens are encrypted with AES-256-GCM before storage.
+Xedrion offers per-user OAuth connections for Google Workspace and Figma. Provider credentials and access tokens are server-only; access and refresh tokens are encrypted with AES-256-GCM before storage. Callback URLs default from `XEDRION_APP_ORIGIN`; set an explicit callback override only when the provider registration uses a different host.
 
 ## Google Cloud setup
 
@@ -12,7 +12,7 @@ Xedrion offers per-user OAuth connections for Google Workspace and Figma. Provid
 6. Set these server-side secrets in the deployment:
    - `GOOGLE_CLIENT_ID`
    - `GOOGLE_CLIENT_SECRET`
-   - `GOOGLE_OAUTH_CALLBACK_URL` (must exactly match the registered redirect URI)
+   - `GOOGLE_OAUTH_CALLBACK_URL` (optional override; defaults to `https://xedrion-ai.xedruo.com/api/integrations/google/oauth/callback`)
 
 The requested scopes allow Drive file access, Docs document access, Gmail read/modify/send, and Calendar event access. Google may require app verification before external users can grant sensitive or restricted scopes. Start with test users until the consent screen and verification requirements are satisfied.
 
@@ -23,7 +23,7 @@ The requested scopes allow Drive file access, Docs document access, Gmail read/m
 3. Set server-side secrets:
    - `FIGMA_CLIENT_ID`
    - `FIGMA_CLIENT_SECRET`
-   - `FIGMA_OAUTH_CALLBACK_URL`
+   - `FIGMA_OAUTH_CALLBACK_URL` (optional override; defaults to `https://xedrion-ai.xedruo.com/api/integrations/figma/oauth/callback`)
 
 Xedrion currently requests the `file_read` scope. The connection confirms the Figma account and provides a link to the user's Figma workspace. Team/project/file selection and file-specific design tools are a subsequent integration milestone.
 
