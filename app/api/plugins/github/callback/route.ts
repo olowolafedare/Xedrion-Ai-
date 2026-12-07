@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";\nimport { createHmac, timingSafeEqual } from "node:crypto";
 import { getDb } from "@/lib/db";
 import { verifyUser } from "@/lib/auth-server";
 import { encryptGithubToken, githubCallbackUrl, githubOAuthConfigured } from "@/lib/github-oauth";
