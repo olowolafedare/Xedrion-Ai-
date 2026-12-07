@@ -198,6 +198,26 @@ export const xedrionPluginConnections = pgTable(
   ],
 );
 
+export const xedrionGithubConnections = pgTable(
+  "xedrion_github_connections",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    accountId: text("account_id").notNull(),
+    githubLogin: text("github_login").notNull(),
+    githubUserId: text("github_user_id").notNull(),
+    avatarUrl: text("avatar_url"),
+    accessTokenEncrypted: text("access_token_encrypted").notNull(),
+    scopes: text("scopes").notNull().default(""),
+    connectedAt: timestamptz("connected_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("xedrion_github_connections_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
+    unique("xedrion_github_connections_account_unique").on(t.accountId),
+    index("xedrion_github_connections_account_idx").on(t.accountId),
+  ],
+);
+
 export const xedrionSessions = pgTable(
   "xedrion_sessions",
   {
