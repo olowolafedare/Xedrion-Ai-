@@ -787,6 +787,22 @@ export default function Home() {
     if (view === "New chat") newChat();
   }
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("plugin") !== "github") return;
+    setActiveView("Plug-in");
+    void loadPlugins();
+    void loadGithub();
+    if (params.get("githubConnected") === "1") setPluginNotice("GitHub connected successfully.");
+    const issue = params.get("pluginError");
+    if (issue === "github_config") setPluginError("GitHub is not configured by the Xedruo administrator yet.");
+    else if (issue === "github_state") setPluginError("GitHub authorization expired or could not be verified. Please connect again.");
+    else if (issue === "github_denied") setPluginError("GitHub authorization was cancelled.");
+    else if (issue === "github_connect") setPluginError("GitHub could not be connected. Check the OAuth app and database configuration.");
+    else if (issue === "signin") setPluginError("Please sign in to Xedrion before connecting GitHub.");
+    window.history.replaceState({}, "", window.location.pathname);
+  }, []);
+
   // Keep the AI search workspace available to guests. Central Xedruo authentication
   // enables account-linked features, but must never block the core search interface.
 
