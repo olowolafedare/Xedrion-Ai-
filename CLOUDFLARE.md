@@ -14,7 +14,10 @@ npx wrangler secret put DATABASE_URL        # pooled Neon string
 npx wrangler secret put GROQ_API_KEY
 npx wrangler secret put LANGSEARCH_API_KEY
 npx wrangler secret put CRON_SECRET
-npx wrangler secret put XEDRION_CRAWL_SECRET\nnpx wrangler secret put GITHUB_CLIENT_ID\nnpx wrangler secret put GITHUB_CLIENT_SECRET\nnpx wrangler secret put XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY
+npx wrangler secret put XEDRION_CRAWL_SECRET
+npx wrangler secret put GITHUB_CLIENT_ID
+npx wrangler secret put GITHUB_CLIENT_SECRET
+npx wrangler secret put XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY
 ```
 
 Optional secrets: `OPENROUTER_API_KEY`, `GEMINI_API_KEY`, `XEDRION_MODEL_BASE_URL`, `XEDRION_MODEL_API_KEY`, `SPORT_API_KEY`, `NEWS_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` (image generation), `XEDRION_COMPANY_API_KEY`, `AUTOMATION_ADMIN_SECRET`, `APP_URL`.
