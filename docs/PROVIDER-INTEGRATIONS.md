@@ -8,7 +8,7 @@ Xedrion offers per-user OAuth connections for Google Workspace and Figma. Provid
 2. Enable Google Drive API, Google Docs API, Gmail API, and Google Calendar API.
 3. Configure the OAuth consent screen and publish or add test users as required by the Google project.
 4. Create an OAuth client of type Web application.
-5. Add the exact redirect URI `https://YOUR-XEDRION-HOST/api/integrations/google/oauth/callback`.
+5. Add the exact redirect URI `https://xedrion-ai.xedruo.com/api/integrations/google/oauth/callback` (or the matching host from `XEDRION_APP_ORIGIN`).
 6. Set these server-side secrets in the deployment:
    - `GOOGLE_CLIENT_ID`
    - `GOOGLE_CLIENT_SECRET`
@@ -19,13 +19,13 @@ The requested scopes allow Drive file access, Docs document access, Gmail read/m
 ## Figma setup
 
 1. Create an OAuth app in Figma's developer settings.
-2. Register the exact redirect URI `https://YOUR-XEDRION-HOST/api/integrations/figma/oauth/callback`.
+2. Register the exact redirect URI `https://xedrion-ai.xedruo.com/api/integrations/figma/oauth/callback` (or the matching host from `XEDRION_APP_ORIGIN`).
 3. Set server-side secrets:
    - `FIGMA_CLIENT_ID`
    - `FIGMA_CLIENT_SECRET`
    - `FIGMA_OAUTH_CALLBACK_URL` (optional override; defaults to `https://xedrion-ai.xedruo.com/api/integrations/figma/oauth/callback`)
 
-Xedrion currently requests the `file_read` scope. The connection confirms the Figma account and provides a link to the user's Figma workspace. Team/project/file selection and file-specific design tools are a subsequent integration milestone.
+Xedrion requests the granular `current_user:read`, `file_metadata:read`, and `file_content:read` scopes. After connecting, users can paste a Figma design, file, prototype, board or slides URL in the Figma card to retrieve its file name, editor type, last-modified time, page names, top-level layer counts, component count and style count. The API reads only the file supplied by the signed-in user; Figma permissions still determine whether that account can access it. Access tokens are refreshed server-side through Figma's OAuth refresh endpoint when they are near expiry.
 
 ## Shared security secrets
 
