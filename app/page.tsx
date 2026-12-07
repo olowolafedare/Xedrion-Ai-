@@ -578,16 +578,14 @@ export default function Home() {
         else throw new Error(data.message || "The video job was accepted, but completed-video retrieval is not configured yet.");
       } else if (mode === "file") {
         const lowerPrompt = prompt.toLowerCase();
-        const inferredFormat: FileFormat = /\b(cv|resume|résumé)\b/.test(lowerPrompt)
-          ? "docx"
-          : /\b(excel|spreadsheet|workbook|shop budget|budget sheet)\b/.test(lowerPrompt)
-            ? "xlsx"
-            : fileFormat;
-        const inferredTitle = /\b(cv|resume|résumé)\b/.test(lowerPrompt)
-          ? "Professional CV"
-          : /\b(excel|spreadsheet|workbook|shop budget|budget sheet)\b/.test(lowerPrompt)
-            ? "Shop Budget"
-            : (fileTitle || "Xedrion document");
+        const explicitPdf = /\b(pdf|portable document format|save as pdf|export as pdf)\b/.test(lowerPrompt);
+        const explicitWord = /\b(word|docx|editable document)\b/.test(lowerPrompt);
+        const explicitExcel = /\b(excel|xlsx|spreadsheet|workbook)\b/.test(lowerPrompt);
+        const isCvRequest = /\b(cv|resume|résumé)\b/.test(lowerPrompt);
+        const isSpreadsheetRequest = /\b(excel|spreadsheet|workbook|shop budget|budget sheet)\b/.test(lowerPrompt);
+        // Explicit format instructions always win over automatic document-type defaults.
+        const inferredFormat: FileFormat = explicitPdf ? "pdf" : explicitWord ? "docx" : explicitExcel || isSpreadsheetRequest ? "xlsx" : isCvRequest ? "docx" : fileFormat;
+        const inferredTitle = isCvRequest ? "Professional CV" : isSpreadsheetRequest ? "Shop Budget" : (fileTitle || "Xedrion document");
         setFileFormat(inferredFormat);
         setFileTitle(inferredTitle);
         const draftResponse = await fetch("/api/files/draft", {
@@ -609,7 +607,7 @@ export default function Home() {
         const blob = await response.blob();
         const url = URL.createObjectURL(blob);
         const downloadName = inferredTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "." + inferredFormat;
-        setMessages((items) => [...items, { role: "assistant", content: "Your " + fileFormat.toUpperCase() + " file is ready: " + (fileTitle || "Xedrion document") + ". Use the download link below to save it. Request any edits you need.", downloadUrl: url, downloadName }]);
+        setMessages((items) => [...items, { role: "assistant", content: "Your " + inferredFormat.toUpperCase() + " file is ready: " + inferredTitle + ". Use the download link below to save it. Request any edits you need.", downloadUrl: url, downloadName }]);
       }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) {
