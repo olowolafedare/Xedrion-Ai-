@@ -40,7 +40,7 @@ Use a secret manager. Configure separate values for preview and production. Do n
 
 Apply `drizzle/0004_provider_connections.sql` to the Neon database before testing the provider integrations. The migration is additive. The OAuth callback routes persist per-account connections; the integration listing endpoint exposes only provider identity metadata, never tokens.
 
-Google Workspace resource browsing is available through `/api/integrations/google/resources?kind=drive|docs|gmail|calendar`. The API refreshes Google access tokens server-side when a refresh token is available.
+Google Workspace resource browsing is available through `/api/integrations/google/resources?kind=drive|docs|gmail|calendar`. The API refreshes Google access tokens server-side when a refresh token is available. Figma file inspection is available through `/api/integrations/figma/resources?url=<Figma-file-URL>`; it refreshes Figma access tokens server-side and returns a compact file summary rather than the complete design document.
 
 ## Important production gates
 
