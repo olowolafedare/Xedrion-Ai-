@@ -82,7 +82,7 @@ export async function POST(request: NextRequest) {
       const paragraphs = content.split(/\r?\n/).map((line: string, index: number) => {
         const trimmed = line.trim();
         if (/^#{1,2}\s+/.test(trimmed)) return new Paragraph({ text: trimmed.replace(/^#{1,2}\s+/, ""), heading: HeadingLevel.HEADING_1 });
-        if (/^[-*•]\s+/.test(trimmed)) return new Paragraph({ text: trimmed.replace(/^[-*•]\s+/, ""), bullet: { indent: 360 } });
+        if (/^[-*•]\s+/.test(trimmed)) return new Paragraph({ text: trimmed.replace(/^[-*•]\s+/, ""), bullet: { level: 0 }, indent: { left: 360 } });
         return new Paragraph({ text: trimmed || " ", ...(index === 0 ? { heading: HeadingLevel.HEADING_1 } : {}) });
       });
       const document = new Document({ sections: [{ children: [new Paragraph({ text: title, heading: HeadingLevel.TITLE }), ...paragraphs] }] });
