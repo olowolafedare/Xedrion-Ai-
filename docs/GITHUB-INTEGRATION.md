@@ -22,7 +22,7 @@ The current OAuth scopes are `read:user user:email repo`. The `repo` scope enabl
 
 ## Database
 
-Apply `drizzle/0002_github_connections.sql` to the same Neon database used by the Xedrion deployment. This migration is additive and does not alter existing plugin connections.
+Apply `drizzle/0003_github_connections.sql` to the same Neon database used by the Xedrion deployment. The migration is additive and does not alter existing plugin connections. Keep the migration journal in sync; this migration is registered as index 3 in `drizzle/meta/_journal.json`.
 
 ## Available UI
 
