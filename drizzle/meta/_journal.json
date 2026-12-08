@@ -22,6 +22,20 @@
       "when": 1795105276001,
       "tag": "0002_add_xedrion_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796755200000,
+      "tag": "0003_github_plugin",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796755300000,
+      "tag": "0004_provider_connections",
+      "breakpoints": true
     }
   ]
 }

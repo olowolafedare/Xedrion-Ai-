@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getXedrionModelConfigs, modelRequestHeaders } from "@/lib/model-provider";
+import { verifyUser } from "@/lib/auth-server";
 import { buildTaskProfileSummary, buildUniversalTaskInstructions, classifyXedrionTask } from "@/lib/task-intelligence";
 
 export const runtime = "nodejs";
@@ -15,6 +16,8 @@ const systemPrompt = [
 ].join(" ");
 
 export async function POST(request: NextRequest) {
+  const user = await verifyUser(request);
+  if (!user) return NextResponse.json({ error: "Sign in to create AI-generated files." }, { status: 401 });
   try {
     const body = await request.json();
     const title = typeof body.title === "string" ? body.title.trim().slice(0, 160) : "Xedrion document";
