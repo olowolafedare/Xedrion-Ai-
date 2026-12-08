@@ -14,7 +14,7 @@ Xedrion offers per-user OAuth connections for Google Workspace and Figma. Provid
    - `GOOGLE_CLIENT_SECRET`
    - `GOOGLE_OAUTH_CALLBACK_URL` (optional override; defaults to `https://xedrion-ai.xedruo.com/api/integrations/google/oauth/callback`)
 
-The requested scopes allow Drive file access, Docs document access, Gmail read/modify/send, and Calendar event access. Google may require app verification before external users can grant sensitive or restricted scopes. Start with test users until the consent screen and verification requirements are satisfied.
+The Google connector requests read-only Drive, Docs and Calendar access, plus Gmail message metadata. It does not request permission to send email, modify messages, or edit calendar events. Google may still require consent-screen verification for sensitive or restricted scopes. Start with test users until the consent screen and verification requirements are satisfied.
 
 ## Figma setup
 
