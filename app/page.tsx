@@ -122,6 +122,11 @@ export default function Home() {
   const [selectedPluginTool, setSelectedPluginTool] = useState("");
   const [pluginArguments, setPluginArguments] = useState("{}");
   const [pluginToolResult, setPluginToolResult] = useState("");
+  const [githubConfigured, setGithubConfigured] = useState(false);
+  const [githubConnected, setGithubConnected] = useState(false);
+  const [githubAccount, setGithubAccount] = useState<{ login: string; avatarUrl?: string | null } | null>(null);
+  const [githubRepos, setGithubRepos] = useState<Array<{ id: number; name: string; full_name: string; description?: string | null; private: boolean; html_url: string; language?: string | null; default_branch: string }>>([]);
+  const [githubBusy, setGithubBusy] = useState(false);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chats, setChats] = useState<ChatItem[]>([]);
@@ -225,18 +230,24 @@ export default function Home() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    if (params.get("auth_error") === "oauth_failed") {
-      setAuthError("Account not found, Tap 'Create an account'");
-      setAuthDialogOpen(true);
-      window.history.replaceState({}, "", window.location.pathname);
-    }
-    void fetch("/api/auth/google/login/notice", {
-      method: "POST",
-      credentials: "same-origin",
-      cache: "no-store",
-    }).then((response) => response.json()).then((payload) => {
-      if (payload.notice === "google_account_not_found") setAccountNotFoundNotice(true);
+    if (params.get("plugin") !== "github") return;
+    setActiveView("Plug-in");
+    void fetch("/api/chats", { credentials: "same-origin", cache: "no-store" }).then((response) => response.json()).then((payload) => setChats(Array.isArray(payload.chats) ? payload.chats : [])).catch(() => undefined);
+    void fetch("/api/plugins", { credentials: "same-origin", cache: "no-store" }).then((response) => response.json()).then((payload) => setPlugins(Array.isArray(payload.plugins) ? payload.plugins : [])).catch(() => undefined);
+    void fetch("/api/plugins/github", { credentials: "same-origin", cache: "no-store" }).then((response) => response.json()).then((payload) => {
+      setGithubConfigured(payload.configured === true);
+      setGithubConnected(payload.connected === true);
+      setGithubAccount(payload.account || null);
+      setGithubRepos(Array.isArray(payload.repositories) ? payload.repositories : []);
     }).catch(() => undefined);
+    if (params.get("githubConnected") === "1") setPluginNotice("GitHub connected successfully.");
+    const issue = params.get("pluginError");
+    if (issue === "github_config") setPluginError("GitHub is not configured by the Xedruo administrator yet.");
+    else if (issue === "github_state") setPluginError("GitHub authorization expired or could not be verified. Please connect again.");
+    else if (issue === "github_denied") setPluginError("GitHub authorization was cancelled.");
+    else if (issue === "github_connect") setPluginError("GitHub could not be connected. Check the OAuth app and database configuration.");
+    else if (issue === "signin") setPluginError("Please sign in to Xedrion before connecting GitHub.");
+    window.history.replaceState({}, "", window.location.pathname);
   }, []);
 
   useEffect(() => {
@@ -702,6 +713,33 @@ export default function Home() {
     } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not load plugins."); }
     finally { setPluginBusy(false); }
   }
+  async function loadGithub() {
+    setGithubBusy(true);
+    try {
+      const response = await fetch("/api/plugins/github", { credentials: "same-origin", cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Could not load GitHub.");
+      setGithubConfigured(payload.configured === true);
+      setGithubConnected(payload.connected === true);
+      setGithubAccount(payload.account || null);
+      setGithubRepos(Array.isArray(payload.repositories) ? payload.repositories : []);
+    } catch (error) {
+      setPluginError(error instanceof Error ? error.message : "Could not load GitHub.");
+    } finally { setGithubBusy(false); }
+  }
+  async function disconnectGithub() {
+    if (!window.confirm("Disconnect GitHub from your Xedrion account?")) return;
+    setGithubBusy(true); setPluginError("");
+    try {
+      const response = await fetch("/api/plugins/github", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Could not disconnect GitHub.");
+      setGithubConnected(false); setGithubAccount(null); setGithubRepos([]);
+      setPluginNotice("GitHub disconnected. You can reconnect at any time.");
+    } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not disconnect GitHub."); }
+    finally { setGithubBusy(false); }
+  }
+
   async function connectPlugin(event: FormEvent) {
     event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
     try {
@@ -749,9 +787,25 @@ export default function Home() {
   function chooseView(view: string) {
     setActiveView(view);
     setMenuOpen(false);
-    if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); }
+    if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); void loadGithub(); }
     if (view === "New chat") newChat();
   }
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("plugin") !== "github") return;
+    setActiveView("Plug-in");
+    void loadPlugins();
+    void loadGithub();
+    if (params.get("githubConnected") === "1") setPluginNotice("GitHub connected successfully.");
+    const issue = params.get("pluginError");
+    if (issue === "github_config") setPluginError("GitHub is not configured by the Xedruo administrator yet.");
+    else if (issue === "github_state") setPluginError("GitHub authorization expired or could not be verified. Please connect again.");
+    else if (issue === "github_denied") setPluginError("GitHub authorization was cancelled.");
+    else if (issue === "github_connect") setPluginError("GitHub could not be connected. Check the OAuth app and database configuration.");
+    else if (issue === "signin") setPluginError("Please sign in to Xedrion before connecting GitHub.");
+    window.history.replaceState({}, "", window.location.pathname);
+  }, []);
 
   // Keep the AI search workspace available to guests. Central Xedruo authentication
   // enables account-linked features, but must never block the core search interface.
@@ -832,7 +886,19 @@ export default function Home() {
             </form>
             {pluginToolResult && <pre className="plugin-tool-result">{pluginToolResult}</pre>}
           </section>
-          <section className="plugin-panel plugin-catalog"><h2>Built-in integrations</h2><p>Provider-specific OAuth integrations are being added. These catalog entries are not enabled until their official authorization and permissions are configured.</p><div className="plugin-catalog-grid"><div><strong>GitHub</strong><small>Repositories, issues and pull requests</small><span>Coming soon</span></div><div><strong>Figma</strong><small>Design files and collaboration</small><span>Coming soon</span></div><div><strong>Productivity</strong><small>Drive, docs and team workflows</small><span>Coming soon</span></div></div></section>
+          <section className="plugin-panel plugin-catalog">
+            <div className="github-integration-heading"><div><h2>GitHub</h2><p>Connect your GitHub account so Xedrion can access repositories and inspect source files. Xedrion currently exposes read operations only. GitHub's repo authorization scope is broad and can permit write access at the token level.</p></div>{githubConnected && githubAccount?.avatarUrl && <img src={githubAccount.avatarUrl} alt="" />}</div>
+            {!githubConfigured ? <div className="github-setup-notice"><strong>GitHub setup required</strong><p>The GitHub OAuth application and secure token-encryption key must be configured by the Xedruo deployment administrator before users can connect.</p></div> :
+              githubConnected ? <div className="github-connected-panel">
+                <div className="github-account-row"><span className="plugin-status connected">Connected</span><strong>@{githubAccount?.login || "GitHub account"}</strong><button type="button" className="plugin-refresh" onClick={() => void loadGithub()} disabled={githubBusy}>Refresh repositories</button><button type="button" className="plugin-remove-button" onClick={() => void disconnectGithub()} disabled={githubBusy}>Disconnect</button></div>
+                <div className="github-repository-list"><div className="plugin-panel-title"><strong>Your repositories</strong><span>{githubRepos.length} shown</span></div>
+                  {githubBusy && githubRepos.length === 0 ? <p className="plugin-empty">Loading repositories…</p> : githubRepos.length === 0 ? <p className="plugin-empty">No repositories were returned for this GitHub account.</p> :
+                    githubRepos.map((repo) => <article className="github-repository-card" key={repo.id}><div><strong>{repo.full_name}</strong><span className={repo.private ? "github-private-label" : "github-public-label"}>{repo.private ? "Private" : "Public"}</span><p>{repo.description || "No description provided."}</p><small>{repo.language || "Language not specified"} · Default branch: {repo.default_branch}</small></div><a href={repo.html_url} target="_blank" rel="noreferrer">Open repository ↗</a></article>)}
+                </div>
+              </div> :
+              <div className="github-connect-cta"><p>Authorize Xedrion AI through GitHub. Your token is encrypted before it is stored and is never sent to the browser.</p><button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/plugins/github/connect"); }} disabled={githubBusy}>{githubBusy ? "Checking…" : "Connect GitHub"}</button></div>}
+          </section>
+          <section className="plugin-panel plugin-catalog"><h2>More integrations</h2><div className="plugin-catalog-grid"><div><strong>Figma</strong><small>Design files and collaboration</small><span>Coming soon</span></div><div><strong>Productivity</strong><small>Drive, docs and team workflows</small><span>Coming soon</span></div></div></section>
         </section> : <>
 
         {!bannerDismissed && messages.length === 0 && <div className="xedrion-ad-banner" role="complementary" aria-label="Sponsored placement">
