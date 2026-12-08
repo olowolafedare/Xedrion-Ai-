@@ -36,6 +36,7 @@ export async function GET(request: NextRequest) {
       figmaMissing.push("migration:drizzle/0004_provider_connections.sql");
     }
     return NextResponse.json({
+      databaseReady: tableReady,
       providers: {
         google: { ready: googleMissing.length === 0, missing: googleMissing },
         figma: { ready: figmaMissing.length === 0, missing: figmaMissing },
