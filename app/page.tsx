@@ -24,6 +24,8 @@ type ChatMessage = { role: "user" | "assistant"; content: string; sources?: Sour
 type ChatItem = { id: string; title: string; updated_at?: string };
 type PluginTool = { name: string; description?: string; inputSchema?: Record<string, unknown> };
 type PluginConnection = { id: string; name: string; server_url: string; description: string; status: "pending" | "connected" | "error" | "disabled"; tools: PluginTool[]; server_info?: Record<string, unknown>; last_error?: string | null };
+type ProviderItem = Record<string, unknown>;
+type ProviderReadiness = { ready: boolean; missing: string[] };
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
 type ResponseMode = "normal" | "essay" | "article" | "report" | "business_proposal" | "professional_letter" | "code";
@@ -127,6 +129,19 @@ export default function Home() {
   const [githubAccount, setGithubAccount] = useState<{ login: string; avatarUrl?: string | null } | null>(null);
   const [githubRepos, setGithubRepos] = useState<Array<{ id: number; name: string; full_name: string; description?: string | null; private: boolean; html_url: string; language?: string | null; default_branch: string }>>([]);
   const [githubBusy, setGithubBusy] = useState(false);
+  const [providerConnections, setProviderConnections] = useState<Record<string, { display_name: string; provider_user_id: string }>>({});
+  const [providerReadiness, setProviderReadiness] = useState<{ google: ProviderReadiness; figma: ProviderReadiness }>({
+    google: { ready: false, missing: [] },
+    figma: { ready: false, missing: [] },
+  });
+  const [providerBusy, setProviderBusy] = useState(false);
+  const [providerError, setProviderError] = useState("");
+  const [googleKind, setGoogleKind] = useState("drive");
+  const [googleItems, setGoogleItems] = useState<ProviderItem[]>([]);
+  const [figmaFileUrl, setFigmaFileUrl] = useState("");
+  const [figmaFile, setFigmaFile] = useState<{ key: string; name: string; lastModified: string | null; editorType: string | null; url: string; pages: { id: string; name: string; childCount: number }[]; componentsCount: number; stylesCount: number } | null>(null);
+  const [figmaLoading, setFigmaLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chats, setChats] = useState<ChatItem[]>([]);
@@ -740,6 +755,90 @@ export default function Home() {
     finally { setGithubBusy(false); }
   }
 
+  async function loadProviderConnections() {
+    setProviderBusy(true);
+    setProviderError("");
+    try {
+      const status = await pluginRequest("/api/integrations/status");
+      const readiness = status.providers as { google?: ProviderReadiness; figma?: ProviderReadiness } | undefined;
+      setProviderReadiness({
+        google: readiness?.google || { ready: false, missing: ["Readiness could not be checked"] },
+        figma: readiness?.figma || { ready: false, missing: ["Readiness could not be checked"] },
+      });
+      if (status.databaseReady !== true) {
+        setProviderConnections({});
+        return;
+      }
+      const payload = await pluginRequest("/api/integrations");
+      const connections: Record<string, { display_name: string; provider_user_id: string }> = {};
+      for (const item of (Array.isArray(payload.connections) ? payload.connections : []) as Array<Record<string, unknown>>) {
+        if (typeof item.provider === "string") {
+          connections[item.provider] = {
+            display_name: String(item.display_name || "Connected account"),
+            provider_user_id: String(item.provider_user_id || ""),
+          };
+        }
+      }
+      setProviderConnections(connections);
+    } catch (error) {
+      setProviderError(error instanceof Error ? error.message : "Could not load Google and Figma integrations.");
+    } finally {
+      setProviderBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    if (activeView === "Plug-in" && hasAccount) void loadProviderConnections();
+  }, [activeView, hasAccount]);
+
+  async function disconnectProvider(provider: "google" | "figma") {
+    const name = provider === "google" ? "Google Workspace" : "Figma";
+    if (!window.confirm("Disconnect " + name + " from Xedrion?")) return;
+    setProviderBusy(true);
+    setProviderError("");
+    try {
+      await pluginRequest("/api/integrations/" + provider + "/connection", "DELETE");
+      setProviderConnections((items) => { const next = { ...items }; delete next[provider]; return next; });
+      if (provider === "google") setGoogleItems([]);
+      if (provider === "figma") { setFigmaFile(null); setFigmaFileUrl(""); }
+    } catch (error) {
+      setProviderError(error instanceof Error ? error.message : "Could not disconnect " + name + ".");
+    } finally {
+      setProviderBusy(false);
+    }
+  }
+
+  async function loadGoogleResource(kind: string) {
+    setGoogleKind(kind);
+    setGoogleLoading(true);
+    setProviderError("");
+    try {
+      const payload = await pluginRequest("/api/integrations/google/resources?kind=" + encodeURIComponent(kind));
+      setGoogleItems(Array.isArray(payload.items) ? payload.items as ProviderItem[] : []);
+    } catch (error) {
+      setProviderError(error instanceof Error ? error.message : "Could not load Google Workspace data.");
+      setGoogleItems([]);
+    } finally {
+      setGoogleLoading(false);
+    }
+  }
+
+  async function loadFigmaFile(event: FormEvent) {
+    event.preventDefault();
+    if (!figmaFileUrl.trim()) { setProviderError("Paste a Figma file link first."); return; }
+    setFigmaLoading(true);
+    setProviderError("");
+    setFigmaFile(null);
+    try {
+      const payload = await pluginRequest("/api/integrations/figma/resources?url=" + encodeURIComponent(figmaFileUrl.trim()));
+      setFigmaFile(payload.file as typeof figmaFile);
+    } catch (error) {
+      setProviderError(error instanceof Error ? error.message : "Could not read this Figma file.");
+    } finally {
+      setFigmaLoading(false);
+    }
+  }
+
   async function connectPlugin(event: FormEvent) {
     event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
     try {
@@ -898,7 +997,65 @@ export default function Home() {
               </div> :
               <div className="github-connect-cta"><p>Authorize Xedrion AI through GitHub. Your token is encrypted before it is stored and is never sent to the browser.</p><button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/plugins/github/connect"); }} disabled={githubBusy}>{githubBusy ? "Checking…" : "Connect GitHub"}</button></div>}
           </section>
-          <section className="plugin-panel plugin-catalog"><h2>More integrations</h2><div className="plugin-catalog-grid"><div><strong>Figma</strong><small>Design files and collaboration</small><span>Coming soon</span></div><div><strong>Productivity</strong><small>Drive, docs and team workflows</small><span>Coming soon</span></div></div></section>
+          <section className="plugin-panel plugin-catalog">
+            <h2>Google Workspace and Figma</h2>
+            <p>Connect each service with your own account. Access tokens are encrypted and stored per Xedrion account.</p>
+            {providerError && <div className="notice error"><p>{providerError}</p></div>}
+            <article className="plugin-card">
+              <div className="plugin-card-top">
+                <div><strong>Google Workspace</strong><small>Drive, Docs, Gmail and Calendar</small></div>
+                <span className={providerConnections.google ? "plugin-status connected" : "plugin-status"}>{providerConnections.google ? "connected" : providerReadiness.google.ready ? "not connected" : "setup required"}</span>
+              </div>
+              <p>{providerConnections.google ? "Connected as " + providerConnections.google.display_name : "Connect Google Workspace to browse your Drive files, Docs, Gmail metadata and upcoming Calendar events."}</p>
+              <div className="plugin-card-bottom">
+                <span>{providerConnections.google ? "Read-only access" : "Read-only permissions"}</span>
+                <div>{!providerConnections.google
+                  ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/google/oauth/start"); }} disabled={providerBusy || !hasAccount || !providerReadiness.google.ready}>Connect Google</button>
+                  : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("google")} disabled={providerBusy}>Disconnect</button>}</div>
+              </div>
+              {!providerReadiness.google.ready && <small className="plugin-security-note">Admin setup required: {providerReadiness.google.missing.join(", ")}</small>}
+              {providerConnections.google && <div className="plugin-tool-list">
+                <strong>Google services</strong>
+                <div className="plugin-card-bottom"><div>{(["drive", "docs", "gmail", "calendar"] as const).map((kind) => <button type="button" key={kind} onClick={() => void loadGoogleResource(kind)} disabled={googleLoading}>{kind === "drive" ? "Drive" : kind === "docs" ? "Docs" : kind === "gmail" ? "Gmail" : "Calendar"}</button>)}</div></div>
+                {googleLoading && <p>Loading {googleKind}…</p>}
+                {googleItems.length > 0 && <div className="plugin-tool-result">{googleItems.map((item, index) => <div key={String(item.id || index)}>
+                  <strong>{String(item.name || item.subject || item.summary || "Google item")}</strong>
+                  <small>{String(item.snippet || item.from || item.modifiedTime || item.start || "")}</small>
+                  {typeof item.webViewLink === "string" && <a href={item.webViewLink} target="_blank" rel="noreferrer">Open</a>}
+                  {typeof item.htmlLink === "string" && <a href={item.htmlLink} target="_blank" rel="noreferrer">Open</a>}
+                </div>)}</div>}
+                {googleItems.length === 0 && !googleLoading && <p className="plugin-empty">Choose a service to load your latest items.</p>}
+              </div>}
+            </article>
+            <article className="plugin-card">
+              <div className="plugin-card-top">
+                <div><strong>Figma</strong><small>Design file metadata, pages and components</small></div>
+                <span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : providerReadiness.figma.ready ? "not connected" : "setup required"}</span>
+              </div>
+              <p>{providerConnections.figma ? "Connected as " + providerConnections.figma.display_name : "Connect Figma to inspect files that your account can access."}</p>
+              <div className="plugin-card-bottom">
+                <span>{providerConnections.figma ? "File inspection enabled" : "Connect your Figma account"}</span>
+                <div>{!providerConnections.figma
+                  ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/figma/oauth/start"); }} disabled={providerBusy || !hasAccount || !providerReadiness.figma.ready}>Connect Figma</button>
+                  : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("figma")} disabled={providerBusy}>Disconnect</button>}</div>
+              </div>
+              {!providerReadiness.figma.ready && <small className="plugin-security-note">Admin setup required: {providerReadiness.figma.missing.join(", ")}</small>}
+              {providerConnections.figma && <div className="plugin-tool-list">
+                <form className="plugin-connect-form" onSubmit={(event) => void loadFigmaFile(event)}>
+                  <input aria-label="Figma file URL" value={figmaFileUrl} onChange={(event) => setFigmaFileUrl(event.target.value)} placeholder="Paste a Figma design or file URL" />
+                  <button type="submit" disabled={figmaLoading || !figmaFileUrl.trim()}>{figmaLoading ? "Loading…" : "Load file"}</button>
+                </form>
+                {figmaFile && <div className="plugin-tool-result">
+                  <strong>{figmaFile.name}</strong>
+                  <small>{figmaFile.editorType || "Figma file"} · {figmaFile.pages.length} pages · {figmaFile.componentsCount} components · {figmaFile.stylesCount} styles</small>
+                  {figmaFile.lastModified && <small>Last modified: {new Date(figmaFile.lastModified).toLocaleString()}</small>}
+                  <a href={figmaFile.url} target="_blank" rel="noreferrer">Open design in Figma</a>
+                  {figmaFile.pages.map((item) => <div key={item.id}><strong>{item.name}</strong><small>{item.childCount} top-level layers</small></div>)}
+                </div>}
+              </div>}
+            </article>
+            {!hasAccount && <small className="plugin-security-note">Sign in to Xedrion before connecting external services.</small>}
+          </section>
         </section> : <>
 
         {!bannerDismissed && messages.length === 0 && <div className="xedrion-ad-banner" role="complementary" aria-label="Sponsored placement">
