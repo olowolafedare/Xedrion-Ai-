@@ -40,6 +40,8 @@ The application tries the next configured provider when a provider is unavailabl
 - `DATABASE_URL`: pooled Neon connection string (server-side only).
 - `XEDRUO_AUTH_ORIGIN`: central Xedruo authentication gateway used to verify sessions (defaults to `https://xedruo.com`).
 - `XEDRION_CRAWL_SECRET` and `CRON_SECRET`: protect crawler and scheduled endpoints.
+- `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FIGMA_CLIENT_ID`, and `FIGMA_CLIENT_SECRET`: provider OAuth credentials.
+- `XEDRION_INTEGRATION_STATE_SECRET` and `XEDRION_INTEGRATION_ENCRYPTION_KEY`: server-only OAuth state and AES-256-GCM token encryption secrets. See `docs/PROVIDER-INTEGRATIONS.md`.
 - `XEDRION_MODEL_BASE_URL`, `XEDRION_MODEL_API_KEY`, and `XEDRION_MODEL_NAME`: optional hosted-model fallback.
 
 Never expose service-role keys, model-provider keys, crawl secrets or model-server keys to browser code. Never commit real secrets to Git.

@@ -29,6 +29,13 @@
       "when": 1796755200000,
       "tag": "0003_github_plugin",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796755300000,
+      "tag": "0004_provider_connections",
+      "breakpoints": true
     }
   ]
 }

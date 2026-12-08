@@ -19,7 +19,7 @@ const required = (name: string) => {
   return value;
 };
 const pool = requestPool(() => new Pool({ connectionString: required("DATABASE_URL"), max: 5 }));
-type QueryExecutor = { query<T = any>(text: string, values?: any[]): Promise<{ rows: T[]; rowCount?: number | null }> };
+type QueryExecutor = { query<T = unknown>(text: string, values?: unknown[]): Promise<{ rows: T[]; rowCount?: number | null }> };
 type DbClient = QueryExecutor & { release(): void };
 async function connectDb(): Promise<DbClient> { return await pool.connect() as unknown as DbClient; }
 const signingSecret = Buffer.from(required("XEDRUO_SESSION_SIGNING_SECRET"), "utf8");
@@ -187,7 +187,7 @@ async function verifyGoogleToken(token: string) {
   }
   const jwk = googleKeys.keys.find((k) => k.kid === header.kid && k.kty === "RSA");
   if (!jwk) { googleKeys = null; throw new Error("google_key_missing"); }
-  const key = createPublicKey({ key: jwk as any, format: "jwk" });
+  const key = createPublicKey({ key: { kty: "RSA", n: jwk.n, e: jwk.e }, format: "jwk" });
   if (!verifySignature("RSA-SHA256", Buffer.from(parts[0] + "." + parts[1]), key, Buffer.from(parts[2], "base64url"))) throw new Error("google_token_invalid");
   const p = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8")) as Record<string, unknown>;
   const now = Math.floor(Date.now() / 1000);

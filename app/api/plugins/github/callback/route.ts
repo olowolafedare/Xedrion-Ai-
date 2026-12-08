@@ -12,7 +12,7 @@ export async function GET(request: NextRequest) {
   destination.searchParams.set("plugin", "github");
   const state = request.nextUrl.searchParams.get("state") || "";
   const savedState = request.cookies.get("xedrion_github_oauth_state")?.value || "";
-  const clearCookie = (response: NextResponse) => response.cookies.set("xedrion_github_oauth_state", "", { httpOnly: true, secure: request.nextUrl.protocol === "https:", sameSite: "lax", path: "/", maxAge: 0 });
+  const clearCookie = (response: NextResponse) => { response.cookies.set("xedrion_github_oauth_state", "", { httpOnly: true, secure: request.nextUrl.protocol === "https:", sameSite: "lax", path: "/", maxAge: 0 }); return response; };
   const user = await verifyUser(request);
   if (!user) {
     destination.searchParams.set("pluginError", "signin");
