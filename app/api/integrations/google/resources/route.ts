@@ -5,7 +5,8 @@ import { decryptIntegrationToken,encryptIntegrationToken } from "@/lib/provider-
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 async function accessToken(userId:string){
- const sql=getDb();if(!sql)throw new Error("Integration database is not configured.");
+ // const sql=getDb();if(!sql)throw new Error("Integration database is not configured.");
+ const sql=getDb();if(!sql)throw new Error("Google Workspace is temporarily unavailable. Please try again later.");
  const rows=await sql`select access_token_encrypted,refresh_token_encrypted,expires_at from xedrion_provider_connections where account_id=${userId} and provider='google' limit 1`;
  const row=rows[0] as {access_token_encrypted:string;refresh_token_encrypted:string|null;expires_at:Date|null}|undefined;
  if(!row)throw new Error("Connect Google Workspace first.");
@@ -23,7 +24,12 @@ async function accessToken(userId:string){
 async function google(token:string,path:string){
  const response=await fetch("https://www.googleapis.com"+path,{headers:{Authorization:"Bearer "+token,Accept:"application/json"},cache:"no-store",signal:AbortSignal.timeout(15000)});
  const data=await response.json().catch(()=>({}));
- if(!response.ok)throw new Error(typeof data.error?.message==="string"?data.error.message:"Google API request failed.");
+ // Old: passed Google's raw error text to the browser (it can include the Cloud project number and console links).
+ // if(!response.ok)throw new Error(typeof data.error?.message==="string"?data.error.message:"Google API request failed.");
+ if(!response.ok){
+  console.error("Google API request failed ("+response.status+"):",typeof data.error?.message==="string"?data.error.message:"no message");
+  throw new Error(response.status===401?"Google authorization expired. Reconnect Google Workspace.":response.status===403?"Google did not allow access to this data. Try disconnecting and reconnecting Google Workspace.":"Google Workspace could not load this right now. Please try again later.");
+ }
  return data;
 }
 export async function GET(request:NextRequest){

@@ -8,7 +8,8 @@ export const dynamic = "force-dynamic";
 
 async function connection(userId: string) {
   const sql = getDb();
-  if (!sql) throw new Error("Plugin database is not configured.");
+  // if (!sql) throw new Error("Plugin database is not configured.");
+  if (!sql) throw new Error("GitHub is temporarily unavailable. Please try again later.");
   const rows = await sql`select github_login, github_user_id, avatar_url, access_token_encrypted, connected_at from xedrion_github_connections where account_id = ${userId} limit 1`;
   return rows[0] as { github_login: string; github_user_id: string; avatar_url: string | null; access_token_encrypted: string; connected_at: string } | undefined;
 }
@@ -24,7 +25,8 @@ async function githubGet(token: string, path: string) {
 export async function GET(request: NextRequest) {
   const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to use GitHub." }, { status: 401 });
-  if (!githubOAuthConfigured()) return NextResponse.json({ configured: false, connected: false, error: "GitHub integration is not configured yet." });
+  // if (!githubOAuthConfigured()) return NextResponse.json({ configured: false, connected: false, error: "GitHub integration is not configured yet." });
+  if (!githubOAuthConfigured()) return NextResponse.json({ configured: false, connected: false, error: "GitHub is temporarily unavailable." });
   try {
     const row = await connection(user.userId);
     if (!row) return NextResponse.json({ configured: true, connected: false });
@@ -48,7 +50,8 @@ export async function DELETE(request: NextRequest) {
   const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to manage GitHub." }, { status: 401 });
   const sql = getDb();
-  if (!sql) return NextResponse.json({ error: "Plugin database is not configured." }, { status: 503 });
+  // if (!sql) return NextResponse.json({ error: "Plugin database is not configured." }, { status: 503 });
+  if (!sql) return NextResponse.json({ error: "GitHub is temporarily unavailable. Please try again later." }, { status: 503 });
   try {
     await sql`delete from xedrion_github_connections where account_id = ${user.userId}`;
     return NextResponse.json({ success: true });

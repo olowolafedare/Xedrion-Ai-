@@ -4,7 +4,11 @@ import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 function keyBytes() {
   const raw = process.env.XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY || "";
   const key = Buffer.from(raw, "base64");
-  if (key.length !== 32) throw new Error("GitHub token encryption is not configured. Set XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY to a base64-encoded 32-byte key.");
+  // if (key.length !== 32) throw new Error("GitHub token encryption is not configured. Set XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY to a base64-encoded 32-byte key.");
+  if (key.length !== 32) {
+    console.error("GitHub token encryption is not configured. Set XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY to a base64-encoded 32-byte key.");
+    throw new Error("GitHub is temporarily unavailable. Please try again later.");
+  }
   return key;
 }
 export function encryptGithubToken(token: string) {

@@ -55,7 +55,8 @@ export async function POST(request: NextRequest) {
   const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to run plugin tools." }, { status: 401 });
   const sql = getDb();
-  if (!sql) return NextResponse.json({ error: "Plugin service is not configured." }, { status: 503 });
+  // if (!sql) return NextResponse.json({ error: "Plugin service is not configured." }, { status: 503 });
+  if (!sql) return NextResponse.json({ error: "Plugins are temporarily unavailable. Please try again later." }, { status: 503 });
   try {
     const body = await request.json();
     if (typeof body.pluginId !== "string" || typeof body.toolName !== "string") throw new Error("Choose a plugin and tool.");

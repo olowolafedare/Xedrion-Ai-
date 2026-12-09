@@ -13,7 +13,8 @@ export async function GET(request: NextRequest) {
   const user = await verifyUser(request);
   if (!user) return NextResponse.json({ error: "Sign in to check integration readiness." }, { status: 401 });
   const sql = getDb();
-  if (!sql) return NextResponse.json({ error: "Integration database is not configured." }, { status: 503 });
+  // if (!sql) return NextResponse.json({ error: "Integration database is not configured." }, { status: 503 });
+  if (!sql) return NextResponse.json({ error: "Integrations are temporarily unavailable. Please try again later." }, { status: 503 });
 
   try {
     const tables = await sql`select table_name from information_schema.tables
@@ -35,14 +36,26 @@ export async function GET(request: NextRequest) {
       googleMissing.push("migration:drizzle/0004_provider_connections.sql");
       figmaMissing.push("migration:drizzle/0004_provider_connections.sql");
     }
+    // Old response: sent the missing secret names and migration path to the browser.
+    // return NextResponse.json({
+    //   databaseReady: tableReady,
+    //   providers: {
+    //     google: { ready: googleMissing.length === 0, missing: googleMissing },
+    //     figma: { ready: figmaMissing.length === 0, missing: figmaMissing },
+    //   },
+    // });
+    // Setup gaps are logged server-side only; the browser just learns whether each provider is available.
+    if (googleMissing.length) console.warn("Google integration setup incomplete:", googleMissing.join(", "));
+    if (figmaMissing.length) console.warn("Figma integration setup incomplete:", figmaMissing.join(", "));
     return NextResponse.json({
       databaseReady: tableReady,
       providers: {
-        google: { ready: googleMissing.length === 0, missing: googleMissing },
-        figma: { ready: figmaMissing.length === 0, missing: figmaMissing },
+        google: { ready: googleMissing.length === 0, missing: [] },
+        figma: { ready: figmaMissing.length === 0, missing: [] },
       },
     });
   } catch {
-    return NextResponse.json({ error: "Could not verify integration setup." }, { status: 503 });
+    // return NextResponse.json({ error: "Could not verify integration setup." }, { status: 503 });
+    return NextResponse.json({ error: "Integrations are temporarily unavailable. Please try again later." }, { status: 503 });
   }
 }

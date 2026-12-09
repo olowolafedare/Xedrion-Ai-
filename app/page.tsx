@@ -217,7 +217,8 @@ export default function Home() {
       setAccountEmail(
         session.displayName ||
         session.email ||
-        (session.xedruoId ? "Xedruo ID " + session.xedruoId : "Xedruo account"),
+        // (session.xedruoId ? "Xedruo ID " + session.xedruoId : "Xedruo account"),
+        "Xedrion account",
       );
       setActiveChatId(null);
       const [chatsResponse, pluginsResponse] = await Promise.all([
@@ -257,10 +258,12 @@ export default function Home() {
     }).catch(() => undefined);
     if (params.get("githubConnected") === "1") setPluginNotice("GitHub connected successfully.");
     const issue = params.get("pluginError");
-    if (issue === "github_config") setPluginError("GitHub is not configured by the Xedruo administrator yet.");
+    // if (issue === "github_config") setPluginError("GitHub is not configured by the Xedruo administrator yet.");
+    if (issue === "github_config") setPluginError("GitHub is temporarily unavailable. Please try again later.");
     else if (issue === "github_state") setPluginError("GitHub authorization expired or could not be verified. Please connect again.");
     else if (issue === "github_denied") setPluginError("GitHub authorization was cancelled.");
-    else if (issue === "github_connect") setPluginError("GitHub could not be connected. Check the OAuth app and database configuration.");
+    // else if (issue === "github_connect") setPluginError("GitHub could not be connected. Check the OAuth app and database configuration.");
+    else if (issue === "github_connect") setPluginError("GitHub could not be connected. Please try again later.");
     else if (issue === "signin") setPluginError("Please sign in to Xedrion before connecting GitHub.");
     window.history.replaceState({}, "", window.location.pathname);
   }, []);
@@ -601,7 +604,8 @@ export default function Home() {
           }
         }
         else if (data.videoUrl) setGeneratedVideo(data.videoUrl);
-        else throw new Error(data.message || "The video job was accepted, but completed-video retrieval is not configured yet.");
+        // else throw new Error(data.message || "The video job was accepted, but completed-video retrieval is not configured yet.");
+        else throw new Error(data.message || "Your video could not be retrieved right now. Please try again later.");
       } else if (mode === "file") {
         const lowerPrompt = prompt.toLowerCase();
         const explicitPdf = /\b(pdf|portable document format|save as pdf|export as pdf)\b/.test(lowerPrompt);
@@ -761,9 +765,13 @@ export default function Home() {
     try {
       const status = await pluginRequest("/api/integrations/status");
       const readiness = status.providers as { google?: ProviderReadiness; figma?: ProviderReadiness } | undefined;
+      // setProviderReadiness({
+      //   google: readiness?.google || { ready: false, missing: ["Readiness could not be checked"] },
+      //   figma: readiness?.figma || { ready: false, missing: ["Readiness could not be checked"] },
+      // });
       setProviderReadiness({
-        google: readiness?.google || { ready: false, missing: ["Readiness could not be checked"] },
-        figma: readiness?.figma || { ready: false, missing: ["Readiness could not be checked"] },
+        google: readiness?.google || { ready: false, missing: [] },
+        figma: readiness?.figma || { ready: false, missing: [] },
       });
       if (status.databaseReady !== true) {
         setProviderConnections({});
@@ -898,12 +906,30 @@ export default function Home() {
     void loadGithub();
     if (params.get("githubConnected") === "1") setPluginNotice("GitHub connected successfully.");
     const issue = params.get("pluginError");
-    if (issue === "github_config") setPluginError("GitHub is not configured by the Xedruo administrator yet.");
+    // if (issue === "github_config") setPluginError("GitHub is not configured by the Xedruo administrator yet.");
+    if (issue === "github_config") setPluginError("GitHub is temporarily unavailable. Please try again later.");
     else if (issue === "github_state") setPluginError("GitHub authorization expired or could not be verified. Please connect again.");
     else if (issue === "github_denied") setPluginError("GitHub authorization was cancelled.");
-    else if (issue === "github_connect") setPluginError("GitHub could not be connected. Check the OAuth app and database configuration.");
+    // else if (issue === "github_connect") setPluginError("GitHub could not be connected. Check the OAuth app and database configuration.");
+    else if (issue === "github_connect") setPluginError("GitHub could not be connected. Please try again later.");
     else if (issue === "signin") setPluginError("Please sign in to Xedrion before connecting GitHub.");
     window.history.replaceState({}, "", window.location.pathname);
+  }, []);
+
+  // Google/Figma OAuth routes return to /?integration=<status>; show the result in the plugin view.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const result = params.get("integration");
+    if (!result) return;
+    setActiveView("Plug-in");
+    void loadPlugins();
+    void loadGithub();
+    if (result === "connected") setPluginNotice("Account connected successfully.");
+    else if (result === "cancelled") setProviderError("Connection was cancelled.");
+    else if (result === "unavailable") setProviderError("This integration is temporarily unavailable. Please try again later.");
+    else setProviderError("The account could not be connected. Please try again.");
+    window.history.replaceState({}, "", window.location.pathname);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Keep the AI search workspace available to guests. Central Xedruo authentication
@@ -987,7 +1013,7 @@ export default function Home() {
           </section>
           <section className="plugin-panel plugin-catalog">
             <div className="github-integration-heading"><div><h2>GitHub</h2><p>Connect your GitHub account so Xedrion can access repositories and inspect source files. Xedrion currently exposes read operations only. GitHub&apos;s repo authorization scope is broad and can permit write access at the token level.</p></div>{githubConnected && githubAccount?.avatarUrl && <img src={githubAccount.avatarUrl} alt="" />}</div>
-            {!githubConfigured ? <div className="github-setup-notice"><strong>GitHub setup required</strong><p>The GitHub OAuth application and secure token-encryption key must be configured by the Xedruo deployment administrator before users can connect.</p></div> :
+            {!githubConfigured ? /* <div className="github-setup-notice"><strong>GitHub setup required</strong><p>The GitHub OAuth application and secure token-encryption key must be configured by the Xedruo deployment administrator before users can connect.</p></div> */ <div className="github-setup-notice"><strong>GitHub is temporarily unavailable</strong><p>Connecting GitHub isn&apos;t available right now. Please check back later.</p></div> :
               githubConnected ? <div className="github-connected-panel">
                 <div className="github-account-row"><span className="plugin-status connected">Connected</span><strong>@{githubAccount?.login || "GitHub account"}</strong><button type="button" className="plugin-refresh" onClick={() => void loadGithub()} disabled={githubBusy}>Refresh repositories</button><button type="button" className="plugin-remove-button" onClick={() => void disconnectGithub()} disabled={githubBusy}>Disconnect</button></div>
                 <div className="github-repository-list"><div className="plugin-panel-title"><strong>Your repositories</strong><span>{githubRepos.length} shown</span></div>
@@ -1004,7 +1030,8 @@ export default function Home() {
             <article className="plugin-card">
               <div className="plugin-card-top">
                 <div><strong>Google Workspace</strong><small>Drive, Docs, Gmail and Calendar</small></div>
-                <span className={providerConnections.google ? "plugin-status connected" : "plugin-status"}>{providerConnections.google ? "connected" : providerReadiness.google.ready ? "not connected" : "setup required"}</span>
+                {/* <span className={providerConnections.google ? "plugin-status connected" : "plugin-status"}>{providerConnections.google ? "connected" : providerReadiness.google.ready ? "not connected" : "setup required"}</span> */}
+                <span className={providerConnections.google ? "plugin-status connected" : "plugin-status"}>{providerConnections.google ? "connected" : providerReadiness.google.ready || !hasAccount || providerBusy ? "not connected" : "unavailable"}</span>
               </div>
               <p>{providerConnections.google ? "Connected as " + providerConnections.google.display_name : "Connect Google Workspace to browse your Drive files, Docs, Gmail metadata and upcoming Calendar events."}</p>
               <div className="plugin-card-bottom">
@@ -1013,7 +1040,8 @@ export default function Home() {
                   ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/google/oauth/start"); }} disabled={providerBusy || !hasAccount || !providerReadiness.google.ready}>Connect Google</button>
                   : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("google")} disabled={providerBusy}>Disconnect</button>}</div>
               </div>
-              {!providerReadiness.google.ready && <small className="plugin-security-note">Admin setup required: {providerReadiness.google.missing.join(", ")}</small>}
+              {/* {!providerReadiness.google.ready && <small className="plugin-security-note">Admin setup required: {providerReadiness.google.missing.join(", ")}</small>} */}
+              {hasAccount && !providerBusy && !providerReadiness.google.ready && <small className="plugin-security-note">Google Workspace is temporarily unavailable. Please check back later.</small>}
               {providerConnections.google && <div className="plugin-tool-list">
                 <strong>Google services</strong>
                 <div className="plugin-card-bottom"><div>{(["drive", "docs", "gmail", "calendar"] as const).map((kind) => <button type="button" key={kind} onClick={() => void loadGoogleResource(kind)} disabled={googleLoading}>{kind === "drive" ? "Drive" : kind === "docs" ? "Docs" : kind === "gmail" ? "Gmail" : "Calendar"}</button>)}</div></div>
@@ -1030,7 +1058,8 @@ export default function Home() {
             <article className="plugin-card">
               <div className="plugin-card-top">
                 <div><strong>Figma</strong><small>Design file metadata, pages and components</small></div>
-                <span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : providerReadiness.figma.ready ? "not connected" : "setup required"}</span>
+                {/* <span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : providerReadiness.figma.ready ? "not connected" : "setup required"}</span> */}
+                <span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : providerReadiness.figma.ready || !hasAccount || providerBusy ? "not connected" : "unavailable"}</span>
               </div>
               <p>{providerConnections.figma ? "Connected as " + providerConnections.figma.display_name : "Connect Figma to inspect files that your account can access."}</p>
               <div className="plugin-card-bottom">
@@ -1039,7 +1068,8 @@ export default function Home() {
                   ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/figma/oauth/start"); }} disabled={providerBusy || !hasAccount || !providerReadiness.figma.ready}>Connect Figma</button>
                   : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("figma")} disabled={providerBusy}>Disconnect</button>}</div>
               </div>
-              {!providerReadiness.figma.ready && <small className="plugin-security-note">Admin setup required: {providerReadiness.figma.missing.join(", ")}</small>}
+              {/* {!providerReadiness.figma.ready && <small className="plugin-security-note">Admin setup required: {providerReadiness.figma.missing.join(", ")}</small>} */}
+              {hasAccount && !providerBusy && !providerReadiness.figma.ready && <small className="plugin-security-note">Figma is temporarily unavailable. Please check back later.</small>}
               {providerConnections.figma && <div className="plugin-tool-list">
                 <form className="plugin-connect-form" onSubmit={(event) => void loadFigmaFile(event)}>
                   <input aria-label="Figma file URL" value={figmaFileUrl} onChange={(event) => setFigmaFileUrl(event.target.value)} placeholder="Paste a Figma design or file URL" />
@@ -1112,7 +1142,8 @@ export default function Home() {
           <span className="ad-label">Sponsored video</span>
           <h2 id="ad-gate-title">Watch ads to continue</h2>
           <p>Help support free access to Xedrion AI. This prompt closes automatically in {gateCountdown} seconds.</p>
-          <div className="ad-video-placeholder"><span aria-hidden="true">▶</span><strong>Video ad placement</strong><small>Connect approved video inventory to show a real ad here.</small></div>
+          {/* <div className="ad-video-placeholder"><span aria-hidden="true">▶</span><strong>Video ad placement</strong><small>Connect approved video inventory to show a real ad here.</small></div> */}
+          <div className="ad-video-placeholder"><span aria-hidden="true">▶</span><strong>Sponsored content</strong><small>Thanks for supporting free access to Xedrion AI.</small></div>
           <button className="ad-gate-continue" type="button" onClick={continueAfterAd}>Watch ad to continue</button>
           <button className="ad-gate-skip" type="button" onClick={() => setShowVideoGate(false)}>Continue to AI</button>
         </section>
