@@ -138,6 +138,7 @@ export default function Home() {
   const [pluginTab, setPluginTab] = useState<"discover" | "connected" | "mcp">("discover");
   const [pluginDetails, setPluginDetails] = useState<PluginCatalogItem | null>(null);
   const [pluginOAuthProviders, setPluginOAuthProviders] = useState<Record<string, { configured: boolean; connected: boolean; account?: { email?: string | null; displayName?: string | null } | null }>>({});
+  const [pluginStatusLoaded, setPluginStatusLoaded] = useState(false);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [chats, setChats] = useState<ChatItem[]>([]);
@@ -717,6 +718,7 @@ export default function Home() {
       ]);
       const providers = oauthPayload.providers && typeof oauthPayload.providers === "object" ? oauthPayload.providers as Record<string, { configured: boolean; connected: boolean; account?: { email?: string | null; displayName?: string | null } | null }> : {};
       setPluginOAuthProviders(providers);
+      setPluginStatusLoaded(true);
       const items = Array.isArray(payload.plugins) ? payload.plugins as PluginConnection[] : [];
       setPlugins(items);
       if (items.length) {
@@ -724,7 +726,7 @@ export default function Home() {
         setSelectedPluginId(selected.id);
         if (!selectedPluginTool || !selected.tools?.some((tool) => tool.name === selectedPluginTool)) setSelectedPluginTool(selected.tools?.[0]?.name || "");
       } else { setSelectedPluginId(""); setSelectedPluginTool(""); }
-    } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not load plugins."); }
+    } catch (error) { setPluginStatusLoaded(true); setPluginError(error instanceof Error ? error.message : "Could not load plugins."); }
     finally { setPluginBusy(false); }
   }
   async function disconnectOfficialPlugin(provider: string) {
@@ -833,7 +835,7 @@ export default function Home() {
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
         {activeView === "User" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "Sign in to your Xedrion AI account."}</p>{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => setAuthDialogOpen(true)}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void signOutXedrion()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
-          <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Explore integrations</h1><p>Browse official integrations or connect your own MCP-compatible server.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div>
+          <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Explore integrations</h1><p>Browse official integrations or connect your own MCP-compatible server.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>{pluginBusy?<><span className="spinner" /> Loading…</>:"Refresh"}</button></div>
           {pluginError && <div className="notice error"><p>{pluginError}</p></div>}{pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
           <nav className="plugin-tabs" aria-label="Plugin sections"><button type="button" className={pluginTab==="discover"?"active":""} onClick={()=>setPluginTab("discover")}>Discover</button><button type="button" className={pluginTab==="connected"?"active":""} onClick={()=>setPluginTab("connected")}>Your connections <span>{plugins.length}</span></button><button type="button" className={pluginTab==="mcp"?"active":""} onClick={()=>setPluginTab("mcp")}>Add MCP server</button></nav>
           {pluginTab==="discover" && <><div className="plugin-discover-tools"><label className="plugin-search"><span aria-hidden="true">⌕</span><input value={pluginSearch} onChange={e=>setPluginSearch(e.target.value)} placeholder="Search integrations" aria-label="Search integrations"/></label><div className="plugin-categories">{["All","Productivity","Developer tools","Communication","Design","Files"].map(category=><button type="button" key={category} className={pluginCategory===category?"active":""} onClick={()=>setPluginCategory(category)}>{category}</button>)}</div></div>
@@ -842,9 +844,9 @@ export default function Home() {
             const oauthSupported=item.id==="github"||item.id==="google-drive";
             const connected=Boolean(provider?.connected);
             const configured=Boolean(provider?.configured);
-            const setupNeeded=item.oauth&&(!oauthSupported||!configured);
+            const setupNeeded=pluginStatusLoaded&&item.oauth&&(!oauthSupported||!configured);
             return <article className="plugin-market-card" key={item.id} role="button" tabIndex={0} aria-label={"Open "+item.name+" integration details"} onClick={()=>setPluginDetails(item)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();setPluginDetails(item);}}}>
-              <div className="plugin-market-top"><span className="plugin-app-icon">{item.initials}</span><span className={connected||!item.oauth?"plugin-market-status ready":"plugin-market-status"}>{connected?"Connected":!item.oauth?"Available":setupNeeded?"Admin setup required":"Ready to connect"}</span></div>
+              <div className="plugin-market-top"><span className="plugin-app-icon">{item.initials}</span><span className={connected||!item.oauth?"plugin-market-status ready":"plugin-market-status"}>{!pluginStatusLoaded&&item.oauth?"Checking setup…":connected?"Connected":!item.oauth?"Available":setupNeeded?"Admin setup required":"Ready to connect"}</span></div>
               <div><h2>{item.name}</h2><span className="plugin-market-category">{item.category}</span></div>
               <p>{item.description}</p>
               <button type="button" className="plugin-market-action" onClick={event=>{event.stopPropagation();setPluginDetails(item);}}>View details / connect</button>
@@ -859,7 +861,7 @@ export default function Home() {
               <p>{pluginDetails.description}</p>
               {pluginDetails.id==="mcp" ? <><p className="plugin-setup-copy">Connect a trusted MCP-compatible server. You will need its public HTTPS endpoint.</p><button type="button" className="plugin-market-action" onClick={()=>{setPluginDetails(null);setPluginTab("mcp");}}>Open MCP connection form</button></> :
               pluginDetails.id==="github"||pluginDetails.id==="google-drive" ? <>
-                {pluginOAuthProviders[pluginDetails.id]?.connected ? <><p className="plugin-setup-success">This account is connected{pluginOAuthProviders[pluginDetails.id]?.account?.email?" as "+pluginOAuthProviders[pluginDetails.id]?.account?.email:""}.</p><button type="button" className="plugin-market-action secondary" disabled={pluginBusy} onClick={()=>void disconnectOfficialPlugin(pluginDetails.id)}>{pluginBusy?"Disconnecting…":"Disconnect account"}</button></> :
+                {!pluginStatusLoaded ? <p className="plugin-setup-copy"><span className="spinner" /> Checking connection status…</p> : pluginOAuthProviders[pluginDetails.id]?.connected ? <><p className="plugin-setup-success">This account is connected{pluginOAuthProviders[pluginDetails.id]?.account?.email?" as "+pluginOAuthProviders[pluginDetails.id]?.account?.email:""}.</p><button type="button" className="plugin-market-action secondary" disabled={pluginBusy} onClick={()=>void disconnectOfficialPlugin(pluginDetails.id)}>{pluginBusy?"Disconnecting…":"Disconnect account"}</button></> :
                 pluginOAuthProviders[pluginDetails.id]?.configured ? <><p className="plugin-setup-copy">Continue to the provider's secure OAuth page. Xedrion will not ask for your provider password.</p><button type="button" className="plugin-market-action" disabled={pluginBusy} onClick={()=>{setPluginBusy(true);window.location.assign("/api/plugins/oauth/"+pluginDetails.id+"/start");}}>Connect {pluginDetails.name} with OAuth</button></> :
                 <><p className="plugin-setup-warning">Administrator setup required. The Xedrion administrator must add the {pluginDetails.name} OAuth client ID, client secret and approved callback URL to the server's Cloudflare secrets, then redeploy. No user action can complete this until setup is done.</p><button type="button" className="plugin-market-action secondary" disabled>Waiting for administrator setup</button></> }
               </> : <><p className="plugin-setup-warning">Administrator setup required. This provider's official OAuth connection is not enabled in the current integration backend. An administrator must implement its OAuth routes, configure provider credentials and callback URLs, and verify token storage before users can connect it.</p><button type="button" className="plugin-market-action secondary" disabled>Not available yet — admin setup required</button></>}
