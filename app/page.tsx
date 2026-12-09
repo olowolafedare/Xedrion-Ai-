@@ -26,6 +26,40 @@ type PluginTool = { name: string; description?: string; inputSchema?: Record<str
 type PluginConnection = { id: string; name: string; server_url: string; description: string; status: "pending" | "connected" | "error" | "disabled"; tools: PluginTool[]; server_info?: Record<string, unknown>; last_error?: string | null };
 type ProviderItem = Record<string, unknown>;
 type ProviderReadiness = { ready: boolean; missing: string[] };
+
+// Plugin marketplace helpers.
+const PLUGIN_STATUS_LABELS: Record<PluginConnection["status"], string> = { connected: "active", disabled: "disabled", pending: "connecting", error: "needs attention" };
+
+/** Builds a starter JSON object from an MCP tool's input schema, e.g. {"query": ""}. */
+function argumentTemplate(tool: PluginTool): string {
+  const properties = tool.inputSchema && typeof tool.inputSchema.properties === "object" && tool.inputSchema.properties
+    ? tool.inputSchema.properties as Record<string, { type?: string | string[]; default?: unknown }>
+    : {};
+  const template: Record<string, unknown> = {};
+  for (const [name, spec] of Object.entries(properties).slice(0, 30)) {
+    if (spec && spec.default !== undefined) { template[name] = spec.default; continue; }
+    const type = Array.isArray(spec?.type) ? spec.type[0] : spec?.type;
+    template[name] = type === "number" || type === "integer" ? 0 : type === "boolean" ? false : type === "array" ? [] : type === "object" ? {} : "";
+  }
+  return JSON.stringify(template, null, 2);
+}
+
+/** Shows an MCP tool result as plain text when the tool returned text, otherwise as formatted JSON. */
+function readableToolResult(result: unknown): { text: string; isError: boolean } {
+  const value = result && typeof result === "object" ? result as { content?: unknown; isError?: unknown } : {};
+  const isError = value.isError === true;
+  if (Array.isArray(value.content) && value.content.length) {
+    const parts = value.content.map((item) => {
+      const entry = item && typeof item === "object" ? item as Record<string, unknown> : {};
+      if (entry.type === "text" && typeof entry.text === "string") return entry.text;
+      if (entry.type === "image") return "[Image returned by the tool]";
+      if (entry.type === "resource" || entry.type === "resource_link") return "[File or resource returned by the tool]";
+      return JSON.stringify(entry, null, 2);
+    });
+    return { text: parts.join("\n\n"), isError };
+  }
+  return { text: JSON.stringify(result ?? {}, null, 2), isError };
+}
 type ToolMode = "search" | "image" | "video" | "file";
 type FileFormat = "pdf" | "xlsx" | "docx" | "pptx" | "csv" | "txt" | "md" | "json";
 type ResponseMode = "normal" | "essay" | "article" | "report" | "business_proposal" | "professional_letter" | "code";
@@ -715,7 +749,9 @@ export default function Home() {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload.error || "Plugin request failed.");
+    // if (!response.ok) throw new Error(payload.error || "Plugin request failed.");
+    // Keep the HTTP status so callers can tell "not signed in" apart from real failures.
+    if (!response.ok) throw Object.assign(new Error(payload.error || "Plugin request failed."), { status: response.status });
     return payload;
   }
   async function loadPlugins() {
@@ -725,11 +761,18 @@ export default function Home() {
       const items = Array.isArray(payload.plugins) ? payload.plugins as PluginConnection[] : [];
       setPlugins(items);
       if (items.length) {
-        const selected = items.find((item) => item.id === selectedPluginId) || items[0];
+        // const selected = items.find((item) => item.id === selectedPluginId) || items[0];
+        // Prefer an enabled plugin: the tool runner only lists connected ones.
+        const selected = items.find((item) => item.id === selectedPluginId && item.status === "connected") || items.find((item) => item.status === "connected") || items[0];
         setSelectedPluginId(selected.id);
         if (!selectedPluginTool || !selected.tools?.some((tool) => tool.name === selectedPluginTool)) setSelectedPluginTool(selected.tools?.[0]?.name || "");
       } else { setSelectedPluginId(""); setSelectedPluginTool(""); }
-    } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not load plugins."); }
+    // } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not load plugins."); }
+    } catch (error) {
+      // Guests get a sign-in prompt in the page instead of an error box.
+      if ((error as { status?: number }).status === 401) { setPlugins([]); setSelectedPluginId(""); setSelectedPluginTool(""); return; }
+      setPluginError(error instanceof Error ? error.message : "Could not load plugins.");
+    }
     finally { setPluginBusy(false); }
   }
   async function loadGithub() {
@@ -737,6 +780,8 @@ export default function Home() {
     try {
       const response = await fetch("/api/plugins/github", { credentials: "same-origin", cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
+      // Guests: show the normal "Connect GitHub" button (it opens sign-in) instead of an error or "unavailable".
+      if (response.status === 401) { setGithubConfigured(true); setGithubConnected(false); setGithubAccount(null); setGithubRepos([]); return; }
       if (!response.ok) throw new Error(payload.error || "Could not load GitHub.");
       setGithubConfigured(payload.configured === true);
       setGithubConnected(payload.connected === true);
@@ -848,7 +893,10 @@ export default function Home() {
   }
 
   async function connectPlugin(event: FormEvent) {
-    event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
+    // event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
+    event.preventDefault();
+    if (!hasAccount) { setAuthDialogOpen(true); return; }
+    setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
     try {
       const payload = await pluginRequest("/api/plugins", "POST", { serverUrl: pluginUrl.trim(), name: pluginName.trim() });
       const item = payload.plugin as PluginConnection;
@@ -880,21 +928,56 @@ export default function Home() {
     } catch (error) { setPluginError(error instanceof Error ? error.message : "Could not remove plugin."); }
     finally { setPluginBusy(false); }
   }
+  // Old version: parsed raw JSON (showing the browser's SyntaxError text on mistakes) and always showed the raw result JSON.
+  // async function executePluginTool(event: FormEvent) {
+  //   event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
+  //   try {
+  //     const args = JSON.parse(pluginArguments || "{}");
+  //     const payload = await pluginRequest("/api/plugins/execute", "POST", { pluginId: selectedPluginId, toolName: selectedPluginTool, arguments: args });
+  //     setPluginToolResult(JSON.stringify(payload.result, null, 2));
+  //     setPluginNotice("Tool executed successfully.");
+  //   } catch (error) { setPluginError(error instanceof Error ? error.message : "Tool execution failed."); }
+  //   finally { setPluginBusy(false); }
+  // }
   async function executePluginTool(event: FormEvent) {
-    event.preventDefault(); setPluginBusy(true); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
+    event.preventDefault(); setPluginError(""); setPluginNotice(""); setPluginToolResult("");
+    let args: unknown;
+    try { args = JSON.parse(pluginArguments.trim() || "{}"); }
+    catch { setPluginError("The tool inputs aren't valid JSON. Use double quotes around names and text, for example {\"query\": \"hello\"}."); return; }
+    if (!args || typeof args !== "object" || Array.isArray(args)) { setPluginError("The tool inputs must be a JSON object, for example {\"query\": \"hello\"}."); return; }
+    const pluginLabel = plugins.find((item) => item.id === selectedPluginId)?.name || "this plugin";
+    if (!window.confirm("Run \"" + selectedPluginTool + "\" from " + pluginLabel + "? The plugin will receive the inputs you entered and may act on your behalf.")) return;
+    setPluginBusy(true);
     try {
-      const args = JSON.parse(pluginArguments || "{}");
       const payload = await pluginRequest("/api/plugins/execute", "POST", { pluginId: selectedPluginId, toolName: selectedPluginTool, arguments: args });
-      setPluginToolResult(JSON.stringify(payload.result, null, 2));
-      setPluginNotice("Tool executed successfully.");
+      const output = readableToolResult(payload.result);
+      setPluginToolResult(output.text);
+      if (output.isError) setPluginError("The tool reported a problem. See the details below.");
+      else setPluginNotice("Tool ran successfully.");
     } catch (error) { setPluginError(error instanceof Error ? error.message : "Tool execution failed."); }
     finally { setPluginBusy(false); }
   }
 
+  // Pre-fill the inputs box with the selected tool's fields so users don't have to write JSON from scratch.
+  useEffect(() => {
+    const tool = plugins.find((item) => item.id === selectedPluginId)?.tools?.find((item) => item.name === selectedPluginTool);
+    setPluginArguments(tool ? argumentTemplate(tool) : "{}");
+  // Only re-fill when the selection changes, not when the plugin list refreshes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPluginId, selectedPluginTool]);
+
+  // Load account-linked plugin data once the session is known (the menu click may happen before sign-in finishes).
+  useEffect(() => {
+    if (activeView === "Plug-in" && hasAccount) { void loadPlugins(); void loadGithub(); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeView, hasAccount]);
+
   function chooseView(view: string) {
     setActiveView(view);
     setMenuOpen(false);
-    if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); void loadGithub(); }
+    // if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); void loadPlugins(); void loadGithub(); }
+    // Signed-in loading is handled by the [activeView, hasAccount] effect; guests only need the GitHub/plugin state reset.
+    if (view === "Plug-in") { setPluginError(""); setPluginNotice(""); if (!hasAccount) { void loadPlugins(); void loadGithub(); } }
     if (view === "New chat") newChat();
   }
 
@@ -975,26 +1058,35 @@ export default function Home() {
       <input ref={fileInput} className="hidden-file-input" type="file" accept=".pdf,.doc,.docx,.txt,.csv,.xls,.xlsx,.ppt,.pptx,.json,.md,image/*" onChange={(e) => setAttachment(e.target.files?.[0] ?? null)} />
       <section className="main-content">
         {activeView === "User" || activeView === "Referral" ? <section className="account-workspace"><h1>{activeView === "Referral" ? "Referral" : "User account"}</h1><p>{accountEmail || "Sign in to your Xedrion AI account."}</p>{activeView === "Referral" && <p>Your referral tools will appear here when your referral programme is enabled.</p>}{!accountEmail ? <button className="plugin-refresh" onClick={() => setAuthDialogOpen(true)}>Sign in or create account</button> : <button className="plugin-refresh" onClick={() => void signOutXedrion()}>Sign out</button>}</section> : activeView === "Plug-in" ? <section className="plugin-workspace">
-          <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect MCP-compatible tools to your Xedrion workspace. Each connection belongs to your signed-in account.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div>
+          {/* <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect MCP-compatible tools to your Xedrion workspace. Each connection belongs to your signed-in account.</p></div><button type="button" className="plugin-refresh" onClick={() => void loadPlugins()} disabled={pluginBusy}>Refresh</button></div> */}
+          <div className="plugin-heading"><div><span className="plugin-eyebrow">XEDRION CONNECT</span><h1>Plugin marketplace</h1><p>Connect apps and tools to your Xedrion workspace. Your connections are private to your account.</p></div><button type="button" className="plugin-refresh" onClick={() => { void loadPlugins(); void loadGithub(); if (hasAccount) void loadProviderConnections(); }} disabled={pluginBusy || !hasAccount}>Refresh</button></div>
+          {!hasAccount && <div className="plugin-notice plugin-signin-prompt" role="status"><span>Sign in to add plugins and connect GitHub, Google Workspace and Figma.</span> <button type="button" className="plugin-refresh" onClick={() => setAuthDialogOpen(true)}>Sign in</button></div>}
           {pluginError && <div className="notice error"><p>{pluginError}</p></div>}
           {pluginNotice && <div className="plugin-notice" role="status">{pluginNotice}</div>}
           <div className="plugin-layout">
             <section className="plugin-panel">
-              <h2>Add a custom MCP plugin</h2>
-              <p>Enter the public HTTPS endpoint of an MCP server you trust. Xedrion will initialize the connection and discover its available tools.</p>
+              {/* <h2>Add a custom MCP plugin</h2> */}
+              <h2>Add a custom plugin</h2>
+              {/* <p>Enter the public HTTPS endpoint of an MCP server you trust. Xedrion will initialize the connection and discover its available tools.</p> */}
+              <p>Paste the web address of an MCP (Model Context Protocol) server you trust. Xedrion will connect to it and list the tools it offers. You can find this address in the tool provider&apos;s documentation; it often ends in <code>/mcp</code>.</p>
               <form className="plugin-connect-form" onSubmit={(event) => void connectPlugin(event)}>
                 <label>Plugin name <input value={pluginName} onChange={(event) => setPluginName(event.target.value)} placeholder="e.g. My workspace tools" maxLength={100} /></label>
-                <label>MCP server URL <input type="url" required value={pluginUrl} onChange={(event) => setPluginUrl(event.target.value)} placeholder="https://your-mcp-server.example/mcp" /></label>
+                {/* <label>MCP server URL <input type="url" required value={pluginUrl} onChange={(event) => setPluginUrl(event.target.value)} placeholder="https://your-mcp-server.example/mcp" /></label> */}
+                <label>Server address <input type="url" required value={pluginUrl} onChange={(event) => setPluginUrl(event.target.value)} placeholder="https://example.com/mcp" /></label>
                 <button type="submit" disabled={pluginBusy || !pluginUrl.trim()}>{pluginBusy ? "Connecting…" : "Connect and discover tools"}</button>
               </form>
-              <small className="plugin-security-note">HTTPS only. Local/private hosts and redirects are blocked. Only connect servers you trust.</small>
+              {/* <small className="plugin-security-note">HTTPS only. Local/private hosts and redirects are blocked. Only connect servers you trust.</small> */}
+              <small className="plugin-security-note">Only secure (https://) addresses on the public internet are supported. Only connect servers you trust: a plugin receives whatever you send to its tools.</small>
             </section>
             <section className="plugin-panel">
-              <div className="plugin-panel-title"><h2>Your plugins</h2><span>{plugins.length} connected / saved</span></div>
-              {pluginBusy && plugins.length === 0 ? <p className="plugin-empty">Loading your plugins…</p> : plugins.length === 0 ? <p className="plugin-empty">No plugins yet. Add an MCP server to get started.</p> :
+              {/* <div className="plugin-panel-title"><h2>Your plugins</h2><span>{plugins.length} connected / saved</span></div> */}
+              <div className="plugin-panel-title"><h2>Your plugins</h2><span>{plugins.filter((item) => item.status === "connected").length} active · {plugins.length} saved</span></div>
+              {pluginBusy && plugins.length === 0 ? <p className="plugin-empty">Loading your plugins…</p> : plugins.length === 0 ? /* <p className="plugin-empty">No plugins yet. Add an MCP server to get started.</p> */ <p className="plugin-empty">{hasAccount ? "No plugins yet. Add a server address to get started." : "Sign in to see your plugins."}</p> :
                 <div className="plugin-list">{plugins.map((plugin) => <article className="plugin-card" key={plugin.id}>
-                  <div className="plugin-card-top"><div><strong>{plugin.name}</strong><small>{plugin.server_url}</small></div><span className={plugin.status === "connected" ? "plugin-status connected" : "plugin-status"}>{plugin.status}</span></div>
-                  <p>{plugin.description || "MCP integration"}</p>
+                  {/* <div className="plugin-card-top"><div><strong>{plugin.name}</strong><small>{plugin.server_url}</small></div><span className={plugin.status === "connected" ? "plugin-status connected" : "plugin-status"}>{plugin.status}</span></div> */}
+                  <div className="plugin-card-top"><div><strong>{plugin.name}</strong><small>{plugin.server_url}</small></div><span className={plugin.status === "connected" ? "plugin-status connected" : "plugin-status"}>{PLUGIN_STATUS_LABELS[plugin.status] || plugin.status}</span></div>
+                  {/* <p>{plugin.description || "MCP integration"}</p> */}
+                  <p>{plugin.description || "Custom plugin"}</p>
                   <div className="plugin-card-bottom"><span>{plugin.tools?.length || 0} tools discovered</span><div><button type="button" onClick={() => { setSelectedPluginId(plugin.id); setSelectedPluginTool(plugin.tools?.[0]?.name || ""); setPluginToolResult(""); setPluginNotice("Plugin tools are ready to use."); }} disabled={!plugin.tools?.length}>View tools</button><button type="button" onClick={() => void changePluginStatus(plugin)} disabled={pluginBusy}>{plugin.status === "disabled" ? "Enable" : "Disable"}</button><button type="button" className="plugin-remove" onClick={() => void removePlugin(plugin)} disabled={pluginBusy}>Remove</button></div></div>
                   {selectedPluginId === plugin.id && plugin.tools?.length > 0 && <div className="plugin-tool-list"><strong>Available tools</strong>{plugin.tools.map((tool) => <button type="button" key={tool.name} onClick={() => setSelectedPluginTool(tool.name)} className={selectedPluginTool === tool.name ? "active" : ""}>{tool.name}<small>{tool.description || "No description supplied"}</small></button>)}</div>}
                 </article>)}</div>}
@@ -1002,11 +1094,16 @@ export default function Home() {
           </div>
           <section className="plugin-panel plugin-runner">
             <h2>Run a plugin tool</h2>
-            <p>Choose one of your connected plugins, select a discovered tool, and provide its arguments as JSON. Review the action before running it.</p>
+            {/* <p>Choose one of your connected plugins, select a discovered tool, and provide its arguments as JSON. Review the action before running it.</p> */}
+            <p>Pick one of your active plugins and a tool, fill in its inputs, then run it. You&apos;ll be asked to confirm before anything is sent.</p>
+            {hasAccount && !plugins.some((item) => item.status === "connected") && <p className="plugin-empty">Add or enable a plugin above to run its tools.</p>}
             <form className="plugin-connect-form" onSubmit={(event) => void executePluginTool(event)}>
               <label>Connected plugin <select value={selectedPluginId} onChange={(event) => { setSelectedPluginId(event.target.value); const found = plugins.find((item) => item.id === event.target.value); setSelectedPluginTool(found?.tools?.[0]?.name || ""); }}><option value="">Select a plugin</option>{plugins.filter((item) => item.status === "connected").map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
               <label>Tool <select value={selectedPluginTool} onChange={(event) => setSelectedPluginTool(event.target.value)}><option value="">Select a tool</option>{(plugins.find((item) => item.id === selectedPluginId)?.tools || []).map((tool) => <option key={tool.name} value={tool.name}>{tool.name}</option>)}</select></label>
-              <label>Arguments (JSON) <textarea rows={5} value={pluginArguments} onChange={(event) => setPluginArguments(event.target.value)} spellCheck={false} /></label>
+              {/* <label>Arguments (JSON) <textarea rows={5} value={pluginArguments} onChange={(event) => setPluginArguments(event.target.value)} spellCheck={false} /></label> */}
+              {(() => { const tool = plugins.find((item) => item.id === selectedPluginId)?.tools?.find((item) => item.name === selectedPluginTool); return tool?.description ? <small className="plugin-security-note">{tool.description}</small> : null; })()}
+              <label>Tool inputs (JSON) <textarea rows={5} value={pluginArguments} onChange={(event) => setPluginArguments(event.target.value)} spellCheck={false} /></label>
+              {selectedPluginTool && <small className="plugin-security-note">Pre-filled with the fields this tool accepts. Replace the empty values before running.</small>}
               <button type="submit" disabled={pluginBusy || !selectedPluginId || !selectedPluginTool}>{pluginBusy ? "Running…" : "Run tool"}</button>
             </form>
             {pluginToolResult && <pre className="plugin-tool-result">{pluginToolResult}</pre>}
@@ -1037,7 +1134,7 @@ export default function Home() {
               <div className="plugin-card-bottom">
                 <span>{providerConnections.google ? "Read-only access" : "Read-only permissions"}</span>
                 <div>{!providerConnections.google
-                  ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/google/oauth/start"); }} disabled={providerBusy || !hasAccount || !providerReadiness.google.ready}>Connect Google</button>
+                  ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/google/oauth/start"); }} disabled={/* providerBusy || !hasAccount || !providerReadiness.google.ready */ providerBusy || (hasAccount && !providerReadiness.google.ready)}>Connect Google</button>
                   : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("google")} disabled={providerBusy}>Disconnect</button>}</div>
               </div>
               {/* {!providerReadiness.google.ready && <small className="plugin-security-note">Admin setup required: {providerReadiness.google.missing.join(", ")}</small>} */}
@@ -1065,7 +1162,7 @@ export default function Home() {
               <div className="plugin-card-bottom">
                 <span>{providerConnections.figma ? "File inspection enabled" : "Connect your Figma account"}</span>
                 <div>{!providerConnections.figma
-                  ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/figma/oauth/start"); }} disabled={providerBusy || !hasAccount || !providerReadiness.figma.ready}>Connect Figma</button>
+                  ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/figma/oauth/start"); }} disabled={/* providerBusy || !hasAccount || !providerReadiness.figma.ready */ providerBusy || (hasAccount && !providerReadiness.figma.ready)}>Connect Figma</button>
                   : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("figma")} disabled={providerBusy}>Disconnect</button>}</div>
               </div>
               {/* {!providerReadiness.figma.ready && <small className="plugin-security-note">Admin setup required: {providerReadiness.figma.missing.join(", ")}</small>} */}
