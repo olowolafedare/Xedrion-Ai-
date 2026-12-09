@@ -19,5 +19,7 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{provider
   const response=NextResponse.redirect(target);
   response.cookies.set(("xedrion_" + provider + "_oauth_state"),signed,{httpOnly:true,secure:process.env.NODE_ENV==="production",sameSite:"lax",path:"/api/integrations",maxAge:600});
   return response;
- }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"OAuth setup is incomplete."},{status:503});}
+ // Old: returned the setup error as raw JSON, which the browser showed as a bare page because this route is opened by full-page navigation.
+ // }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"OAuth setup is incomplete."},{status:503});}
+ }catch(error){console.error("Integration OAuth start failed:",error instanceof Error?error.message:error);return NextResponse.redirect(new URL("/?integration=unavailable",request.url));}
 }

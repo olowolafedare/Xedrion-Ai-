@@ -489,3 +489,5 @@ html, body, button, input, textarea, select {
 .github-private-label,.github-public-label{display:inline-block;margin-left:8px;padding:3px 6px;border-radius:12px;background:#f0f0f0;color:#666;font-size:9px}
 .github-setup-notice strong{font-size:12px}
 @media(max-width:520px){.github-account-row .plugin-refresh{margin-left:0}.github-repository-card{align-items:flex-start;flex-direction:column}.github-repository-card a{margin-top:2px}}
+.plugin-signin-prompt{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.plugin-panel code{font-size:.92em;background:#f2f2f2;border-radius:4px;padding:1px 4px}

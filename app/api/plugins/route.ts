@@ -15,8 +15,12 @@ function isPrivateAddress(address: string) {
     (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
 }
 async function assertPublicHost(url: URL) {
-  const records = await lookup(url.hostname, { all: true, verbatim: true });
-  if (!records.length || records.some((record) => isPrivateAddress(record.address))) throw new Error("MCP server host resolves to a private or reserved network address.");
+  // const records = await lookup(url.hostname, { all: true, verbatim: true });
+  let records: { address: string }[];
+  try { records = await lookup(url.hostname, { all: true, verbatim: true }); }
+  catch { throw new Error("We couldn't find a server at that address. Check the URL and try again."); }
+  // if (!records.length || records.some((record) => isPrivateAddress(record.address))) throw new Error("MCP server host resolves to a private or reserved network address.");
+  if (!records.length || records.some((record) => isPrivateAddress(record.address))) throw new Error("That address points to a private network, which isn't allowed. Use a public https:// address.");
 }
 
 
@@ -29,15 +33,21 @@ async function auth(request: NextRequest) {
   const user = await verifyUser(request);
   if (!user) return { error: NextResponse.json({ error: "Sign in to manage plugins." }, { status: 401 }) } as const;
   const sql = getDb();
-  if (!sql) return { error: NextResponse.json({ error: "Plugin service is not configured on the server." }, { status: 503 }) } as const;
+  // if (!sql) return { error: NextResponse.json({ error: "Plugin service is not configured on the server." }, { status: 503 }) } as const;
+  if (!sql) return { error: NextResponse.json({ error: "Plugins are temporarily unavailable. Please try again later." }, { status: 503 }) } as const;
   return { userId: user.userId, sql } as const;
 }
 function validateServerUrl(raw: unknown): URL {
-  if (typeof raw !== "string" || raw.length > 2048) throw new Error("Enter a valid public HTTPS MCP server URL.");
-  const url = new URL(raw);
+  // if (typeof raw !== "string" || raw.length > 2048) throw new Error("Enter a valid public HTTPS MCP server URL.");
+  if (typeof raw !== "string" || raw.length > 2048) throw new Error("Enter a valid https:// server address.");
+  // const url = new URL(raw);
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new Error("Enter a valid https:// server address, for example https://example.com/mcp."); }
   const host = url.hostname.toLowerCase();
-  if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") throw new Error("MCP servers must use public HTTPS on the standard port.");
-  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) throw new Error("Private, local, and IP-address hosts are not allowed.");
+  // if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") throw new Error("MCP servers must use public HTTPS on the standard port.");
+  if (url.protocol !== "https:" || url.username || url.password || url.port && url.port !== "443") throw new Error("Use a secure https:// address without a port number or login details.");
+  // if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) throw new Error("Private, local, and IP-address hosts are not allowed.");
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(":")) throw new Error("Local addresses and bare IP addresses aren't supported. Use the server's public https:// web address.");
   return url;
 }
 function parseRpc(text: string): Record<string, unknown> {
@@ -46,7 +56,8 @@ function parseRpc(text: string): Record<string, unknown> {
   try { return JSON.parse(trimmed); } catch {}
   const data = trimmed.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).filter(Boolean);
   for (const line of data.reverse()) { try { return JSON.parse(line); } catch {} }
-  throw new Error("The MCP server returned an unsupported response.");
+  // throw new Error("The MCP server returned an unsupported response.");
+  throw new Error("That address didn't respond like an MCP server. Check that the URL points to the server's MCP endpoint (it often ends in /mcp).");
 }
 async function rpc(url: URL, method: string, params: Record<string, unknown> = {}, sessionId?: string) {
   const response = await fetch(url, {
@@ -60,9 +71,17 @@ async function rpc(url: URL, method: string, params: Record<string, unknown> = {
       "mcp-protocol-version": "2025-03-26",
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: Date.now(), method, params }),
+  // });
+  // Network failures and timeouts used to surface raw runtime text such as "fetch failed".
+  }).catch((error: unknown) => {
+    if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) throw new Error("The plugin server took too long to respond. Try again later.");
+    throw new Error("Xedrion couldn't reach the plugin server. Check the address or try again later.");
   });
-  if (response.status >= 300 && response.status < 400) throw new Error("MCP server redirects are not allowed.");
-  if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
+  // if (response.status >= 300 && response.status < 400) throw new Error("MCP server redirects are not allowed.");
+  if (response.status >= 300 && response.status < 400) throw new Error("That address redirects somewhere else. Use the final server address instead.");
+  // if (!response.ok) throw new Error("MCP server returned HTTP " + response.status + ".");
+  if (response.status === 401 || response.status === 403) throw new Error("This server requires its own sign-in, which Xedrion plugins don't support yet.");
+  if (!response.ok) throw new Error("The plugin server responded with an error (status " + response.status + "). Try again later.");
   const payload = parseRpc(await response.text());
   const rpcError = payload.error && typeof payload.error === "object" ? payload.error as Record<string, unknown> : null;
   if (rpcError) throw new Error(String(rpcError.message || "MCP request failed."));
