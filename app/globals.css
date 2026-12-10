@@ -497,9 +497,6 @@ html, body, button, input, textarea, select {
 .careers-item-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .careers-item-head strong{display:block;font-size:13px;font-weight:600;line-height:1.4}
 .careers-item-head span{display:block;font-size:12px;color:var(--muted);margin-top:2px}
-.careers-item-head .careers-pill{display:inline-block;margin:0;white-space:nowrap;font-size:10px;border-radius:20px;padding:3px 8px;background:#f2f2f2;color:#555}
-.careers-item-head .careers-status-shortlisted,.careers-item-head .careers-status-interview,.careers-item-head .careers-status-offered,.careers-item-head .careers-status-hired{background:#eaf6ee;color:#176c35}
-.careers-item-head .careers-status-rejected,.careers-item-head .careers-status-withdrawn{background:#f7eeee;color:#8a2d2d}
 .careers-meta{display:block;font-size:11px;color:var(--muted);margin-top:6px;overflow-wrap:anywhere}
 .careers-item p{font-size:12px;line-height:1.55;color:var(--muted);margin:8px 0 0;white-space:normal}
 .careers-actions{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
@@ -508,11 +505,6 @@ html, body, button, input, textarea, select {
 .careers-actions button,.careers-actions a{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;padding:6px 10px;font-size:11px;cursor:pointer;text-decoration:none}
 .careers-actions button:hover,.careers-actions a:hover{background:var(--panel-hover)}
 .careers-actions button:disabled{opacity:.6;cursor:default}
-.careers-error{font-size:12px;color:#8a2d2d;margin:0}
-.careers-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px}
-.careers-tabs button{border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:20px;padding:6px 12px;font-size:12px;cursor:pointer}
-.careers-tabs button.active{background:#171717;border-color:#171717;color:#fff}
-.careers-tabs button:disabled{opacity:.5;cursor:not-allowed}
 .careers-browse{display:inline-block;margin-top:10px;font-size:12px;color:var(--ink)}
 .careers-chat-cards{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);white-space:normal}
 .careers-chat-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px}

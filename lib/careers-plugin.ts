@@ -1,11 +1,10 @@
 import "server-only";
 
 import { getDb } from "@/lib/db";
-import type { AuthedUser } from "@/lib/auth-server";
 
 /**
  * Whether a Xedrion account has added the Xedruo Careers plugin in the plugin
- * marketplace. Chat answers only use Careers data for accounts that have.
+ * marketplace. Chat only searches Xedruo Careers for accounts that have.
  */
 
 export async function isCareersPluginAdded(accountId: string): Promise<boolean> {
@@ -34,13 +33,3 @@ export async function removeCareersPlugin(accountId: string): Promise<void> {
   await sql`delete from xedrion_careers_plugin where account_id = ${accountId}`;
 }
 
-/**
- * The Xedruo central identity id to send to Careers, or null when this sign-in
- * can't be matched to a Careers account. Only sessions verified with Xedruo
- * central auth carry `identity`; for those, userId is the central user id that
- * Careers stores as hireuo_accounts.xedruo_identity_id. Local Google sign-ins
- * and Android gateway tokens use other ids, so personal Careers data is off for them.
- */
-export function careersIdentityId(user: AuthedUser): string | null {
-  return user.identity ? user.userId : null;
-}

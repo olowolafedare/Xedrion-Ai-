@@ -5,50 +5,24 @@
 
 import type { CareersIntent } from "@/lib/careers-intent";
 
+/** One open job as listed on the public Xedruo Careers jobs page. */
 export type CareersJob = {
-  id: string;
   slug: string;
   title: string;
-  company: { name: string; slug: string };
-  location: string | null;
-  workplaceType: string | null;
-  employmentType: string | null;
-  salary: { min: number | null; max: number | null; currency: string | null } | null;
-  postedAt: string;
-  deadline: string | null;
-  open: boolean;
+  company: string;
+  location: string;
+  employmentType: string;
+  workplaceType: string;
+  posted: string;
   summary: string;
   url: string;
 };
 
-export type CareersApplication = {
-  id: string;
-  status: string;
-  statusLabel: string;
-  submittedAt: string;
-  updatedAt: string;
-  job: CareersJob;
-  url: string;
-};
-
-export type CareersMe =
-  | { hasAccount: false; startUrl: string }
-  | {
-      hasAccount: true;
-      candidateProfile: boolean;
-      candidateProfileComplete: boolean;
-      recruiterProfile: boolean;
-      counts: { applications: number; savedJobs: number };
-      links: { dashboard: string; applications: string; savedJobs: string; profile: string; start: string };
-    };
-
-/** What the browser shows under the answer: job or application cards with links. */
+/** What the browser shows under the answer: job cards and a link to Xedruo Careers. */
 export type CareersCards = {
   kind: CareersIntent["kind"];
   jobs?: CareersJob[];
-  applications?: CareersApplication[];
   total?: number;
-  browseUrl?: string;
-  startUrl?: string;
+  /** Link to the same search, or to the person's applications / saved jobs, on Xedruo Careers. */
+  url?: string;
 };
-
