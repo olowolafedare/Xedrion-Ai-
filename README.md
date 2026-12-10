@@ -1,6 +1,6 @@
 # Xedrion AI
 
-Xedrion AI is a worldwide AI search-and-answer application. The web application runs on Cloudflare, Neon Postgres stores the search index, answer cache, feedback, chat history and plugin connections, and the model providers are called from server-side API routes.
+Xedrion AI is a worldwide AI search-and-answer application. The web application runs on Cloudflare, Supabase PostgreSQL stores the search index, answer cache, feedback, chat history and plugin connections, and the model providers are called from server-side API routes.
 
 ## AI provider routing
 
