@@ -149,8 +149,7 @@ export async function POST(request: NextRequest) {
       await sql`
         insert into crawl_queue (url, status, priority, discovered_from, next_crawl_at, updated_at)
         values (${seed.toString()}, 'queued', 10, 'manual-or-scheduled-seed', now(), now())
-        on conflict (url) do update set
-          url = excluded.url`;
+        on conflict (url) do nothing`;
     }
 
     const visited = new Set<string>();
