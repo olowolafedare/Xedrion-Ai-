@@ -169,6 +169,7 @@ export default function Home() {
     figma: { ready: false, missing: [] },
   });
   const [providerBusy, setProviderBusy] = useState(false);
+  const [providerDatabaseReady, setProviderDatabaseReady] = useState(false);
   const [providerError, setProviderError] = useState("");
   const [googleKind, setGoogleKind] = useState("drive");
   const [googleItems, setGoogleItems] = useState<ProviderItem[]>([]);
@@ -810,6 +811,7 @@ export default function Home() {
     try {
       const status = await pluginRequest("/api/integrations/status");
       const readiness = status.providers as { google?: ProviderReadiness; figma?: ProviderReadiness } | undefined;
+      setProviderDatabaseReady(status.databaseReady === true);
       // setProviderReadiness({
       //   google: readiness?.google || { ready: false, missing: ["Readiness could not be checked"] },
       //   figma: readiness?.figma || { ready: false, missing: ["Readiness could not be checked"] },
@@ -834,6 +836,7 @@ export default function Home() {
       }
       setProviderConnections(connections);
     } catch (error) {
+      setProviderDatabaseReady(false);
       setProviderError(error instanceof Error ? error.message : "Could not load Google and Figma integrations.");
     } finally {
       setProviderBusy(false);
@@ -1156,7 +1159,7 @@ export default function Home() {
               <div className="plugin-card-top">
                 <div><strong>Figma</strong><small>Design file metadata, pages and components</small></div>
                 {/* <span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : providerReadiness.figma.ready ? "not connected" : "setup required"}</span> */}
-                <span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : providerReadiness.figma.ready || !hasAccount || providerBusy ? "not connected" : "unavailable"}</span>
+                <span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : !hasAccount || providerBusy ? "not connected" : !providerDatabaseReady ? "waiting for database" : providerReadiness.figma.ready ? "not connected" : "setup required"}</span>
               </div>
               <p>{providerConnections.figma ? "Connected as " + providerConnections.figma.display_name : "Connect Figma to inspect files that your account can access."}</p>
               <div className="plugin-card-bottom">
@@ -1166,7 +1169,7 @@ export default function Home() {
                   : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("figma")} disabled={providerBusy}>Disconnect</button>}</div>
               </div>
               {/* {!providerReadiness.figma.ready && <small className="plugin-security-note">Admin setup required: {providerReadiness.figma.missing.join(", ")}</small>} */}
-              {hasAccount && !providerBusy && !providerReadiness.figma.ready && <small className="plugin-security-note">Figma is temporarily unavailable. Please check back later.</small>}
+              {hasAccount && !providerBusy && !providerReadiness.figma.ready && <small className="plugin-security-note">{!providerDatabaseReady ? "Waiting for the production database migration. Figma Connect will activate after the database is ready." : "Figma OAuth setup is incomplete. The Figma client ID, client secret and OAuth security secrets must be configured."}</small>}
               {providerConnections.figma && <div className="plugin-tool-list">
                 <form className="plugin-connect-form" onSubmit={(event) => void loadFigmaFile(event)}>
                   <input aria-label="Figma file URL" value={figmaFileUrl} onChange={(event) => setFigmaFileUrl(event.target.value)} placeholder="Paste a Figma design or file URL" />
