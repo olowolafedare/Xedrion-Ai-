@@ -40,6 +40,8 @@ jobs:
         run: npm ci
       - name: Lint
         run: npm run lint
+        env:
+          ESLINT_USE_FLAT_CONFIG: "false"
       - name: Unit tests
         run: npm test
       - name: Production build
