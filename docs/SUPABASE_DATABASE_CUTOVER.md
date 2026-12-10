@@ -40,7 +40,8 @@ Supabase provides managed PostgreSQL, Supavisor pooling, database extensions, Au
 - [x] Supabase application schema and central-auth tables created.
 - [x] Backend extensions and security advisor checks verified.
 - [ ] Live Neon schema comparison and data export.
-- [ ] Cloudflare Hyperdrive configuration.
+- [x] Cloudflare Hyperdrive configuration created for the Supabase direct Postgres endpoint (connection cap 5; query caching disabled).
+- [x] Hyperdrive binding added to the Xedrion Worker configuration (not deployed yet).
 - [ ] Application database adapter conversion.
 - [ ] Central-auth gateway driver conversion.
 - [ ] Lockfile, migration source control, and tests.
