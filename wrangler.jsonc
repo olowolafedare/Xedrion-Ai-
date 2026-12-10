@@ -26,6 +26,18 @@
     "XEDRUO_CENTRAL_AUTH_URL": "https://auth.xedruo.com",
     "XEDRION_APP_ORIGIN": "https://xedrion-ai.xedruo.com"
   },
+  // Keep preview variables explicit so Wrangler preview can validate the config.
+  // These are non-secret settings only; credentials and database access remain separate secrets.
+  "previews": {
+    "vars": {
+      "GROQ_MODEL": "openai/gpt-oss-120b",
+      "OPENROUTER_BACKUP_MODEL": "openrouter/free",
+      "GEMINI_BACKUP_MODEL": "gemini-3.1-flash-lite",
+      "XEDRION_MODEL_NAME": "Qwen/Qwen3-8B",
+      "XEDRUO_CENTRAL_AUTH_URL": "https://auth.xedruo.com",
+      "XEDRION_APP_ORIGIN": "https://xedrion-ai.xedruo.com"
+    }
+  },
   // The app origin and callbacks must exactly match the xedrion-ai application registration in Central Auth.
   "workers_dev": true,
   "routes": [{ "pattern": "xedrion-ai.xedruo.com", "custom_domain": true }]
