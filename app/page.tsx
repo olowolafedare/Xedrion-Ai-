@@ -175,6 +175,23 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    void fetch("/api/auth/google/login/notice", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+    })
+      .then((response) => response.json().catch(() => ({})))
+      .then((payload) => {
+        if (active && payload.notice === "google_account_not_found") {
+          setAccountNotFoundNotice(true);
+        }
+      })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
     if (!showVideoGate) return;
     const started = Date.now();
     setGateCountdown(30);
