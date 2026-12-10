@@ -44,10 +44,12 @@ Supabase provides managed PostgreSQL, Supavisor pooling, database extensions, Au
 - [x] Cloudflare Hyperdrive configuration created for the Supabase direct Postgres endpoint (connection cap 5; query caching disabled).
 - [x] Hyperdrive binding added to the Xedrion Worker configuration (not deployed yet).
 - [x] Hyperdrive binding added to the Xedrion Worker configuration (not deployed yet).
-- [ ] Application database adapter conversion.
-- [ ] Central-auth gateway driver conversion.
-- [ ] Lockfile, migration source control, and tests.
-- [ ] Full CI/build/preview validation.
+- [x] Xedrion app adapter changed to Postgres.js over the Hyperdrive binding; existing tagged-template SQL call sites are retained.
+- [x] Xedruo gateway changed to the Node `pg` pool and now requires `SUPABASE_DATABASE_URL`.
+- [ ] npm lockfile regeneration and dependency installation (CI workflow added; run not yet observed).
+- [ ] Automated adapter/auth integration tests and schema reconciliation.
+- [ ] Full CI/build/preview validation (not yet confirmed).
+- [ ] Neon source data export and Supabase restore (blocked until an authorized Neon export/connection is supplied and schema/encryption compatibility is checked).
 - [ ] CTO review.
 - [ ] Owner-approved production cutover.
 
