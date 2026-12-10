@@ -5,6 +5,8 @@ import { getXedrionModelConfigs } from "@/lib/model-provider";
 import { generateWithFailover } from "@/lib/model-stream";
 import { buildTaskProfileSummary, buildUniversalTaskInstructions, classifyXedrionTask } from "@/lib/task-intelligence";
 import { detectSportsCategory, fetchStructuredSportsData } from "@/lib/sports-data";
+import { verifyUser } from "@/lib/auth-server";
+import { preparePluginToolMessages } from "@/lib/plugin-tool-orchestrator";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -832,6 +834,21 @@ export async function POST(request: NextRequest) {
       },
     ];
 
+    // Automatic plugin tool-calling. Signed-in users only; any failure falls back to ordinary generation.
+    let pluginToolsUsed = false;
+    const withPluginTools = async () => {
+      try {
+        const user = await verifyUser(request);
+        if (!user?.userId) return messages;
+        const prepared = await preparePluginToolMessages(user.userId, messages);
+        if (prepared.length > messages.length) pluginToolsUsed = true;
+        return prepared.map((m) => ({ ...m, content: m.content ?? "" }));
+      } catch (error) {
+        console.error("Xedrion plugin tools skipped:", error);
+        return messages;
+      }
+    };
+
     const preparedAt = Date.now();
     // Normal chat does not need long hidden reasoning; keep it for reports, code and complex advice.
     const reasoning: "low" | "medium" = responseMode === "normal" && !explicitLongForm && adviceDepth !== "complex" ? "low" : "medium";
@@ -849,12 +866,12 @@ export async function POST(request: NextRequest) {
     });
     const finalize = async (text: string) => {
       const finalAnswer = responseMode === "code" ? text.trim() : cleanAnswerText(text);
-      if (canUseDb && !needsWebSearch) await saveCachedAnswer(cacheQuery, finalAnswer, mergeSources(sources).slice(0, 8), 12);
+      if (canUseDb && !needsWebSearch && !pluginToolsUsed) await saveCachedAnswer(cacheQuery, finalAnswer, mergeSources(sources).slice(0, 8), 12);
       return finalAnswer;
     };
 
     if (!wantsStream) {
-      const generated = await generateWithFailover(modelConfigs, messages, responseTokenBudget, { reasoning });
+      const generated = await generateWithFailover(modelConfigs, await withPluginTools(), responseTokenBudget, { reasoning });
       if (!generated.ok) {
         const info = failureInfo(generated.rateLimited);
         return NextResponse.json({
@@ -876,7 +893,8 @@ export async function POST(request: NextRequest) {
         };
         try {
           send({ type: "start" });
-          const generated = await generateWithFailover(modelConfigs, messages, responseTokenBudget, {
+          const finalMessages = await withPluginTools();
+          const generated = await generateWithFailover(modelConfigs, finalMessages, responseTokenBudget, {
             reasoning,
             onDelta: (text) => send({ type: "delta", text }),
           });
