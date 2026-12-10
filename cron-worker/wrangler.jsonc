@@ -4,7 +4,7 @@
   "main": "src/index.js",
   "compatibility_date": "2026-11-12",
   // Times are UTC. Keep in sync with the JOBS map in src/index.js.
-  "triggers": { "crons": ["0 */3 * * *", "30 3 * * *"] },
+  "triggers": { "crons": ["* * * * *", "*/10 * * * *"] },
   "services": [
     // Calls the main app Worker directly, without going through the public URL.
     { "binding": "APP", "service": "xedrion-ai" }
