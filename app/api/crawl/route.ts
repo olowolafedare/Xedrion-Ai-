@@ -6,7 +6,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MAX_PAGES_PER_RUN = 3;
+// Keep each invocation comfortably within the 60-second route budget.
+const MAX_PAGES_PER_RUN = 4;
 const MAX_HTML_CHARS = 1_500_000;
 const USER_AGENT = "XedrionBot/0.1 (+https://xedruo.com; public-web-indexer)";
 
