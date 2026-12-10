@@ -7,6 +7,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -233,6 +234,7 @@ export const xedrionProviderConnections = pgTable(
     updatedAt: timestamptz("updated_at").notNull().defaultNow(),
   },
   (t) => [
+    primaryKey({ name: "xedrion_provider_connections_pk", columns: [t.accountId, t.provider] }),
     check("xedrion_provider_connections_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
     check("xedrion_provider_connections_provider_check", sql`${t.provider} in ('google', 'figma')`),
     index("xedrion_provider_connections_provider_idx").on(t.provider, t.updatedAt),
