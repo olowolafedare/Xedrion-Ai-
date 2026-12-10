@@ -17,6 +17,12 @@
     }
   ],
   "observability": { "enabled": true },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "1b06f0d2ce77420ca21b28115142b3e8"
+    }
+  ],
   // Non-secret settings only. Secrets (API keys, DATABASE_URL, ...) are set with `wrangler secret put`.
   "vars": {
     "GROQ_MODEL": "openai/gpt-oss-120b",
