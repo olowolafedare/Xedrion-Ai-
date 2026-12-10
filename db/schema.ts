@@ -263,3 +263,22 @@ export const xedrionSessions = pgTable(
     index("xedrion_sessions_expiry_idx").on(t.expiresAt),
   ],
 );
+
+// ---------------------------------------------------------------- Xedruo Careers plugin
+
+/**
+ * One row per Xedrion account that has added the Xedruo Careers plugin in the
+ * plugin marketplace. No tokens are stored: Careers is reached server-to-server
+ * with HIREUO_PARTNER_API_KEY. Chat only uses Careers data for accounts listed here.
+ */
+export const xedrionCareersPlugin = pgTable(
+  "xedrion_careers_plugin",
+  {
+    accountId: text("account_id").primaryKey(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("xedrion_careers_plugin_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
+  ],
+);

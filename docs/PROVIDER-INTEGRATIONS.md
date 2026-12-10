@@ -30,3 +30,19 @@ Google resources: `/api/integrations/google/resources?kind=drive|docs|gmail|cale
 Figma file inspection: `/api/integrations/figma/resources?url=<Figma-file-URL>`.
 
 The integrations are not production-ready until the OAuth applications, Worker secrets and database migration are configured, then both provider consent flows are tested end-to-end.
+
+## Xedruo Careers plugin
+
+"Xedruo Careers" appears in the plugin marketplace. When a signed-in user adds it, Xedrion can search open jobs on Xedruo Careers (hireuo.xedruo.com), show the user's applications and saved jobs, save jobs, and answer job questions in chat ("find remote accountant jobs in Lagos", "what's the status of my applications?") with job cards under the answer. Chat only uses Careers for accounts that have added the plugin; for everyone else chat is unchanged. Removing the plugin switches it all off.
+
+How it works:
+- No OAuth: Xedrion and Careers share Xedruo central sign-in. Xedrion calls the Careers partner API (`/api/partner/xedrion/v1/*`, in the xedruo-careers repo under `src/plugins/xedrion/partner`) server-to-server with `HIREUO_PARTNER_API_KEY`, sending the user's central identity id in `X-Xedruo-Identity`.
+- Personal data (applications, saved jobs) needs a Xedruo central sign-in. Local Google sign-ins and Android gateway tokens can search jobs but not see personal data.
+- Careers answers never use or fill the shared answer cache.
+
+Setup:
+1. Generate one random secret and set it as `HIREUO_PARTNER_API_KEY` on both Workers (Xedrion and Careers). Use a different value from `XEDRION_COMPANY_API_KEY`.
+2. Apply `drizzle/0005_careers_plugin.sql` to the Xedrion database (adds `xedrion_careers_plugin`, one row per account that added the plugin).
+3. Deploy Careers with the partner API before (or together with) Xedrion.
+
+Code: `lib/careers-client.ts` (calls Careers), `lib/careers-plugin.ts` (added/removed state), `lib/careers-intent.ts` (which chat messages are job questions), `lib/careers-chat.ts` (chat evidence and cards), `app/api/integrations/careers/*`, `components/CareersPluginCard.tsx`, `components/CareersCards.tsx`.
