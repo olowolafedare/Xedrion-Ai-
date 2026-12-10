@@ -1,87 +1,70 @@
 import "server-only";
 
+import { parseCareersJobs } from "@/lib/careers-parse";
+import type { CareersJob } from "@/lib/careers-types";
+
 /**
- * The single place Xedrion talks to Xedruo Careers (hireuo.xedruo.com) for the
- * "Xedruo Careers" plugin. Calls go server-to-server to Careers' partner API
- * (/api/partner/xedrion/v1/*) with HIREUO_PARTNER_API_KEY, which must match the
- * key on the Careers Worker. Never import this from browser code.
+ * Reads open jobs from the public Xedruo Careers website, the same page anyone
+ * can open at https://hireuo.xedruo.com/jobs?q=…&location=…. No API key and no
+ * changes on the Careers side: Xedrion fetches the page over the web and reads
+ * the job listings from it. Never import this from browser code.
  */
 
 const DEFAULT_ORIGIN = "https://hireuo.xedruo.com";
 const TIMEOUT_MS = 12_000;
 
-import type { CareersApplication, CareersJob, CareersMe } from "@/lib/careers-types";
+export type { CareersJob };
 
-export type { CareersApplication, CareersJob, CareersMe };
+export type JobSearch = {
+  q?: string;
+  location?: string | null;
+  workplace?: "remote" | "hybrid" | "onsite" | null;
+  type?: "full_time" | "part_time" | "contract" | "internship" | "freelance" | "temporary" | null;
+};
 
-export type CareersResult<T> = { ok: true; data: T } | { ok: false; status: number; error: string; code?: string };
+export type JobSearchResult = { ok: true; jobs: CareersJob[]; url: string } | { ok: false; error: string; url: string };
 
-const UNAVAILABLE = "Xedruo Careers is temporarily unavailable. Please try again later.";
+const EMPLOYMENT_LABELS: Record<string, string> = {
+  full_time: "Full-time", part_time: "Part-time", contract: "Contract",
+  internship: "Internship", temporary: "Temporary", freelance: "Freelance",
+};
+const WORKPLACE_LABELS: Record<string, string> = { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" };
 
-function config() {
-  const key = process.env.HIREUO_PARTNER_API_KEY?.trim();
-  if (!key) return null;
-  const origin = (process.env.XEDRUO_CAREERS_ORIGIN?.trim() || DEFAULT_ORIGIN).replace(/\/+$/, "");
-  return { key, origin };
-}
-
-/** Where Xedruo Careers lives, for links such as "create your career profile". */
+/** Where Xedruo Careers lives. */
 export function careersOrigin(): string {
   return (process.env.XEDRUO_CAREERS_ORIGIN?.trim() || DEFAULT_ORIGIN).replace(/\/+$/, "");
 }
 
-export function isCareersConfigured(): boolean {
-  return config() !== null;
+/** The public Xedruo Careers search page for these filters, as a person would open it. */
+export function careersSearchUrl(search: JobSearch): string {
+  const url = new URL("/jobs", careersOrigin());
+  if (search.q?.trim()) url.searchParams.set("q", search.q.trim().slice(0, 100));
+  if (search.location?.trim()) url.searchParams.set("location", search.location.trim().slice(0, 100));
+  // The page has one "type" filter: an employment type, or "Remote".
+  if (search.type) url.searchParams.set("type", EMPLOYMENT_LABELS[search.type]);
+  else if (search.workplace === "remote") url.searchParams.set("type", "Remote");
+  return url.toString();
 }
 
-export async function careersRequest<T>(
-  path: string,
-  options: { identityId?: string | null; method?: "GET" | "POST" | "DELETE"; query?: Record<string, string | undefined>; body?: unknown } = {},
-): Promise<CareersResult<T>> {
-  const settings = config();
-  if (!settings) {
-    console.error("HIREUO_PARTNER_API_KEY is not configured; the Xedruo Careers plugin is off.");
-    return { ok: false, status: 503, error: UNAVAILABLE };
-  }
-
-  const url = new URL("/api/partner/xedrion/v1/" + path.replace(/^\/+/, ""), settings.origin);
-  for (const [name, value] of Object.entries(options.query || {})) {
-    if (value) url.searchParams.set(name, value);
-  }
-
-  let response: Response;
+export async function searchCareersJobs(search: JobSearch): Promise<JobSearchResult> {
+  const url = careersSearchUrl(search);
+  let html: string;
   try {
-    response = await fetch(url, {
-      method: options.method || "GET",
+    const response = await fetch(url, {
       cache: "no-store",
-      redirect: "error",
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: {
-        authorization: "Bearer " + settings.key,
-        accept: "application/json",
-        ...(options.identityId ? { "x-xedruo-identity": options.identityId } : {}),
-        ...(options.body !== undefined ? { "content-type": "application/json" } : {}),
-      },
-      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      headers: { accept: "text/html" },
     });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    html = await response.text();
   } catch (error) {
-    console.error("Xedruo Careers request failed:", error instanceof Error ? error.message : error);
-    return { ok: false, status: 502, error: UNAVAILABLE };
+    console.error("Xedruo Careers jobs page could not be read:", error instanceof Error ? error.message : error);
+    return { ok: false, error: "Xedruo Careers is temporarily unavailable. Please try again later.", url };
   }
 
-  const payload = (await response.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 503 || response.status >= 500) {
-      // Key mismatch or Careers-side setup problem: log it, show users a plain message.
-      console.error("Xedruo Careers partner API returned", response.status);
-      return { ok: false, status: response.status === 401 ? 502 : response.status, error: UNAVAILABLE };
-    }
-    return {
-      ok: false,
-      status: response.status,
-      error: typeof payload?.error === "string" ? payload.error : "Xedruo Careers could not complete this request.",
-      code: typeof payload?.code === "string" ? payload.code : undefined,
-    };
-  }
-  return { ok: true, data: (payload || {}) as T };
+  let jobs = parseCareersJobs(html, careersOrigin());
+  // The page can only filter "Remote"; narrow hybrid/on-site (or remote plus a job type) here.
+  const workplace = search.workplace ? WORKPLACE_LABELS[search.workplace].toLowerCase() : "";
+  if (workplace) jobs = jobs.filter((job) => job.workplaceType.toLowerCase() === workplace || job.location.toLowerCase() === workplace);
+  return { ok: true, jobs, url };
 }
