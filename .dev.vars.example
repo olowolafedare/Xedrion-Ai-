@@ -1,7 +1,7 @@
 # Copy to .dev.vars (git-ignored) for `npm run preview` (local Workers runtime).
 NEXTJS_ENV=development
 # Plus the same secrets you keep in .env.local, e.g.:
-# DIRECT_DATABASE_URL=Added By Bright Emmanuel Emeka
+# SUPABASE_DATABASE_URL=\n# SUPABASE_DIRECT_DATABASE_URL= (migration runner only)
 # GROQ_API_KEY=
 # LANGSEARCH_API_KEY=
 # CRON_SECRET=
