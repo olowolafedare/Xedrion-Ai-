@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const MAX_PAGES_PER_RUN = 3;
-const MAX_HTML_CHARS = 1_500_000;
+const MAX_HTML_BYTES = 1_500_000;
 const USER_AGENT = "XedrionBot/0.1 (+https://xedruo.com; public-web-indexer)";
 
 function isBlockedHost(hostname: string) {
@@ -68,6 +68,35 @@ function extractPage(html: string, pageUrl: string) {
   return { title: title || pageUrl, description, content, language, links: [...new Set(links)] };
 }
 
+async function readTextLimited(response: Response, maxBytes: number): Promise<string> {
+  if (!response.body) throw new Error("Response body is unavailable.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let totalBytes = 0;
+  let text = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        await reader.cancel("Response exceeded the configured size limit.").catch(() => undefined);
+        throw new Error("Response is too large.");
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    return text;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function discardResponse(response: Response) {
+  await response.body?.cancel().catch(() => undefined);
+}
+
 async function robotsAllows(url: URL): Promise<boolean> {
   try {
     const robotsUrl = new URL("/robots.txt", url.origin);
@@ -76,9 +105,15 @@ async function robotsAllows(url: URL): Promise<boolean> {
       signal: AbortSignal.timeout(5000),
       redirect: "manual",
     });
-    if (response.status === 404) return true;
-    if (!response.ok) return false;
-    const text = (await response.text()).slice(0, 100_000);
+    if (response.status === 404) {
+      await discardResponse(response);
+      return true;
+    }
+    if (!response.ok) {
+      await discardResponse(response);
+      return false;
+    }
+    const text = await readTextLimited(response, 100_000);
     let applies = false;
     const disallow: string[] = [];
     for (const rawLine of text.split(/\r?\n/)) {
@@ -110,6 +145,7 @@ async function fetchPublicHtml(startUrl: URL) {
       redirect: "manual",
     });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
+      await discardResponse(response);
       const location = response.headers.get("location");
       if (!location) throw new Error("Invalid redirect.");
       const next = normalizeUrl(location, current.toString());
@@ -117,12 +153,21 @@ async function fetchPublicHtml(startUrl: URL) {
       current = next;
       continue;
     }
-    if (!response.ok) throw new Error("Page returned HTTP " + response.status);
+    if (!response.ok) {
+      await discardResponse(response);
+      throw new Error("Page returned HTTP " + response.status);
+    }
     const contentType = response.headers.get("content-type") || "";
-    if (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) throw new Error("Not an HTML page.");
+    if (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml")) {
+      await discardResponse(response);
+      throw new Error("Not an HTML page.");
+    }
     const length = Number(response.headers.get("content-length") || 0);
-    if (length > MAX_HTML_CHARS) throw new Error("Page is too large.");
-    const html = (await response.text()).slice(0, MAX_HTML_CHARS);
+    if (length > MAX_HTML_BYTES) {
+      await discardResponse(response);
+      throw new Error("Page is too large.");
+    }
+    const html = await readTextLimited(response, MAX_HTML_BYTES);
     return { url: current, html };
   }
   throw new Error("Too many redirects.");
