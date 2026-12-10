@@ -40,7 +40,9 @@ Supabase provides managed PostgreSQL, Supavisor pooling, database extensions, Au
 - [x] Supabase application schema and central-auth tables created.
 - [x] Backend extensions and security advisor checks verified.
 - [ ] Live Neon schema comparison and data export.
+- [x] Dedicated `xedrion_runtime` database login created (non-superuser, no database/role creation; RLS bypass limited by explicit table grants; server-side only).
 - [x] Cloudflare Hyperdrive configuration created for the Supabase direct Postgres endpoint (connection cap 5; query caching disabled).
+- [x] Hyperdrive binding added to the Xedrion Worker configuration (not deployed yet).
 - [x] Hyperdrive binding added to the Xedrion Worker configuration (not deployed yet).
 - [ ] Application database adapter conversion.
 - [ ] Central-auth gateway driver conversion.
@@ -49,4 +51,4 @@ Supabase provides managed PostgreSQL, Supavisor pooling, database extensions, Au
 - [ ] CTO review.
 - [ ] Owner-approved production cutover.
 
-No production secrets, traffic routing, or production deployments are changed by this branch at this stage.
+The Hyperdrive origin credential is stored in Cloudflare's write-only Hyperdrive configuration; it is not committed to Git. The runtime role bypasses RLS because current backend access is server-side and uses application-level account scoping; never expose this connection to a browser. The database role's connection/query path has not yet been smoke-tested from a Worker. No production traffic routing or deployment has been changed.
