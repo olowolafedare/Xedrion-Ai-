@@ -7,3 +7,4 @@ node_modules/
 .wrangler/
 cloudflare-env.d.ts
 *.log
+/xedrion-integration-encryption-key.env

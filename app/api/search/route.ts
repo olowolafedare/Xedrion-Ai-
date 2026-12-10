@@ -62,7 +62,13 @@ function shouldSearchWeb(query: string): boolean {
   const timeSensitive = /\b(latest|most recent|current|currently|right now|today|tonight|this morning|yesterday|breaking|real[- ]time|live|news|weather|forecast|exchange rate|stock price|market price|open now|traffic|score|scores|last match|last result|standings|league table|election|elections|voting|vote|polls|presidential race|general election|election results|results declared)\b/i.test(q);
   const sportsResearchIntent = isSportsQuery(q) && /\b(result|score|match|fixture|played|won|lost|draw|versus|vs|table|standings|stats|statistics)\b/i.test(q);
   const electionResearchIntent = isElectionQuery(q);
-  return explicitResearch || timeSensitive || sportsResearchIntent || electionResearchIntent || /^(please )?(search|browse|research|look up|find online)\b/i.test(q);
+  // Automatically verify ordinary factual questions and research-style prompts online.
+  // Keep conversational, creative-writing and generation requests on the fast model path.
+  const factualQuestion = /^(who|what|when|where|which|whose|whom|why|how many|how much|how old|how long|is|are|was|were|does|do|did|can|could|will|would|has|have)\b/i.test(q);
+  const researchExplanation = /^(explain|define|compare|contrast|review|summarize|summarise|analyse|analyze|evaluate|what are the (causes|effects|benefits|risks|advantages|disadvantages)|tell me about)\b/i.test(q);
+  const creativeRequest = /^(write|draft|compose|create|generate|make|design|draw|imagine)\b/i.test(q);
+  const automaticResearchIntent = !creativeRequest && (factualQuestion || researchExplanation);
+  return explicitResearch || timeSensitive || sportsResearchIntent || electionResearchIntent || automaticResearchIntent || /^(please )?(search|browse|research|look up|find online)\b/i.test(q);
 }
 
 function isSportsQuery(query: string): boolean {
