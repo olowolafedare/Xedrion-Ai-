@@ -46,3 +46,6 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: "postgres://postgres:postgres@127.0.0.1:5432/postgres"
