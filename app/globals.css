@@ -500,3 +500,18 @@ html, body, button, input, textarea, select {
 .plugin-mcp-intro p{font-size:12px;color:#666;line-height:1.5;margin:0}
 @media(max-width:900px){.plugin-market-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.plugin-market-grid{grid-template-columns:1fr}.plugin-market-card{padding:14px}.plugin-tabs{gap:3px}.plugin-tabs button{padding:8px 9px;font-size:11px}}
+
+/* Integration cards are fully keyboard/touch discoverable; details work on narrow screens too. */
+.plugin-market-card[role="button"]{cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+.plugin-market-card[role="button"]:hover,.plugin-market-card[role="button"]:focus-visible{border-color:#888;background:#303030;outline:none}
+.plugin-market-card[role="button"]:focus-visible{box-shadow:0 0 0 2px #aaa}
+.plugin-market-card .plugin-market-action{width:100%;margin-top:8px}
+.plugin-details-backdrop{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:18px;background:#000b}
+.plugin-details-dialog{position:relative;width:min(100%,480px);max-height:min(82dvh,680px);overflow:auto;padding:26px;border:1px solid #555;border-radius:18px;background:#252525;box-shadow:0 24px 70px #0009}
+.plugin-details-dialog h2{margin:8px 0;font-size:22px}
+.plugin-details-dialog>p{color:#c5c5c5;font-size:13px;line-height:1.7}
+.plugin-details-close{position:absolute;right:14px;top:12px;width:34px;height:34px;border:0;border-radius:50%;background:#383838;color:#fff;font-size:22px;cursor:pointer}
+.plugin-setup-warning,.plugin-setup-copy,.plugin-setup-success{padding:12px 14px;border:1px solid #555;border-radius:12px;background:#303030}
+.plugin-setup-warning{border-color:#806b45;color:#f0dfbd!important}
+.plugin-setup-success{border-color:#557455;color:#cce8cc!important}
+@media(max-width:600px){.plugin-details-backdrop{align-items:end;padding:10px}.plugin-details-dialog{width:100%;max-height:88dvh;border-radius:18px 18px 12px 12px;padding:22px 18px}}
