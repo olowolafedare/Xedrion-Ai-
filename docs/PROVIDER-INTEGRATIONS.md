@@ -22,7 +22,7 @@ Figma uses `current_user:read`, `file_metadata:read` and `file_content:read` sco
 
 ## Database and security
 
-Apply `drizzle/0004_provider_connections.sql` to the same Neon database used by Xedrion. The migration is additive and uses a separate table for Google and Figma, so it does not conflict with the existing GitHub connection table.
+Apply `drizzle/0004_provider_connections.sql` to the Xedrion Supabase PostgreSQL project. The migration is additive and uses a separate table for Google and Figma, so it does not conflict with the existing GitHub connection table.
 
 Generate a high-entropy random state secret and a separate base64-encoded 32-byte encryption key. Store both only in Cloudflare Worker secrets; do not commit them or send them in chat. Callback URLs default from `XEDRION_APP_ORIGIN`, currently `https://xedrion-ai.xedruo.com`. Explicit callback overrides are optional.
 
