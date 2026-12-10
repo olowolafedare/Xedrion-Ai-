@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Lint and production build
+    name: Tests, lint, and production build
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,6 +28,8 @@ jobs:
           node-version: 22
       - name: Install dependencies
         run: npm install --no-audit --no-fund
+      - name: Tests
+        run: npm test
       - name: Lint
         env:
           ESLINT_USE_FLAT_CONFIG: false
