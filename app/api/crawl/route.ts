@@ -6,7 +6,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-const MAX_PAGES_PER_RUN = 3;
+// Keep each invocation comfortably within the 60-second route budget.
+const MAX_PAGES_PER_RUN = 4;
 const MAX_HTML_CHARS = 1_500_000;
 const USER_AGENT = "XedrionBot/0.1 (+https://xedruo.com; public-web-indexer)";
 
@@ -141,16 +142,14 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const rawSeeds = Array.isArray(body.seeds) ? body.seeds : [];
-    const seeds = rawSeeds.slice(0, 3).map((value: unknown) => typeof value === "string" ? normalizeUrl(value) : null).filter((value: URL | null): value is URL => value !== null);
+    const seeds = rawSeeds.slice(0, 20).map((value: unknown) => typeof value === "string" ? normalizeUrl(value) : null).filter((value: URL | null): value is URL => value !== null);
     if (!seeds.length) return NextResponse.json({ error: "Send seeds as an array of public http/https URLs." }, { status: 400 });
 
     for (const seed of seeds) {
       await sql`
         insert into crawl_queue (url, status, priority, discovered_from, next_crawl_at, updated_at)
         values (${seed.toString()}, 'queued', 10, 'manual-or-scheduled-seed', now(), now())
-        on conflict (url) do update set
-          status = 'queued', priority = 10, discovered_from = excluded.discovered_from,
-          next_crawl_at = now(), updated_at = now()`;
+        on conflict (url) do nothing`;
     }
 
     const visited = new Set<string>();
@@ -194,7 +193,7 @@ export async function POST(request: NextRequest) {
           skipped.push({ url: normalized, reason });
           await sql`
             update crawl_queue set status = 'done', attempts = ${attempts}, last_error = ${reason},
-              next_crawl_at = now() + interval '7 days', updated_at = now()
+              next_crawl_at = now() + interval '1 hour', updated_at = now()
             where id = ${job.id}`;
           continue;
         }
