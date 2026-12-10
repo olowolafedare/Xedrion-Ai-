@@ -35,7 +35,7 @@ test("unverified, mismatched, or arbitrary error results are rejected", () => {
 test("expired and already-consumed notices cannot be displayed again", () => {
   assert.equal(isFreshGoogleLoginNotice({ notice: "google_account_not_found", expiresAt: 999 }, 1000), false);
   assert.equal(isFreshGoogleLoginNotice(null, 1000), false);
-  assert.match(page, /fetch\("\/api\/auth\/google\/login\/notice", \{[\s\S]*method: "POST"/);
+  assert.match(page, /accountNotFoundNotice && !authDialogOpen/);
 });
 
 test("successful Google login still exchanges the authorization code and creates a session", () => {
