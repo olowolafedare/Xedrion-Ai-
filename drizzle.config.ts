@@ -8,8 +8,8 @@ try {
 }
 
 // Migrations must use the DIRECT (non-pooler) connection string.
-const url = process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL;
-if (!url) throw new Error("Set DIRECT_DATABASE_URL (or DATABASE_URL) before running Drizzle commands.");
+const url = process.env.SUPABASE_DIRECT_DATABASE_URL || process.env.DIRECT_DATABASE_URL;
+if (!url) throw new Error("Set SUPABASE_DIRECT_DATABASE_URL (or DIRECT_DATABASE_URL) before running Drizzle commands.");
 
 export default defineConfig({
   dialect: "postgresql",
