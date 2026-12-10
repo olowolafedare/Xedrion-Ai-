@@ -1,6 +1,6 @@
 // Scheduled jobs for Xedrion AI. Each schedule calls a protected route on the app Worker.
 const JOBS = {
-  "0 3 * * *": "/api/cron/crawl", // daily crawl
+  "0 */3 * * *": "/api/cron/crawl", // refresh the public knowledge index every three hours
   "30 3 * * *": "/api/feedback/evaluate", // daily feedback evaluation
 };
 
