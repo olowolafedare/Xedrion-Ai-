@@ -6,8 +6,8 @@ Remove the Neon dependency from both Xedrion's application database and the Xedr
 
 ## Runtime topology
 
-- **Xedrion application (Cloudflare Workers / OpenNext):** use Cloudflare Hyperdrive to provide a Worker-compatible PostgreSQL connection to Supabase's Supavisor endpoint. Do not assume a direct TCP Postgres socket is available from the Worker runtime.
-- **Xedruo central authentication gateway (Vercel Node.js):** use a standard Node PostgreSQL driver against Supabase's Supavisor endpoint. Preserve the existing transaction boundaries, row locks, PKCE/OAuth state handling, and session revocation behavior.
+- **Xedrion application (Cloudflare Workers / OpenNext):** use Cloudflare Hyperdrive with Supabase's **direct PostgreSQL connection string**. Hyperdrive supplies connection pooling for Workers; Cloudflare's Supabase guide specifically says not to use Supavisor's pooled connection string for this topology. The Hyperdrive configuration needs the database host, port, database name, username, and password.
+- **Xedruo central authentication gateway (Vercel Node.js):** use a standard Node PostgreSQL driver against Supabase's Supavisor endpoint (transaction/session mode chosen after verifying gateway transaction requirements). Preserve the existing transaction boundaries, row locks, PKCE/OAuth state handling, and session revocation behavior.
 - **Drizzle migrations:** use a direct PostgreSQL connection from a trusted migration runner/IDE. Never use the application pooler URL for migration operations that require session-level behavior.
 - **Application security:** database credentials remain server-side. No Supabase service-role or database password may enter browser bundles or NEXT_PUBLIC variables.
 
