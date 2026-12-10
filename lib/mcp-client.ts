@@ -59,24 +59,34 @@ function validateUrl(raw: string): URL {
     /^\d{1,3}(\.\d{1,3}){3}$/.test(host) ||
     host.includes(":")
   ) {
-    throw new Error("This MCP host is not allowed.");
+    throw new Error(
+      "This plugin's address is no longer allowed. Remove it and add it again with a public https:// address.",
+    );
   }
 
   return url;
 }
 
 async function assertPublicHost(url: URL): Promise<void> {
-  const records = await lookup(url.hostname, {
-    all: true,
-    verbatim: true,
-  });
+  let records: { address: string }[];
+
+  try {
+    records = await lookup(url.hostname, {
+      all: true,
+      verbatim: true,
+    });
+  } catch {
+    throw new Error(
+      "We couldn't find a server at that address. Check the URL and try again.",
+    );
+  }
 
   if (
     !records.length ||
     records.some((record) => isPrivateAddress(record.address))
   ) {
     throw new Error(
-      "MCP server host resolves to a private or reserved network address.",
+      "That address points to a private network, which isn't allowed. Use a public https:// address.",
     );
   }
 }
@@ -101,7 +111,7 @@ function parseRpc(text: string): Record<string, unknown> {
     }
   }
 
-  throw new Error("MCP server returned an unsupported response.");
+  throw new Error("The plugin server sent a response Xedrion couldn't read.");
 }
 
 async function rpc(
@@ -129,15 +139,37 @@ async function rpc(
       method,
       params,
     }),
+  }).catch((error: unknown) => {
+    // Network failures and timeouts would otherwise surface raw text such as "fetch failed".
+    if (
+      error instanceof Error &&
+      (error.name === "TimeoutError" || error.name === "AbortError")
+    ) {
+      throw new Error(
+        "The plugin server took too long to respond. Try again later.",
+      );
+    }
+
+    throw new Error(
+      "Xedrion couldn't reach the plugin server. Check the address or try again later.",
+    );
   });
 
   if (response.status >= 300 && response.status < 400) {
-    throw new Error("MCP server redirects are blocked.");
+    throw new Error(
+      "The plugin server tried to redirect, which isn't allowed. Remove and re-add the plugin with its final address.",
+    );
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(
+      "The plugin server refused the request. It may require its own sign-in, which Xedrion plugins don't support yet.",
+    );
   }
 
   if (!response.ok) {
     throw new Error(
-      `MCP server returned HTTP ${response.status}.`,
+      `The plugin server responded with an error (status ${response.status}). Try again later.`,
     );
   }
 

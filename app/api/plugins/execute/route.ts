@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
 
   if (!sql) {
     return NextResponse.json(
-      { error: "Plugin service is not configured." },
+      { error: "Plugins are temporarily unavailable. Please try again later." },
       { status: 503 },
     );
   }

@@ -27,7 +27,8 @@ function readFigmaFileKey(raw: string): string {
 
 async function getFigmaAccessToken(accountId: string) {
   const sql = getDb();
-  if (!sql) throw new Error("Integration database is not configured.");
+  // if (!sql) throw new Error("Integration database is not configured.");
+  if (!sql) throw new Error("Figma is temporarily unavailable. Please try again later.");
   const rows = await sql`select access_token_encrypted, refresh_token_encrypted, expires_at
     from xedrion_provider_connections where account_id = ${accountId} and provider = 'figma' limit 1`;
   const row = rows[0] as StoredConnection | undefined;
@@ -79,7 +80,8 @@ export async function GET(request: NextRequest) {
       const message = response.status === 401
         ? "Figma authorization is no longer valid. Reconnect Figma."
         : response.status === 403
-          ? "Figma could not access this file. Check file sharing and the file_content:read permission."
+          // ? "Figma could not access this file. Check file sharing and the file_content:read permission."
+          ? "Figma could not access this file. Make sure it is shared with your Figma account."
           : response.status === 404
             ? "Figma file not found or not shared with this account."
             : "Figma could not load this file right now.";

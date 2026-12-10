@@ -64,7 +64,7 @@ function isPrivateAddress(address: string): boolean {
 
 function validateServerUrl(raw: unknown): URL {
   if (typeof raw !== "string" || raw.length > 2048) {
-    throw new Error("Enter a valid public HTTPS MCP server URL.");
+    throw new Error("Enter a valid https:// server address.");
   }
 
   let url: URL;
@@ -72,7 +72,9 @@ function validateServerUrl(raw: unknown): URL {
   try {
     url = new URL(raw);
   } catch {
-    throw new Error("Enter a valid MCP server URL.");
+    throw new Error(
+      "Enter a valid https:// server address, for example https://example.com/mcp.",
+    );
   }
 
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
@@ -84,7 +86,7 @@ function validateServerUrl(raw: unknown): URL {
     (url.port && url.port !== "443")
   ) {
     throw new Error(
-      "MCP servers must use public HTTPS on the standard port.",
+      "Use a secure https:// address without a port number or login details.",
     );
   }
 
@@ -97,7 +99,7 @@ function validateServerUrl(raw: unknown): URL {
     isIP(host) !== 0
   ) {
     throw new Error(
-      "Private, local, and IP-address hosts are not allowed.",
+      "Local addresses and bare IP addresses aren't supported. Use the server's public https:// web address.",
     );
   }
 
@@ -105,17 +107,25 @@ function validateServerUrl(raw: unknown): URL {
 }
 
 async function assertPublicHost(url: URL): Promise<void> {
-  const records = await lookup(url.hostname, {
-    all: true,
-    verbatim: true,
-  });
+  let records: { address: string }[];
+
+  try {
+    records = await lookup(url.hostname, {
+      all: true,
+      verbatim: true,
+    });
+  } catch {
+    throw new Error(
+      "We couldn't find a server at that address. Check the URL and try again.",
+    );
+  }
 
   if (
     !records.length ||
     records.some((record) => isPrivateAddress(record.address))
   ) {
     throw new Error(
-      "MCP server host resolves to a private or reserved network address.",
+      "That address points to a private network, which isn't allowed. Use a public https:// address.",
     );
   }
 }
@@ -137,7 +147,7 @@ async function auth(request: NextRequest) {
   if (!sql) {
     return {
       error: NextResponse.json(
-        { error: "Plugin service is not configured on the server." },
+        { error: "Plugins are temporarily unavailable. Please try again later." },
         { status: 503 },
       ),
     } as const;
@@ -175,7 +185,9 @@ function parseRpc(text: string): Record<string, unknown> {
     }
   }
 
-  throw new Error("The MCP server returned an unsupported response.");
+  throw new Error(
+    "That address didn't respond like an MCP server. Check that the URL points to the server's MCP endpoint (it often ends in /mcp).",
+  );
 }
 
 async function rpc(
@@ -200,15 +212,37 @@ async function rpc(
       method,
       params,
     }),
+  }).catch((error: unknown) => {
+    // Network failures and timeouts would otherwise surface raw text such as "fetch failed".
+    if (
+      error instanceof Error &&
+      (error.name === "TimeoutError" || error.name === "AbortError")
+    ) {
+      throw new Error(
+        "The plugin server took too long to respond. Try again later.",
+      );
+    }
+
+    throw new Error(
+      "Xedrion couldn't reach the plugin server. Check the address or try again later.",
+    );
   });
 
   if (response.status >= 300 && response.status < 400) {
-    throw new Error("MCP server redirects are not allowed.");
+    throw new Error(
+      "That address redirects somewhere else. Use the final server address instead.",
+    );
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(
+      "This server requires its own sign-in, which Xedrion plugins don't support yet.",
+    );
   }
 
   if (!response.ok) {
     throw new Error(
-      `MCP server returned HTTP ${response.status}.`,
+      `The plugin server responded with an error (status ${response.status}). Try again later.`,
     );
   }
 
