@@ -4,17 +4,16 @@ import { cache } from "react";
 
 type HyperdriveEnv = { HYPERDRIVE?: { connectionString: string } };
 
-const createClient = cache((url: string): Sql => postgres(url, {
+const createClient = cache((url: string): Sql<any> => postgres(url, {
   max: 1,
   fetch_types: false,
   connection: { application_name: "xedrion-ai-worker" },
-}));
+}) as unknown as Sql<any>);
 
 /**
  * Resolve the Supabase connection from Cloudflare Hyperdrive in production.
- * Local development may use SUPABASE_DATABASE_URL. DATABASE_URL is retained
- * only as a local compatibility fallback; production Worker traffic must use
- * the explicitly configured Hyperdrive binding.
+ * Local development may use SUPABASE_DATABASE_URL. Production Worker traffic
+ * must use the explicitly configured Supabase Hyperdrive binding.
  */
 function connectionString(): string | null {
   try {
@@ -41,7 +40,7 @@ export function isDbConfigured(): boolean {
  * Existing sql`...` call sites remain parameterized without rewriting each
  * query. Hyperdrive performs connection pooling; keep the Worker client small.
  */
-export function getDb(): Sql | null {
+export function getDb(): Sql<any> | null {
   const url = connectionString();
   if (!url) return null;
   return createClient(url);
