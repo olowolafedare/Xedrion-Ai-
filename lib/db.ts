@@ -1,9 +1,14 @@
 import postgres, { type Sql } from "postgres";
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { cache } from "react";
 
 type HyperdriveEnv = { HYPERDRIVE?: { connectionString: string } };
 
-let client: Sql | null = null;
+const createClient = cache((url: string): Sql => postgres(url, {
+  max: 1,
+  fetch_types: false,
+  connection: { application_name: "xedrion-ai-worker" },
+}));
 
 /**
  * Resolve the Supabase connection from Cloudflare Hyperdrive in production.
@@ -39,12 +44,5 @@ export function isDbConfigured(): boolean {
 export function getDb(): Sql | null {
   const url = connectionString();
   if (!url) return null;
-  if (!client) {
-    client = postgres(url, {
-      max: 1,
-      fetch_types: false,
-      connection: { application_name: "xedrion-ai-worker" },
-    });
-  }
-  return client;
+  return createClient(url);
 }
