@@ -22,7 +22,6 @@ function connectionString(): string | null {
 
   return (
     process.env.SUPABASE_DATABASE_URL?.trim() ||
-    process.env.DATABASE_URL?.trim() ||
     null
   );
 }
