@@ -43,6 +43,13 @@
       "when": 1796755400000,
       "tag": "0005_careers_plugin",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796972877374,
+      "tag": "0006_quick_odin",
+      "breakpoints": true
     }
   ]
 }
