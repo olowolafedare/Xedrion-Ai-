@@ -10,6 +10,7 @@ type RegistrationCookie = {
   accountId: string;
   xedruoId: string;
   continuationToken: string;
+  phoneNumber: string;
   expiresAt: number;
 };
 
@@ -28,6 +29,8 @@ export function openRegistration(value: string | undefined) {
       typeof parsed.accountId !== "string" ||
       typeof parsed.xedruoId !== "string" ||
       typeof parsed.continuationToken !== "string" ||
+      typeof parsed.phoneNumber !== "string" ||
+      !/^\+[1-9]\d{7,14}$/.test(parsed.phoneNumber) ||
       typeof parsed.expiresAt !== "number" ||
       parsed.expiresAt <= Date.now()
     ) return null;

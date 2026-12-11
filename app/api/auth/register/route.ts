@@ -13,14 +13,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
-  const previous = openRegistration(request.cookies.get(REGISTRATION_COOKIE)?.value);
-  if (previous) {
-    return NextResponse.json(
-      { success: true, next: "google_link", xedruoId: previous.xedruoId },
-      { status: 201, headers: { "Cache-Control": "no-store" } },
-    );
-  }
-
   const body = await request.json().catch(() => null);
   const countryCode = typeof body?.countryCode === "string"
     ? body.countryCode.trim().toUpperCase()
@@ -49,6 +41,17 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Reuse a pending registration only when it belongs to the phone number
+  // submitted in this request. A stale cookie for another account must never
+  // silently redirect a new signup into the previous Google-link flow.
+  const previous = openRegistration(request.cookies.get(REGISTRATION_COOKIE)?.value);
+  if (previous?.phoneNumber === normalizedPhoneNumber) {
+    return NextResponse.json(
+      { success: true, next: "google_link", xedruoId: previous.xedruoId },
+      { status: 201, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   let failureStage = "central_auth_register";
 
   try {
@@ -72,13 +75,14 @@ export async function POST(request: NextRequest) {
       accountId: result.user.id,
       xedruoId: result.user.xedruoId,
       continuationToken: result.registration.continuationToken,
+      phoneNumber: normalizedPhoneNumber,
     };
     const response = NextResponse.json(
       { success: true, next: "google_link", xedruoId: result.user.xedruoId },
       { status: 201, headers: { "Cache-Control": "no-store" } },
     );
 
-      failureStage = "seal_registration_cookie";
+    failureStage = "seal_registration_cookie";
     response.cookies.set(REGISTRATION_COOKIE, sealRegistration(registration), registrationCookieOptions());
     return response;
   } catch (error) {
