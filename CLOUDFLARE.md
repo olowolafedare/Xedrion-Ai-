@@ -1,6 +1,6 @@
 # Deploying Xedrion AI on Cloudflare Workers
 
-The app runs as a Worker using the OpenNext adapter (`@opennextjs/cloudflare`). A second tiny Worker (`cron-worker/`) runs the daily scheduled jobs. The database is Supabase PostgreSQL, accessed by the app Worker through the configured Cloudflare Hyperdrive binding.
+The app runs as a Worker using the OpenNext adapter (`@opennextjs/cloudflare`). A second tiny Worker (`cron-worker/`) runs the daily scheduled jobs. The database is Neon.
 
 ## One-time setup
 
@@ -10,7 +10,7 @@ The app runs as a Worker using the OpenNext adapter (`@opennextjs/cloudflare`). 
 4. Set secrets on the app Worker. Each command prompts for the value:
 
 ```
-Production database access is supplied by the HYPERDRIVE binding in wrangler.jsonc. For local development only, set SUPABASE_DATABASE_URL in .dev.vars.
+npx wrangler secret put DATABASE_URL        # pooled Neon string
 npx wrangler secret put GROQ_API_KEY
 npx wrangler secret put LANGSEARCH_API_KEY
 npx wrangler secret put CRON_SECRET
@@ -80,4 +80,4 @@ Set these secrets on the Xedrion app Worker (never expose them in browser variab
 - `GITHUB_CLIENT_SECRET`: OAuth App client secret.
 - `XEDRION_GITHUB_TOKEN_ENCRYPTION_KEY`: a base64-encoded random 32-byte key. Generate one with `openssl rand -base64 32`.
 
-Apply migration `drizzle/0003_github_plugin.sql` to the Supabase PostgreSQL project before deploying. The first release requests GitHub `read:user` and `repo` OAuth scopes to list public and private repositories. Important: GitHub's classic OAuth `repo` scope is broad and can grant write access at the token level, even though Xedrion's API in this release only performs read operations and exposes no repository writes, commits, or pull-request merges. Use this only if you accept that permission trade-off. A GitHub App with granular read-only repository permissions is the preferred follow-up. Users can disconnect from the Plugin marketplace or revoke Xedrion from GitHub Settings.
+Apply migration `drizzle/0003_github_plugin.sql` to Neon before deploying. The first release requests GitHub `read:user` and `repo` OAuth scopes to list public and private repositories. Important: GitHub's classic OAuth `repo` scope is broad and can grant write access at the token level, even though Xedrion's API in this release only performs read operations and exposes no repository writes, commits, or pull-request merges. Use this only if you accept that permission trade-off. A GitHub App with granular read-only repository permissions is the preferred follow-up. Users can disconnect from the Plugin marketplace or revoke Xedrion from GitHub Settings.

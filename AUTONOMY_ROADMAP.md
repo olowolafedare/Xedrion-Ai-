@@ -54,7 +54,7 @@ Autonomy is not permission to execute arbitrary code or spend unlimited money. A
 ## Current implementation status
 
 - The app uses Groq for answer generation.
-- A Supabase-backed owned web-page index and search RPC have been added.
+- A Neon-backed owned web-page index and search RPC have been added.
 - A limited, secret-protected crawl endpoint has been added, but must receive a dedicated SSRF/security review before being used beyond controlled testing.
 - CI and documentation are being established.
 - The full autonomous agent, feedback/evaluation pipeline, scheduled crawl workers, budget controls, and automatic rollback loop are **not yet implemented**.

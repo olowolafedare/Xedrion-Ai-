@@ -15,7 +15,7 @@ export default function PrivacyPage() {
       <h2>How we use it</h2>
       <p>To produce answers and images, keep your chat history, improve answer quality, prevent abuse and operate the service. We do not sell your personal information.</p>
       <h2>Service providers</h2>
-      <p>Your prompts are processed by third-party providers that supply search and AI models (for example Groq, OpenRouter, Google, LangSearch, Cloudflare) and stored in Supabase PostgreSQL and hosted on Cloudflare. The website version may also show advertising from third-party ad networks.</p>
+      <p>Your prompts are processed by third-party providers that supply search and AI models (for example Groq, OpenRouter, Google, LangSearch, Cloudflare) and stored with Neon and hosted on Cloudflare. The website version may also show advertising from third-party ad networks.</p>
       <h2>Your choices</h2>
       <ul>
         <li>Delete individual chats from History.</li>

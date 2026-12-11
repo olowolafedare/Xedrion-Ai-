@@ -14,7 +14,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 /**
- * Single source of truth for the Xedrion AI database (Supabase PostgreSQL).
+ * Single source of truth for the Xedrion AI database (Neon Postgres).
  * Generate migrations with `npm run db:generate`, apply them with `npm run db:migrate`.
  * The search_web_pages() SQL function lives in db/search_web_pages.sql and is added as a custom migration.
  */

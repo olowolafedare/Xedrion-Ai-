@@ -1,21 +1,24 @@
 /**
- * Xedruo central identity gateway — Vercel Node.js Function + Supabase PostgreSQL.
- * The gateway uses a server-side Node PostgreSQL pool; credentials are never exposed to browsers.
+ * Xedruo central identity gateway — Vercel Node.js Function + Neon PostgreSQL.
+ * Path: api/auth/[...path].ts
+ * Uses the existing Neon xedruo_* schema and existing Vercel environment variables.
+ * No Supabase SDK, URL, key, Edge Function, or RPC dependency.
  */
-import { Pool } from "pg";
+import { Pool } from "@neondatabase/serverless";
 import {
   randomBytes, randomInt, createHash, createHmac, timingSafeEqual,
   scrypt as scryptCallback, createPublicKey, verify as verifySignature,
 } from "node:crypto";
 import { promisify } from "node:util";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { requestPool } from "./workers-db.js";
 
 const required = (name: string) => {
   const value = process.env[name];
   if (!value) throw new Error("Missing environment variable: " + name);
   return value;
 };
-const pool = new Pool({ connectionString: required("SUPABASE_DATABASE_URL"), max: 5, application_name: "xedruo-auth-gateway" });
+const pool = requestPool(() => new Pool({ connectionString: required("DATABASE_URL"), max: 5 }));
 type QueryExecutor = { query<T = unknown>(text: string, values?: unknown[]): Promise<{ rows: T[]; rowCount?: number | null }> };
 type DbClient = QueryExecutor & { release(): void };
 async function connectDb(): Promise<DbClient> { return await pool.connect() as unknown as DbClient; }

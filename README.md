@@ -1,6 +1,6 @@
 # Xedrion AI
 
-Xedrion AI is a worldwide AI search-and-answer application. The web application runs on Cloudflare, Supabase PostgreSQL stores the search index, answer cache, feedback, chat history and plugin connections, and the model providers are called from server-side API routes.
+Xedrion AI is a worldwide AI search-and-answer application. The web application runs on Cloudflare, Neon Postgres stores the search index, answer cache, feedback, chat history and plugin connections, and the model providers are called from server-side API routes.
 
 ## AI provider routing
 
@@ -17,7 +17,7 @@ The application tries the next configured provider when a provider is unavailabl
 
 - LangSearch provides the primary web-search integration when `LANGSEARCH_API_KEY` is configured.
 - DuckDuckGo is an independent no-key fallback; it is not treated as a complete substitute for a dedicated search API.
-- Supabase Postgres stores the owned web-page index, cached answers, chats and plugin connections.
+- Neon Postgres stores the owned web-page index, cached answers, chats and plugin connections.
 - Time-sensitive questions bypass the answer cache and use fresh retrieval.
 - Search candidates are ranked for query relevance; sports-result research favours official competition and club sources and penalises previews and future fixtures.
 - Answers can cite retrieved candidates inline. The UI maps citations to source links and renders Markdown headings, lists, quotations and tables.
@@ -26,7 +26,7 @@ The application tries the next configured provider when a provider is unavailabl
 ## Application architecture
 
 - **Frontend/API:** Next.js 15 on Cloudflare Workers (OpenNext adapter).
-- **Database/search index/cache:** Supabase PostgreSQL via Cloudflare Hyperdrive.
+- **Database/search index/cache:** Neon Postgres.
 - **Primary model:** Groq.
 - **Backup models:** Qwen via OpenRouter, then Gemini.
 - **Optional inference host:** OpenAI-compatible endpoint via `XEDRION_MODEL_BASE_URL`.
@@ -37,8 +37,7 @@ The application tries the next configured provider when a provider is unavailabl
 - `OPENROUTER_API_KEY` and `OPENROUTER_BACKUP_MODEL`: Qwen backup.
 - `GEMINI_API_KEY` and `GEMINI_BACKUP_MODEL`: third provider.
 - `LANGSEARCH_API_KEY`: primary web-search integration.
-- `SUPABASE_DATABASE_URL`: Supabase PostgreSQL connection string for local/server-side use only. Production Xedrion Worker traffic uses the Cloudflare Hyperdrive binding.
-- `SUPABASE_DIRECT_DATABASE_URL`: direct Supabase PostgreSQL connection string for Drizzle migrations (trusted migration runner only).
+- `DATABASE_URL`: pooled Neon connection string (server-side only).
 - `XEDRUO_AUTH_ORIGIN`: central Xedruo authentication gateway used to verify sessions (defaults to `https://xedruo.com`).
 - `XEDRION_CRAWL_SECRET` and `CRON_SECRET`: protect crawler and scheduled endpoints.
 - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FIGMA_CLIENT_ID`, and `FIGMA_CLIENT_SECRET`: provider OAuth credentials.
@@ -57,15 +56,15 @@ npm run build
 
 ## Database schema and migrations
 
-The schema is defined in TypeScript in `db/schema.ts` and migrated with Drizzle (`drizzle.config.ts`). First time on a new Supabase database:
+The schema is defined in TypeScript in `db/schema.ts` and migrated with Drizzle (`drizzle.config.ts`). First time on an empty Neon database:
 
 1. `npm install`
-2. Set `SUPABASE_DIRECT_DATABASE_URL` (direct Supabase connection string) in `.env.local`.
+2. Set `DIRECT_DATABASE_URL` (non-pooler Neon connection string) in `.env.local`.
 3. `npm run db:generate` creates the table migration in `drizzle/`.
 4. `npx drizzle-kit generate --custom --name=search_web_pages`, then paste `db/search_web_pages.sql` into the new empty migration file.
 5. `npm run db:migrate` applies both.
 
-After any schema change, edit `db/schema.ts`, run `npm run db:generate`, review the SQL, then `npm run db:migrate`. Commit the `drizzle/` folder. Access control is enforced in the API routes: chat and plugin routes verify the caller's Xedruo session through the central gateway (`lib/auth-server.ts`) and always filter by the verified account id. The app uses Supabase through Hyperdrive in production and a server-side Supabase connection locally; never expose either connection string to the browser.
+After any schema change, edit `db/schema.ts`, run `npm run db:generate`, review the SQL, then `npm run db:migrate`. Commit the `drizzle/` folder. Access control is enforced in the API routes: chat and plugin routes verify the caller's Xedruo session through the central gateway (`lib/auth-server.ts`) and always filter by the verified account id. The app should use `DATABASE_URL` (pooled) with a limited role; never expose either string to the browser.
 
 ## Quality and safe rollout
 
