@@ -1164,9 +1164,9 @@ export default function Home() {
                 {/* <span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : providerReadiness.figma.ready ? "not connected" : "setup required"}</span> */}
                 <span className={providerConnections.figma ? "plugin-status connected" : "plugin-status"}>{providerConnections.figma ? "connected" : providerReadiness.figma.ready || !hasAccount || providerBusy ? "not connected" : "unavailable"}</span>
               </div>
-              <p>{providerConnections.figma ? "Connected as " + providerConnections.figma.display_name : "Connect Figma to inspect files that your account can access."}</p>
+              {providerConnections.figma && <p>Connected as {providerConnections.figma.display_name}</p>}
               <div className="plugin-card-bottom">
-                <span>{providerConnections.figma ? "File inspection enabled" : "Connect your Figma account"}</span>
+                {providerConnections.figma && <span>File inspection enabled</span>}
                 <div>{!providerConnections.figma
                   ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/figma/oauth/start"); }} disabled={/* providerBusy || !hasAccount || !providerReadiness.figma.ready */ providerBusy || (hasAccount && !providerReadiness.figma.ready)}>Connect Figma</button>
                   : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("figma")} disabled={providerBusy}>Disconnect</button>}</div>
