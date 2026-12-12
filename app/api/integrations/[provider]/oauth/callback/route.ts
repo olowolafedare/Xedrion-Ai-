@@ -33,5 +33,8 @@ export async function GET(request:NextRequest,{params}:{params:Promise<{provider
    values (${user.userId},${provider},${providerUserId},${displayName},${encryptIntegrationToken(token.access_token)},${token.refresh_token?encryptIntegrationToken(token.refresh_token):null},${token.expires_in?new Date(Date.now()+token.expires_in*1000):null},${token.scope||""},now())
    on conflict (account_id,provider) do update set provider_user_id=excluded.provider_user_id,display_name=excluded.display_name,access_token_encrypted=excluded.access_token_encrypted,refresh_token_encrypted=coalesce(excluded.refresh_token_encrypted,xedrion_provider_connections.refresh_token_encrypted),expires_at=excluded.expires_at,scopes=excluded.scopes,updated_at=now()`;
   return finish("connected");
- }catch{return finish("error");}
+ }catch(error){
+  console.error("Integration OAuth callback failed:", {provider,error:error instanceof Error?error.message:"Unknown error"});
+  return finish("error");
+ }
 }
