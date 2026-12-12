@@ -1129,7 +1129,6 @@ export default function Home() {
           </section>
           <section className="plugin-panel plugin-catalog">
             <h2>Google Workspace and Figma</h2>
-            <p>Connect each service with your own account. Access tokens are encrypted and stored per Xedrion account.</p>
             {providerError && <div className="notice error"><p>{providerError}</p></div>}
             <article className="plugin-card">
               <div className="plugin-card-top">
@@ -1137,9 +1136,9 @@ export default function Home() {
                 {/* <span className={providerConnections.google ? "plugin-status connected" : "plugin-status"}>{providerConnections.google ? "connected" : providerReadiness.google.ready ? "not connected" : "setup required"}</span> */}
                 <span className={providerConnections.google ? "plugin-status connected" : "plugin-status"}>{providerConnections.google ? "connected" : providerReadiness.google.ready || !hasAccount || providerBusy ? "not connected" : "unavailable"}</span>
               </div>
-              <p>{providerConnections.google ? "Connected as " + providerConnections.google.display_name : "Connect Google Workspace to browse your Drive files, Docs, Gmail metadata and upcoming Calendar events."}</p>
+              {providerConnections.google && <p>Connected as {providerConnections.google.display_name}</p>}
               <div className="plugin-card-bottom">
-                <span>{providerConnections.google ? "Read-only access" : "Read-only permissions"}</span>
+                {providerConnections.google && <span>Read-only access</span>}
                 <div>{!providerConnections.google
                   ? <button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/integrations/google/oauth/start"); }} disabled={/* providerBusy || !hasAccount || !providerReadiness.google.ready */ providerBusy || (hasAccount && !providerReadiness.google.ready)}>Connect Google</button>
                   : <button type="button" className="plugin-remove" onClick={() => void disconnectProvider("google")} disabled={providerBusy}>Disconnect</button>}</div>
