@@ -5,10 +5,6 @@ import { verifyUser } from "@/lib/auth-server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Permanently deletes everything Xedrion AI stores for the signed-in account:
-// chats, messages (removed by ON DELETE CASCADE) and plugin connections.
-// The shared Xedruo identity itself is owned by the central platform and is not
-// removed here; see the notes in the migration documentation.
 export async function POST(request: NextRequest) {
   try {
     const sql = getDb();
