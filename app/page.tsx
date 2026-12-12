@@ -1116,7 +1116,7 @@ export default function Home() {
             {pluginToolResult && <pre className="plugin-tool-result">{pluginToolResult}</pre>}
           </section>
           <section className="plugin-panel plugin-catalog">
-            <div className="github-integration-heading"><div><h2>GitHub</h2><p>Connect your GitHub account so Xedrion can access repositories and inspect source files. Xedrion currently exposes read operations only. GitHub&apos;s repo authorization scope is broad and can permit write access at the token level.</p></div>{githubConnected && githubAccount?.avatarUrl && <img src={githubAccount.avatarUrl} alt="" />}</div>
+            <div className="github-integration-heading"><div><h2>GitHub</h2></div>{githubConnected && githubAccount?.avatarUrl && <img src={githubAccount.avatarUrl} alt="" />}</div>
             {!githubConfigured ? /* <div className="github-setup-notice"><strong>GitHub setup required</strong><p>The GitHub OAuth application and secure token-encryption key must be configured by the Xedruo deployment administrator before users can connect.</p></div> */ <div className="github-setup-notice"><strong>GitHub is temporarily unavailable</strong><p>Connecting GitHub isn&apos;t available right now. Please check back later.</p></div> :
               githubConnected ? <div className="github-connected-panel">
                 <div className="github-account-row"><span className="plugin-status connected">Connected</span><strong>@{githubAccount?.login || "GitHub account"}</strong><button type="button" className="plugin-refresh" onClick={() => void loadGithub()} disabled={githubBusy}>Refresh repositories</button><button type="button" className="plugin-remove-button" onClick={() => void disconnectGithub()} disabled={githubBusy}>Disconnect</button></div>
@@ -1125,7 +1125,7 @@ export default function Home() {
                     githubRepos.map((repo) => <article className="github-repository-card" key={repo.id}><div><strong>{repo.full_name}</strong><span className={repo.private ? "github-private-label" : "github-public-label"}>{repo.private ? "Private" : "Public"}</span><p>{repo.description || "No description provided."}</p><small>{repo.language || "Language not specified"} · Default branch: {repo.default_branch}</small></div><a href={repo.html_url} target="_blank" rel="noreferrer">Open repository ↗</a></article>)}
                 </div>
               </div> :
-              <div className="github-connect-cta"><p>Authorize Xedrion AI through GitHub. Your token is encrypted before it is stored and is never sent to the browser.</p><button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/plugins/github/connect"); }} disabled={githubBusy}>{githubBusy ? "Checking…" : "Connect GitHub"}</button></div>}
+              <div className="github-connect-cta"><button type="button" onClick={() => { if (!hasAccount) { setAuthDialogOpen(true); return; } window.location.assign("/api/plugins/github/connect"); }} disabled={githubBusy}>{githubBusy ? "Checking…" : "Connect GitHub"}</button></div>}
           </section>
           <section className="plugin-panel plugin-catalog">
             <h2>Google Workspace and Figma</h2>
