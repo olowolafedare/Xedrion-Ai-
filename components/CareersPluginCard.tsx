@@ -63,9 +63,7 @@ export default function CareersPluginCard({ hasAccount, onSignIn }: { hasAccount
         <div><strong>Xedruo Careers</strong><small>Open jobs from hireuo.xedruo.com</small></div>
         <span className={added ? "plugin-status connected" : "plugin-status"}>{added ? "added" : "not added"}</span>
       </div>
-      <p>{added ? "Search jobs here or ask in chat." : "Add Xedruo Careers to search jobs here and in chat."}</p>
       <div className="plugin-card-bottom">
-        <span>Public job listings</span>
         <div>{!added
           ? <button type="button" onClick={() => void addPlugin()} disabled={busy}>{busy ? "Adding…" : "Add"}</button>
           : <button type="button" className="plugin-remove" onClick={() => void removePlugin()} disabled={busy}>Remove</button>}</div>
