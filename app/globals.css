@@ -472,9 +472,9 @@ html, body, button, input, textarea, select {
 
 .github-integration-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
 .github-integration-heading>img{width:42px;height:42px;border-radius:50%;object-fit:cover}
-.github-integration-heading>div>p,.github-connect-cta>p,.github-setup-notice p{font-size:12px;line-height:1.6;color:#666;margin:5px 0 0}
+.github-setup-notice p{font-size:12px;line-height:1.6;color:#666;margin:5px 0 0}
 .github-connect-cta,.github-setup-notice{margin-top:14px;padding:14px;border:1px solid #e8e8e8;border-radius:12px;background:#fafafa}
-.github-connect-cta button{margin-top:12px;border:0;border-radius:9px;background:#171717;color:white;padding:10px 14px;font-size:12px;font-weight:700;cursor:pointer}
+.github-connect-cta button{border:0;border-radius:9px;background:#171717;color:white;padding:10px 14px;font-size:12px;font-weight:700;cursor:pointer}
 .github-account-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
 .github-account-row strong{font-size:13px}
 .github-account-row .plugin-refresh{margin-left:auto}
