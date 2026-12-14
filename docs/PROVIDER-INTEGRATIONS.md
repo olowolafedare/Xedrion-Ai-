@@ -43,3 +43,19 @@ How it works:
 Setup: apply `drizzle/0005_careers_plugin.sql` to the Xedrion database (adds `xedrion_careers_plugin`, one row per account that added the plugin). Optionally set `XEDRUO_CAREERS_ORIGIN` if Careers is served somewhere else.
 
 Code: `lib/careers-client.ts` (fetches the jobs page), `lib/careers-parse.ts` (reads jobs from it), `lib/careers-plugin.ts` (added/removed state), `lib/careers-intent.ts` (which chat messages are job questions), `lib/careers-chat.ts` (chat evidence and cards), `app/api/integrations/careers/*`, `components/CareersPluginCard.tsx`, `components/CareersCards.tsx`.
+
+## Adom Global Commerce plugin
+
+"Adom Global Commerce" appears in the plugin marketplace. When a signed-in user adds it, they can search products on Adom from the card, and shopping questions in chat are answered from Adom with product cards under the answer. Buying happens on Adom. Chat only uses Adom for accounts that have added the plugin; for everyone else chat is unchanged. Removing the plugin switches it off.
+
+How it works:
+- Xedrion calls the public products API that Adom's own storefront uses (`GET https://adom-global-commerce.xedruo.com/api/products`). No API key, OAuth or Adom code changes.
+- That API returns the whole catalogue (up to 240 products) and has no filters, so `lib/adom-catalog.ts` filters by keyword, place and price. If Adom grows past 240 products, its API will need search parameters.
+- Questions that name Adom ("find sneakers under 50k in Lagos on Adom") are always answered from Adom. Questions that only sound like shopping ("I want to buy a laptop") use Adom only when it has a match; otherwise the normal answer runs.
+- Orders and the cart are private, so questions about them get a link to those pages on Adom.
+- Without its database Adom returns bundled sample products (`source: "bundled"`); Xedrion treats that as unavailable.
+- Adom answers never use or fill the shared answer cache.
+
+Setup: apply `drizzle/0007_adom_plugin.sql` to the Xedrion database (adds `xedrion_adom_plugin`, one row per account that added the plugin). Optionally set `ADOM_COMMERCE_ORIGIN` if Adom is served somewhere else.
+
+Code: `lib/adom-*.ts`, `app/api/integrations/adom/*`, `components/AdomPluginCard.tsx`, `components/AdomCards.tsx`, `tests/adom-plugin.test.mjs`.

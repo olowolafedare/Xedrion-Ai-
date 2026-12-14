@@ -434,6 +434,8 @@ html, body, button, input, textarea, select {
 .plugin-tool-list>strong{font-size:11px;margin-bottom:3px}
 .plugin-tool-list button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;border:1px solid #eee;border-radius:8px;background:#fff;padding:8px;text-align:left;font-size:11px}
 .plugin-tool-list button.active{border-color:#555;background:#f8f8f8}
+/* Search and load buttons inside a plugin card: the rule above made them white text on white. */
+.plugin-tool-list .plugin-connect-form button{border:0;border-radius:10px;background:#111;color:#fff;padding:11px 15px;font-size:12px}
 .plugin-tool-list small{font-size:10px;color:#888;overflow-wrap:anywhere}
 .plugin-runner>p,.plugin-catalog>p{font-size:12px}
 .plugin-tool-result{max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f7f7;border:1px solid #e8e8e8;border-radius:10px;padding:12px;font-size:11px;line-height:1.6;margin:14px 0 0}
@@ -512,3 +514,8 @@ html, body, button, input, textarea, select {
 .careers-chat-heading small{font-size:11px;color:var(--muted)}
 .careers-chat-links{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
 .careers-chat-links a{font-size:12px;color:var(--ink)}
+.adom-item{display:flex;gap:12px;align-items:flex-start}
+.adom-item>img{width:56px;height:56px;flex:none;border-radius:8px;object-fit:cover;border:1px solid var(--line)}
+.adom-item>div{flex:1;min-width:0}
+.adom-price{text-align:right;white-space:nowrap}
+.adom-price s{display:block;font-size:11px;color:var(--muted);margin-top:2px}

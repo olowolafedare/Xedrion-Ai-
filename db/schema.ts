@@ -282,3 +282,22 @@ export const xedrionCareersPlugin = pgTable(
     check("xedrion_careers_plugin_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
   ],
 );
+
+// ---------------------------------------------------------------- Adom Global Commerce plugin
+
+/**
+ * One row per Xedrion account that has added the Adom Global Commerce plugin in
+ * the plugin marketplace. No tokens are stored: products come from Adom's public
+ * products API. Chat only searches Adom for accounts listed here.
+ */
+export const xedrionAdomPlugin = pgTable(
+  "xedrion_adom_plugin",
+  {
+    accountId: text("account_id").primaryKey(),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    updatedAt: timestamptz("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    check("xedrion_adom_plugin_account_id_check", sql`length(${t.accountId}) between 1 and 200`),
+  ],
+);
