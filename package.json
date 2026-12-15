@@ -20,6 +20,7 @@
   "dependencies": {
     "@neondatabase/serverless": "^1.0.0",
     "@opennextjs/cloudflare": "latest",
+    "@vercel/speed-insights": "^2.1.0",
     "docx": "^9.5.1",
     "drizzle-orm": "^0.44.0",
     "next": "^15.5.3",

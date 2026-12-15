@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import MonetagLoader from "./monetag-loader";
 import PwaRegister from "./pwa-register";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 export const metadata: Metadata = {
   title: "XEDRION AI — Search beyond limits",
@@ -43,6 +44,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <MonetagLoader />
         <PwaRegister />
         {children}
+        <SpeedInsights />
         <footer style={{ padding: "8px 12px", textAlign: "center", fontSize: "11px", color: "#64748b" }}>
           <a href="https://sportscore.com/" rel="dofollow" title="Sports data by SportScore" style={{ color: "inherit", textDecoration: "none" }}>Powered by SportScore</a>
         </footer>
